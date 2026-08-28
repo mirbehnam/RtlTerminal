@@ -1,6 +1,7 @@
 <Window x:Class="RtlTerminal.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:RtlTerminal"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="RtlTerminal"
         Icon="RtlTerminal.ico"
@@ -421,32 +422,32 @@
             </MenuItem>
         </Menu>
 
-        <RichTextBox x:Name="TerminalTextBox"
-                     Background="#0c0c0c"
-                     Foreground="#e6e6e6"
-                     BorderThickness="0"
-                     Padding="10"
-                     FontFamily="Cascadia Mono, Consolas"
-                     FontSize="15"
-                     HorizontalScrollBarVisibility="Disabled"
-                     VerticalScrollBarVisibility="Auto"
-                     ScrollViewer.IsDeferredScrollingEnabled="True"
-                     IsReadOnly="True"
-                     IsDocumentEnabled="True"
-                     IsReadOnlyCaretVisible="True"
-                     Cursor="IBeam"
-                     IsUndoEnabled="False"
-                     SpellCheck.IsEnabled="False"
-                     FlowDirection="LeftToRight"
-                     CaretBrush="#e6e6e6"
-                     ScrollViewer.ScrollChanged="TerminalTextBox_ScrollChanged"
-                     PreviewKeyDown="TerminalTextBox_PreviewKeyDown"
-                     PreviewMouseRightButtonDown="TerminalTextBox_PreviewMouseRightButtonDown"
-                     PreviewTextInput="TerminalTextBox_PreviewTextInput">
-            <FlowDocument PagePadding="0"
-                          ColumnWidth="Infinity"
-                          LineHeight="18"
-                          TextAlignment="Left" />
-        </RichTextBox>
+        <Grid Background="#0c0c0c">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <local:TerminalViewport x:Name="TerminalTextBox"
+                                    Grid.Column="0"
+                                    Background="#0c0c0c"
+                                    Foreground="#e6e6e6"
+                                    Padding="10"
+                                    FontFamily="Cascadia Mono, Consolas"
+                                    FontSize="15"
+                                    FlowDirection="LeftToRight"
+                                    PreviewKeyDown="TerminalTextBox_PreviewKeyDown"
+                                    PreviewMouseRightButtonDown="TerminalTextBox_PreviewMouseRightButtonDown"
+                                    PreviewTextInput="TerminalTextBox_PreviewTextInput"
+                                    ViewportChanged="TerminalViewport_ViewportChanged"
+                                    LinkRequested="TerminalViewport_LinkRequested"
+                                    TerminalInputRequested="TerminalViewport_TerminalInputRequested" />
+            <ScrollBar x:Name="TerminalScrollBar"
+                       Grid.Column="1"
+                       Orientation="Vertical"
+                       Width="14"
+                       SmallChange="1"
+                       LargeChange="10"
+                       ValueChanged="TerminalScrollBar_ValueChanged" />
+        </Grid>
     </DockPanel>
 </Window>

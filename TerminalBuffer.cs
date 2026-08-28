@@ -29,6 +29,12 @@ public sealed record TerminalSnapshot(
     int CursorRow,
     int CursorColumn,
     bool CursorVisible,
+    bool MouseTrackingEnabled,
+    bool MouseMotionEnabled,
+    bool SgrMouseEnabled,
+    bool FocusReportingEnabled,
+    bool BracketedPasteEnabled,
+    bool RenderSuppressed,
     int ScrollbackCount,
     long ScrollbackStartIndex,
     long Revision);
@@ -58,6 +64,8 @@ public sealed class TerminalBuffer
 
     private readonly object _syncRoot = new();
     private readonly StringBuilder _csi = new();
+    private readonly StringBuilder _osc = new();
+    private readonly StringBuilder _dcs = new();
     private readonly List<TerminalLine> _scrollback = [];
     private int _maximumScrollbackRows;
     private long _scrollbackStartIndex;
@@ -76,10 +84,18 @@ public sealed class TerminalBuffer
     private bool _carriageReturnPending;
     private bool _alternateScreenActive;
     private bool _cursorVisible = true;
+    private bool _mouseTrackingEnabled;
+    private bool _mouseMotionEnabled;
+    private bool _sgrMouseEnabled;
+    private bool _focusReportingEnabled;
+    private bool _bracketedPasteEnabled;
+    private bool _synchronizedOutput;
     private char? _pendingHighSurrogate;
     private ParserState _state;
     private TerminalStyle _currentStyle;
     private SavedScreen? _savedMainScreen;
+
+    public event Action<string>? ResponseRequested;
 
     public TerminalBuffer(
         int columns,
@@ -115,6 +131,15 @@ public sealed class TerminalBuffer
                 ProcessCharacter(character);
 
             return CreateSnapshot();
+        }
+    }
+
+    public void ProcessOutput(string text)
+    {
+        lock (_syncRoot)
+        {
+            foreach (var character in text)
+                ProcessCharacter(character);
         }
     }
 
@@ -209,12 +234,54 @@ public sealed class TerminalBuffer
                 return;
             case ParserState.Osc:
                 if (character == '\a')
+                {
+                    ProcessOsc();
                     _state = ParserState.Normal;
+                }
                 else if (character == '\x1b')
                     _state = ParserState.OscEscape;
+                else if (_osc.Length < 4096)
+                    _osc.Append(character);
                 return;
             case ParserState.OscEscape:
-                _state = character == '\\' ? ParserState.Normal : ParserState.Osc;
+                if (character == '\\')
+                {
+                    ProcessOsc();
+                    _state = ParserState.Normal;
+                }
+                else
+                {
+                    if (_osc.Length < 4096)
+                    {
+                        _osc.Append('\x1b');
+                        _osc.Append(character);
+                    }
+
+                    _state = ParserState.Osc;
+                }
+                return;
+            case ParserState.Dcs:
+                if (character == '\x1b')
+                    _state = ParserState.DcsEscape;
+                else if (_dcs.Length < 512)
+                    _dcs.Append(character);
+                return;
+            case ParserState.DcsEscape:
+                if (character == '\\')
+                {
+                    ProcessDcs();
+                    _state = ParserState.Normal;
+                }
+                else
+                {
+                    if (_dcs.Length < 512)
+                    {
+                        _dcs.Append('\x1b');
+                        _dcs.Append(character);
+                    }
+
+                    _state = ParserState.Dcs;
+                }
                 return;
             case ParserState.IgnoreNext:
                 _state = ParserState.Normal;
@@ -263,7 +330,12 @@ public sealed class TerminalBuffer
                 _state = ParserState.Csi;
                 break;
             case ']':
+                _osc.Clear();
                 _state = ParserState.Osc;
+                break;
+            case 'P':
+                _dcs.Clear();
+                _state = ParserState.Dcs;
                 break;
             case '7':
                 SaveCursor();
@@ -314,6 +386,8 @@ public sealed class TerminalBuffer
     private void ExecuteCsi(char command, string parameterText)
     {
         var privateMode = parameterText.Length > 0 && parameterText[0] == '?';
+        var secondaryDeviceAttributes =
+            parameterText.Length > 0 && parameterText[0] == '>';
         var parameters = ParseParameters(parameterText);
         _wrapPending = false;
 
@@ -382,13 +456,40 @@ public sealed class TerminalBuffer
                 SetScrollRegion(parameters);
                 break;
             case 'm':
-                SetGraphicsRendition(parameters);
+                // CSI > ... m is xterm's modifyOtherKeys protocol, not SGR.
+                // Treating it as SGR makes applications such as OpenCode
+                // accidentally change the terminal's text attributes.
+                if (!secondaryDeviceAttributes)
+                    SetGraphicsRendition(parameters);
                 break;
             case 's':
                 SaveCursor();
                 break;
             case 'u':
-                RestoreCursor();
+                if (privateMode)
+                    RequestResponse("\x1b[?0u");
+                else
+                    RestoreCursor();
+                break;
+            case 'c':
+                RequestResponse(
+                    secondaryDeviceAttributes
+                        ? "\x1b[>0;10;1c"
+                        : "\x1b[?62;4;6;22c");
+                break;
+            case 'n':
+                HandleDeviceStatusReport(parameters, privateMode);
+                break;
+            case 't':
+                HandleWindowReport(parameters);
+                break;
+            case 'p':
+                if (privateMode && parameterText.EndsWith('$'))
+                    HandlePrivateModeQuery(parameters);
+                break;
+            case 'q':
+                if (secondaryDeviceAttributes)
+                    RequestResponse("\x1bP>|RtlTerminal 1.0.3\x1b\\");
                 break;
             case 'h':
             case 'l':
@@ -410,7 +511,10 @@ public sealed class TerminalBuffer
             return parameters;
 
         foreach (var part in text.Split(';'))
-            parameters.Add(int.TryParse(part, out var value) ? value : 0);
+        {
+            var numericPart = part.TrimEnd('$', ':');
+            parameters.Add(int.TryParse(numericPart, out var value) ? value : 0);
+        }
 
         return parameters;
     }
@@ -421,6 +525,90 @@ public sealed class TerminalBuffer
             ? defaultValue
             : parameters[index];
     }
+
+    private void HandleDeviceStatusReport(
+        IReadOnlyList<int> parameters,
+        bool privateMode)
+    {
+        var request = GetParameter(parameters, 0, 0);
+
+        if (request == 5 && !privateMode)
+        {
+            RequestResponse("\x1b[0n");
+        }
+        else if (request == 6)
+        {
+            var prefix = privateMode ? "?" : string.Empty;
+            RequestResponse(
+                $"\x1b[{prefix}{_cursorRow + 1};{_cursorColumn + 1}R");
+        }
+    }
+
+    private void HandleWindowReport(IReadOnlyList<int> parameters)
+    {
+        var request = GetParameter(parameters, 0, 0);
+
+        if (request == 14)
+            RequestResponse($"\x1b[4;{_rows * 18};{_columns * 9}t");
+        else if (request == 18)
+            RequestResponse($"\x1b[8;{_rows};{_columns}t");
+    }
+
+    private void HandlePrivateModeQuery(IReadOnlyList<int> parameters)
+    {
+        var mode = GetParameter(parameters, 0, 0);
+        var status = mode switch
+        {
+            25 => _cursorVisible ? 1 : 2,
+            1000 => _mouseTrackingEnabled ? 1 : 2,
+            1002 or 1003 => _mouseMotionEnabled ? 1 : 2,
+            1004 => _focusReportingEnabled ? 1 : 2,
+            1006 => _sgrMouseEnabled ? 1 : 2,
+            1016 => 2,
+            1049 => _alternateScreenActive ? 1 : 2,
+            2004 => _bracketedPasteEnabled ? 1 : 2,
+            2026 => _synchronizedOutput ? 1 : 2,
+            _ => 0
+        };
+        RequestResponse($"\x1b[?{mode};{status}$y");
+    }
+
+    private void ProcessOsc()
+    {
+        var command = _osc.ToString();
+        _osc.Clear();
+
+        switch (command)
+        {
+            case "10;?":
+                RequestResponse("\x1b]10;rgb:e6e6/e6e6/e6e6\x1b\\");
+                break;
+            case "11;?":
+                RequestResponse("\x1b]11;rgb:0c0c/0c0c/0c0c\x1b\\");
+                break;
+            case "12;?":
+                RequestResponse("\x1b]12;rgb:e6e6/e6e6/e6e6\x1b\\");
+                break;
+        }
+    }
+
+    private void ProcessDcs()
+    {
+        var command = _dcs.ToString();
+        _dcs.Clear();
+
+        // XTGETTCAP. We do not currently expose terminfo capabilities such as
+        // Ms (OSC 52 clipboard), but an explicit negative response prevents a
+        // TUI from waiting for its capability timeout.
+        if (command.StartsWith("+q", StringComparison.Ordinal) &&
+            command.Length > 2)
+        {
+            RequestResponse($"\x1bP0+r{command[2..]}\x1b\\");
+        }
+    }
+
+    private void RequestResponse(string response) =>
+        ResponseRequested?.Invoke(response);
 
     private void WriteTextElement(string text)
     {
@@ -645,6 +833,27 @@ public sealed class TerminalBuffer
     {
         if (parameters.Contains(25))
             _cursorVisible = enabled;
+
+        if (parameters.Contains(1000))
+            _mouseTrackingEnabled = enabled;
+
+        if (parameters.Contains(1002) || parameters.Contains(1003))
+        {
+            _mouseTrackingEnabled = enabled;
+            _mouseMotionEnabled = enabled;
+        }
+
+        if (parameters.Contains(1006))
+            _sgrMouseEnabled = enabled;
+
+        if (parameters.Contains(1004))
+            _focusReportingEnabled = enabled;
+
+        if (parameters.Contains(2004))
+            _bracketedPasteEnabled = enabled;
+
+        if (parameters.Contains(2026))
+            _synchronizedOutput = enabled;
 
         if (!parameters.Contains(1049))
             return;
@@ -972,10 +1181,17 @@ public sealed class TerminalBuffer
             }
         }
 
+        var visibleScrollbackCount = _alternateScreenActive
+            ? 0
+            : _scrollback.Count;
+        var visibleScrollbackStart = _alternateScreenActive
+            ? 0
+            : _scrollbackStartIndex;
         var lines = new List<TerminalLine>(
-            _scrollback.Count + lastVisibleRow + 1);
+            visibleScrollbackCount + lastVisibleRow + 1);
 
-        lines.AddRange(_scrollback);
+        if (!_alternateScreenActive)
+            lines.AddRange(_scrollback);
 
         for (var row = 0; row <= lastVisibleRow; row++)
         {
@@ -990,11 +1206,17 @@ public sealed class TerminalBuffer
 
         return new TerminalSnapshot(
             lines,
-            _scrollback.Count + _cursorRow,
+            visibleScrollbackCount + _cursorRow,
             _cursorColumn,
             _cursorVisible,
-            _scrollback.Count,
-            _scrollbackStartIndex,
+            _mouseTrackingEnabled,
+            _mouseMotionEnabled,
+            _sgrMouseEnabled,
+            _focusReportingEnabled,
+            _bracketedPasteEnabled,
+            _synchronizedOutput,
+            visibleScrollbackCount,
+            visibleScrollbackStart,
             ++_revision);
     }
 
@@ -1153,6 +1375,8 @@ public sealed class TerminalBuffer
         Csi,
         Osc,
         OscEscape,
+        Dcs,
+        DcsEscape,
         IgnoreNext
     }
 }

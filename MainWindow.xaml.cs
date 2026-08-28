@@ -4,12 +4,10 @@ using System.IO;
 using System.Net.Http;
 using System.Collections.Generic;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -21,16 +19,8 @@ namespace RtlTerminal;
 
 public partial class MainWindow : Window
 {
-    private static readonly TerminalColor DefaultForeground = new(230, 230, 230);
-    private static readonly TerminalColor DefaultBackground = new(12, 12, 12);
-    private static readonly TerminalColor LinkForeground = new(86, 156, 214);
-    private static readonly Regex LinkPattern = new(
-        @"(?i)\b(?:https?://|www\.)[^\s<>{}\[\]""']+",
-        RegexOptions.Compiled);
-    private static readonly Dictionary<TerminalColor, SolidColorBrush> BrushCache = [];
     private readonly object _renderLock = new();
     private readonly DispatcherTimer _renderTimer;
-    private readonly List<RenderedLine> _renderedLines = [];
     private readonly List<TerminalTab> _tabs = [];
     private readonly List<string> _temporaryClipboardFiles = [];
     private TerminalTab? _activeTab;
@@ -42,16 +32,11 @@ public partial class MainWindow : Window
     private bool _updatingContextMenuItem;
     private long _latestQueuedRevision;
     private TerminalSnapshot? _lastRenderedSnapshot;
-    private FlowDocument? _terminalDocument;
     private double _cellWidth = 8.5;
     private double _lineHeight = 18;
     private bool _followOutput = true;
-    private bool _restoringScrollPosition;
-    private int _scrollRequestVersion;
+    private bool _updatingScrollBar;
     private int _nextTabNumber = 1;
-    private int _renderedScrollbackCount;
-    private long _renderedScrollbackStartIndex;
-    private bool _renderedSmartRtlEnabled = true;
     private TerminalProfile _defaultProfile = TerminalProfile.CommandPrompt;
     private int _historySize = 2000;
     private bool _updateCheckInProgress;
@@ -110,6 +95,7 @@ public partial class MainWindow : Window
                 _historySize);
             _cancellationTokenSource = new CancellationTokenSource();
             _session = new ConPtySession(columns, rows);
+            _terminalBuffer.ResponseRequested += _session.Write;
             _session.Start(
                 GetProfileCommand(profile),
                 startupDirectory);
@@ -125,15 +111,12 @@ public partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            TerminalTextBox.Document.Blocks.Clear();
-            TerminalTextBox.Document.Blocks.Add(
-                new Paragraph(new Run(
-                    "خطا در اجرای ConPTY:" +
-                    Environment.NewLine +
-                    exception))
-                {
-                    FlowDirection = FlowDirection.RightToLeft
-                });
+            MessageBox.Show(
+                this,
+                "خطا در اجرای ConPTY:" + Environment.NewLine + exception,
+                "Rtl Terminal",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
             tab.LastRenderedSnapshot = null;
         }
 
@@ -364,26 +347,59 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private void TerminalTextBox_ScrollChanged(
-        object sender,
-        ScrollChangedEventArgs e)
+    private void TerminalViewport_ViewportChanged(object? sender, EventArgs e)
     {
-        if (_restoringScrollPosition)
+        _followOutput = TerminalTextBox.IsAtBottom;
+        UpdateScrollBar();
+    }
+
+    private void TerminalScrollBar_ValueChanged(
+        object sender,
+        RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_updatingScrollBar)
             return;
 
-        if (Math.Abs(e.VerticalChange) < 0.01)
-            return;
+        TerminalTextBox.SetVerticalOffset(e.NewValue);
+    }
 
-        _followOutput =
-            e.ExtentHeight <= e.ViewportHeight ||
-            e.VerticalOffset >= e.ExtentHeight - e.ViewportHeight - 2;
+    private void UpdateScrollBar()
+    {
+        _updatingScrollBar = true;
+
+        try
+        {
+            TerminalScrollBar.Maximum = TerminalTextBox.MaximumVerticalOffset;
+            TerminalScrollBar.ViewportSize = TerminalTextBox.ViewportLines;
+            TerminalScrollBar.LargeChange = TerminalTextBox.ViewportLines;
+            TerminalScrollBar.Value = TerminalTextBox.VerticalOffset;
+        }
+        finally
+        {
+            _updatingScrollBar = false;
+        }
+    }
+
+    private void TerminalViewport_LinkRequested(object? sender, Uri uri)
+    {
+        OpenLink(uri);
+    }
+
+    private void TerminalViewport_TerminalInputRequested(
+        object? sender,
+        string sequence)
+    {
+        _session?.Write(sequence);
     }
 
     private void TerminalTextBox_PreviewMouseRightButtonDown(
         object sender,
         MouseButtonEventArgs e)
     {
-        if (!TerminalTextBox.Selection.IsEmpty)
+        if (TerminalTextBox.IsMouseReportingActive)
+            return;
+
+        if (TerminalTextBox.HasSelection)
             return;
 
         PasteClipboard();
@@ -789,17 +805,8 @@ public partial class MainWindow : Window
         _activeTab.RenderStartQueued = _renderStartQueued;
         _activeTab.LatestQueuedRevision = _latestQueuedRevision;
         _activeTab.LastRenderedSnapshot = _lastRenderedSnapshot;
-        _activeTab.Document = _terminalDocument;
-        _activeTab.RenderedScrollbackCount = _renderedScrollbackCount;
-        _activeTab.RenderedScrollbackStartIndex =
-            _renderedScrollbackStartIndex;
-        _activeTab.RenderedSmartRtlEnabled = _renderedSmartRtlEnabled;
         _activeTab.FollowOutput = _followOutput;
-        _activeTab.RenderedLines.Clear();
-        _activeTab.RenderedLines.AddRange(_renderedLines);
-
-        var scrollViewer = FindVisualChild<ScrollViewer>(TerminalTextBox);
-        _activeTab.VerticalOffset = scrollViewer?.VerticalOffset ?? 0;
+        _activeTab.VerticalOffset = TerminalTextBox.VerticalOffset;
     }
 
     private void LoadTabState(TerminalTab tab)
@@ -815,26 +822,21 @@ public partial class MainWindow : Window
         }
 
         _lastRenderedSnapshot = tab.LastRenderedSnapshot;
-        _terminalDocument = tab.Document;
-        _renderedScrollbackCount = tab.RenderedScrollbackCount;
-        _renderedScrollbackStartIndex = tab.RenderedScrollbackStartIndex;
-        _renderedSmartRtlEnabled = tab.RenderedSmartRtlEnabled;
         _followOutput = tab.FollowOutput;
-        _renderedLines.Clear();
-        _renderedLines.AddRange(tab.RenderedLines);
+        TerminalTextBox.ClearSelection();
 
-        if (_terminalDocument is null)
+        if (_lastRenderedSnapshot is not null)
         {
-            TerminalTextBox.Document = new FlowDocument();
+            TerminalTextBox.SmartRtlEnabled = SmartRtlMenuItem.IsChecked;
+            TerminalTextBox.SetSnapshot(_lastRenderedSnapshot, followOutput: false);
+            TerminalTextBox.SetVerticalOffset(tab.VerticalOffset);
         }
         else
         {
-            TerminalTextBox.Document = _terminalDocument;
-            ScheduleScrollRestore(
-                _terminalDocument,
-                followOutput: false,
-                verticalOffset: tab.VerticalOffset);
+            TerminalTextBox.ClearSnapshot();
         }
+
+        UpdateScrollBar();
     }
 
     private void SelectTab(TerminalTab tab)
@@ -847,14 +849,12 @@ public partial class MainWindow : Window
         LoadTabState(tab);
         RebuildTabStrip();
 
-        if (_pendingSnapshot is not null)
+        if (tab.BufferRenderPending)
+            QueueRender(tab);
+        else if (_pendingSnapshot is not null)
             StartRenderTimer();
-        else if (_lastRenderedSnapshot is not null &&
-            (_terminalDocument is null ||
-                _renderedSmartRtlEnabled != SmartRtlMenuItem.IsChecked))
-        {
+        else if (_lastRenderedSnapshot is not null)
             Render(_lastRenderedSnapshot);
-        }
 
         TerminalTextBox.Focus();
     }
@@ -900,6 +900,9 @@ public partial class MainWindow : Window
         {
             _activeTab = _tabs[Math.Min(index, _tabs.Count - 1)];
             LoadTabState(_activeTab);
+
+            if (_activeTab.BufferRenderPending)
+                QueueRender(_activeTab);
         }
 
         RebuildTabStrip();
@@ -1030,7 +1033,7 @@ public partial class MainWindow : Window
 
         if (controlPressed && e.Key == Key.C)
         {
-            if (!TerminalTextBox.Selection.IsEmpty)
+            if (TerminalTextBox.HasSelection)
                 CopySelection();
             else
                 _session.Write("\x03");
@@ -1102,15 +1105,12 @@ public partial class MainWindow : Window
 
     private void CopySelection()
     {
-        if (TerminalTextBox.Selection.IsEmpty)
+        var text = TerminalTextBox.GetSelectedText(clearSelection: true);
+
+        if (string.IsNullOrEmpty(text))
             return;
 
-        var selectionEnd = TerminalTextBox.Selection.End;
-        TerminalTextBox.Copy();
-        TerminalTextBox.Selection.Select(
-            selectionEnd,
-            selectionEnd);
-        TerminalTextBox.CaretPosition = selectionEnd;
+        Clipboard.SetText(text);
     }
 
     private void PasteClipboard()
@@ -1150,7 +1150,7 @@ public partial class MainWindow : Window
             .Replace("\r\n", "\r")
             .Replace("\n", "\r");
 
-        _session.Write(text);
+        WritePasteText(text);
     }
 
     private void WriteClipboardPaths(IReadOnlyList<string> paths)
@@ -1168,7 +1168,18 @@ public partial class MainWindow : Window
             formattedPaths.Append(FormatClipboardPath(path));
         }
 
-        _session.Write(formattedPaths.ToString());
+        WritePasteText(formattedPaths.ToString());
+    }
+
+    private void WritePasteText(string text)
+    {
+        if (_session is null)
+            return;
+
+        if (_lastRenderedSnapshot?.BracketedPasteEnabled == true)
+            _session.Write("\x1b[200~" + text + "\x1b[201~");
+        else
+            _session.Write(text);
     }
 
     private string FormatClipboardPath(string path)
@@ -1269,8 +1280,34 @@ public partial class MainWindow : Window
 
             var output = new string(characters, 0, characterCount);
 
-            QueueRender(tab, buffer.Process(output));
+            // Parsing is intentionally separated from snapshot creation.
+            // A busy CLI can produce hundreds of chunks between paint frames;
+            // copying the complete scrollback for every chunk makes rendering
+            // progressively slower as history grows.
+            buffer.ProcessOutput(output);
+            QueueRender(tab);
         }
+    }
+
+    private void QueueRender(TerminalTab tab)
+    {
+        lock (_renderLock)
+        {
+            tab.BufferRenderPending = true;
+
+            if (!ReferenceEquals(tab, _activeTab))
+                return;
+
+            if (_renderTimer.IsEnabled || _renderStartQueued)
+                return;
+
+            _renderStartQueued = true;
+            tab.RenderStartQueued = true;
+        }
+
+        Dispatcher.BeginInvoke(
+            DispatcherPriority.Background,
+            StartRenderTimer);
     }
 
     private void QueueRender(TerminalSnapshot snapshot)
@@ -1323,6 +1360,7 @@ public partial class MainWindow : Window
     private void RenderTimer_Tick(object? sender, EventArgs e)
     {
         TerminalSnapshot? snapshot;
+        TerminalBuffer? bufferToCapture = null;
 
         lock (_renderLock)
         {
@@ -1330,282 +1368,41 @@ public partial class MainWindow : Window
             _pendingSnapshot = null;
 
             if (_activeTab is not null)
+            {
                 _activeTab.PendingSnapshot = null;
+
+                if (_activeTab.BufferRenderPending)
+                {
+                    _activeTab.BufferRenderPending = false;
+                    bufferToCapture = _activeTab.Buffer;
+                }
+            }
         }
 
-        if (snapshot is not null)
+        // Capture at most once per render tick. Terminal lines are immutable in
+        // a snapshot, so the UI can safely draw while parsing continues.
+        if (bufferToCapture is not null)
+            snapshot = bufferToCapture.CaptureSnapshot();
+
+        if (snapshot is not null && !snapshot.RenderSuppressed)
             Render(snapshot);
 
         lock (_renderLock)
         {
-            if (_pendingSnapshot is null)
+            if (_pendingSnapshot is null &&
+                _activeTab?.BufferRenderPending != true)
+            {
                 _renderTimer.Stop();
+            }
         }
     }
 
     private void Render(TerminalSnapshot snapshot)
     {
         _lastRenderedSnapshot = snapshot;
-        TerminalTextBox.IsReadOnlyCaretVisible = snapshot.CursorVisible;
-        var smartRtlEnabled = SmartRtlMenuItem.IsChecked;
-        var scrollViewer = FindVisualChild<ScrollViewer>(TerminalTextBox);
-        var verticalOffset = scrollViewer?.VerticalOffset ?? 0;
-        var shouldFollowOutput = _followOutput;
-
-        if (_terminalDocument is null)
-        {
-            _terminalDocument = new FlowDocument
-            {
-                PagePadding = new Thickness(0),
-                ColumnWidth = double.PositiveInfinity,
-                LineHeight = _lineHeight,
-                FontFamily = TerminalTextBox.FontFamily,
-                FontSize = TerminalTextBox.FontSize,
-                FontWeight = TerminalTextBox.FontWeight,
-                FontStyle = TerminalTextBox.FontStyle,
-                Foreground = ToBrush(DefaultForeground),
-                Background = ToBrush(DefaultBackground)
-            };
-            TerminalTextBox.Document = _terminalDocument;
-            _renderedScrollbackCount = 0;
-            _renderedScrollbackStartIndex = snapshot.ScrollbackStartIndex;
-        }
-
-        if (snapshot.ScrollbackStartIndex <
-            _renderedScrollbackStartIndex)
-        {
-            _terminalDocument.Blocks.Clear();
-            _renderedLines.Clear();
-            _renderedScrollbackCount = 0;
-            _renderedScrollbackStartIndex =
-                snapshot.ScrollbackStartIndex;
-        }
-
-        var trimmedRowCount = (int)Math.Min(
-            snapshot.ScrollbackStartIndex -
-                _renderedScrollbackStartIndex,
-            _renderedLines.Count);
-
-        for (var row = 0; row < trimmedRowCount; row++)
-            _terminalDocument.Blocks.Remove(_renderedLines[row].Paragraph);
-
-        if (trimmedRowCount > 0)
-        {
-            _renderedLines.RemoveRange(0, trimmedRowCount);
-            _renderedScrollbackCount = Math.Max(
-                0,
-                _renderedScrollbackCount - trimmedRowCount);
-        }
-
-        _renderedScrollbackStartIndex = snapshot.ScrollbackStartIndex;
-
-        while (_renderedLines.Count > snapshot.Lines.Count)
-        {
-            var lastLine = _renderedLines[^1];
-            _terminalDocument.Blocks.Remove(lastLine.Paragraph);
-            _renderedLines.RemoveAt(_renderedLines.Count - 1);
-        }
-
-        var firstRowToRender =
-            _renderedSmartRtlEnabled == smartRtlEnabled
-                ? Math.Min(
-                    Math.Min(
-                        _renderedScrollbackCount,
-                        snapshot.ScrollbackCount),
-                    _renderedLines.Count)
-                : 0;
-
-        for (var row = firstRowToRender;
-             row < snapshot.Lines.Count;
-             row++)
-        {
-            var line = snapshot.Lines[row];
-            var isRightToLeft =
-                smartRtlEnabled && SmartRtl.IsRightToLeft(line);
-
-            if (row < _renderedLines.Count &&
-                ReferenceEquals(_renderedLines[row].Source, line) &&
-                _renderedLines[row].IsRightToLeft == isRightToLeft)
-            {
-                continue;
-            }
-
-            var key = CreateLineKey(line, isRightToLeft);
-
-            if (row < _renderedLines.Count &&
-                _renderedLines[row].Key == key)
-            {
-                continue;
-            }
-
-            var paragraph = new Paragraph
-            {
-                Margin = new Thickness(0),
-                Padding = new Thickness(0),
-                LineHeight = _lineHeight,
-                FlowDirection = isRightToLeft
-                    ? FlowDirection.RightToLeft
-                    : FlowDirection.LeftToRight,
-                TextAlignment = isRightToLeft
-                    ? TextAlignment.Right
-                    : TextAlignment.Left
-            };
-
-            var runPositions = new List<RunPosition>();
-            var renderSegments = CreateRenderSegments(line);
-            var lineText = string.Concat(
-                renderSegments.Select(segment => segment.Text));
-            IReadOnlyList<DirectionalSpan> directionalSpans = isRightToLeft
-                ? SmartRtl.GetDirectionalSpans(lineText, true)
-                : string.IsNullOrEmpty(lineText)
-                    ? []
-                    : [new DirectionalSpan(0, lineText.Length, false)];
-
-            foreach (var directionalSpan in directionalSpans)
-            {
-                var inlineSpan = new Span
-                {
-                    FlowDirection = directionalSpan.IsRightToLeft
-                        ? FlowDirection.RightToLeft
-                        : FlowDirection.LeftToRight
-                };
-                var directionalEnd =
-                    directionalSpan.Start + directionalSpan.Length;
-
-                foreach (var segment in renderSegments)
-                {
-                    var segmentEnd = segment.Start + segment.Text.Length;
-
-                    if (segmentEnd <= directionalSpan.Start)
-                        continue;
-
-                    if (segment.Start >= directionalEnd)
-                        break;
-
-                    var overlapStart = Math.Max(
-                        segment.Start,
-                        directionalSpan.Start);
-                    var overlapEnd = Math.Min(segmentEnd, directionalEnd);
-                    var text = segment.Text.Substring(
-                        overlapStart - segment.Start,
-                        overlapEnd - overlapStart);
-                    var run = CreateRun(text, segment.Style);
-
-                    if (segment.Uri is not null)
-                    {
-                        var hyperlink = new Hyperlink(run)
-                        {
-                            Foreground = ToBrush(LinkForeground),
-                            TextDecorations = TextDecorations.Underline,
-                            Cursor = Cursors.Hand,
-                            ToolTip = "Ctrl را نگه دارید و کلیک کنید"
-                        };
-                        hyperlink.Click += Link_Click;
-                        hyperlink.Tag = segment.Uri;
-                        inlineSpan.Inlines.Add(hyperlink);
-                    }
-                    else
-                    {
-                        inlineSpan.Inlines.Add(run);
-                    }
-
-                    runPositions.Add(
-                        new RunPosition(run, overlapStart, text.Length));
-                }
-
-                paragraph.Inlines.Add(inlineSpan);
-            }
-
-            var renderedLine = new RenderedLine(
-                paragraph,
-                key,
-                runPositions,
-                line,
-                isRightToLeft);
-
-            if (row < _renderedLines.Count)
-            {
-                var oldParagraph = _renderedLines[row].Paragraph;
-                _terminalDocument.Blocks.InsertBefore(oldParagraph, paragraph);
-                _terminalDocument.Blocks.Remove(oldParagraph);
-                _renderedLines[row] = renderedLine;
-            }
-            else
-            {
-                _terminalDocument.Blocks.Add(paragraph);
-                _renderedLines.Add(renderedLine);
-            }
-        }
-
-        _renderedScrollbackCount = snapshot.ScrollbackCount;
-        _renderedSmartRtlEnabled = smartRtlEnabled;
-
-        if (_renderedLines.Count == 0)
-        {
-            var paragraph = new Paragraph();
-            _terminalDocument.Blocks.Add(paragraph);
-            _renderedLines.Add(
-                new RenderedLine(
-                    paragraph,
-                    string.Empty,
-                    [],
-                    null,
-                    false));
-        }
-
-        if (shouldFollowOutput)
-        {
-            var cursorRow = Math.Clamp(
-                snapshot.CursorRow,
-                0,
-                _renderedLines.Count - 1);
-            var cursorLine = _renderedLines[cursorRow];
-            TerminalTextBox.CaretPosition =
-                FindCaretPosition(cursorLine, snapshot.CursorColumn);
-        }
-
-        ScheduleScrollRestore(
-            _terminalDocument,
-            shouldFollowOutput,
-            verticalOffset);
-    }
-
-    private void ScheduleScrollRestore(
-        FlowDocument document,
-        bool followOutput,
-        double verticalOffset)
-    {
-        var requestVersion = ++_scrollRequestVersion;
-
-        Dispatcher.BeginInvoke(
-            DispatcherPriority.Background,
-            () =>
-            {
-                if (requestVersion != _scrollRequestVersion ||
-                    !ReferenceEquals(TerminalTextBox.Document, document))
-                {
-                    return;
-                }
-
-                _restoringScrollPosition = true;
-
-                try
-                {
-                    if (followOutput)
-                    {
-                        TerminalTextBox.ScrollToEnd();
-                    }
-                    else
-                    {
-                        FindVisualChild<ScrollViewer>(TerminalTextBox)?
-                            .ScrollToVerticalOffset(verticalOffset);
-                    }
-                }
-                finally
-                {
-                    _restoringScrollPosition = false;
-                }
-            });
+        TerminalTextBox.SmartRtlEnabled = SmartRtlMenuItem.IsChecked;
+        TerminalTextBox.SetSnapshot(snapshot, _followOutput);
+        UpdateScrollBar();
     }
 
     private void ApplySavedFontSettings()
@@ -1627,9 +1424,7 @@ public partial class MainWindow : Window
             ? FontStyles.Italic
             : FontStyles.Normal;
         UpdateFontMetrics();
-
-        _terminalDocument = null;
-        _renderedLines.Clear();
+        TerminalTextBox.InvalidateVisual();
 
         if (_session is not null && _terminalBuffer is not null)
         {
@@ -1665,175 +1460,12 @@ public partial class MainWindow : Window
         _lineHeight = Math.Max(
             TerminalTextBox.FontSize + 3,
             measurement.Height + 2);
+        TerminalTextBox.CellWidth = _cellWidth;
+        TerminalTextBox.TerminalLineHeight = _lineHeight;
     }
 
-    private static string CreateLineKey(
-        TerminalLine line,
-        bool isRightToLeft)
+    private void OpenLink(Uri uri)
     {
-        var key = new StringBuilder(isRightToLeft ? "R|" : "L|");
-
-        foreach (var run in line.Runs)
-        {
-            key.Append(run.Text)
-                .Append('\u001f')
-                .Append(run.Style.Foreground)
-                .Append(run.Style.Background)
-                .Append(run.Style.Bold)
-                .Append(run.Style.Italic)
-                .Append(run.Style.Dim)
-                .Append('\u001e');
-        }
-
-        return key.ToString();
-    }
-
-    private static TextPointer FindCaretPosition(
-        RenderedLine line,
-        int cursorColumn)
-    {
-        var textOffset = GetTextOffsetForColumn(line, cursorColumn);
-        TextPointer? lastRunEnd = null;
-
-        foreach (var position in line.Runs)
-        {
-            if (textOffset >= position.Start + position.Length)
-            {
-                lastRunEnd = position.Run.ContentEnd;
-                continue;
-            }
-
-            var offset = Math.Clamp(
-                textOffset - position.Start,
-                0,
-                position.Length);
-            var positionAtOffset =
-                position.Run.ContentStart.GetPositionAtOffset(
-                    offset,
-                    LogicalDirection.Forward);
-            return positionAtOffset?.GetInsertionPosition(
-                    LogicalDirection.Forward) ??
-                position.Run.ContentEnd.GetInsertionPosition(
-                    LogicalDirection.Backward);
-        }
-
-        return (lastRunEnd ?? line.Paragraph.ContentEnd)
-            .GetInsertionPosition(LogicalDirection.Backward);
-    }
-
-    private static int GetTextOffsetForColumn(
-        RenderedLine line,
-        int cursorColumn)
-    {
-        if (line.Source is null || cursorColumn <= 0)
-            return 0;
-
-        var column = 0;
-        var textOffset = 0;
-
-        foreach (var run in line.Source.Runs)
-        {
-            foreach (var rune in run.Text.EnumerateRunes())
-            {
-                var width = TerminalBuffer.GetCellWidth(rune);
-
-                if (width > 0 && column >= cursorColumn)
-                    return textOffset;
-
-                column += width;
-                textOffset += rune.Utf16SequenceLength;
-            }
-        }
-
-        return textOffset;
-    }
-
-    private Run CreateRun(string text, TerminalStyle style)
-    {
-        return new Run(text)
-        {
-            Foreground = ToBrush(GetForeground(style)),
-            Background = ToBrush(style.Background ?? DefaultBackground),
-            FontWeight = style.Bold ||
-                TerminalTextBox.FontWeight >= FontWeights.Bold
-                    ? FontWeights.Bold
-                    : FontWeights.Normal,
-            FontStyle = style.Italic ||
-                TerminalTextBox.FontStyle != FontStyles.Normal
-                    ? FontStyles.Italic
-                    : FontStyles.Normal
-        };
-    }
-
-    private static IReadOnlyList<RenderSegment> CreateRenderSegments(
-        TerminalLine line)
-    {
-        var segments = new List<RenderSegment>();
-        var start = 0;
-
-        foreach (var terminalRun in line.Runs)
-        {
-            foreach (var linkSegment in SplitLinks(terminalRun.Text))
-            {
-                segments.Add(new RenderSegment(
-                    linkSegment.Text,
-                    terminalRun.Style,
-                    linkSegment.Uri,
-                    start));
-                start += linkSegment.Text.Length;
-            }
-        }
-
-        return segments;
-    }
-
-    private static IEnumerable<LinkSegment> SplitLinks(string text)
-    {
-        var start = 0;
-
-        foreach (Match match in LinkPattern.Matches(text))
-        {
-            if (match.Index > start)
-                yield return new LinkSegment(text[start..match.Index], null);
-
-            var linkText = match.Value.TrimEnd('.', ',', ';', ':', '!', '?', ')');
-            var trailingText = match.Value[linkText.Length..];
-            var uriText = linkText.StartsWith(
-                "www.",
-                StringComparison.OrdinalIgnoreCase)
-                ? $"https://{linkText}"
-                : linkText;
-
-            if (Uri.TryCreate(uriText, UriKind.Absolute, out var uri) &&
-                uri.Scheme is "http" or "https")
-            {
-                yield return new LinkSegment(linkText, uri);
-            }
-            else
-            {
-                yield return new LinkSegment(linkText, null);
-            }
-
-            if (trailingText.Length > 0)
-                yield return new LinkSegment(trailingText, null);
-
-            start = match.Index + match.Length;
-        }
-
-        if (start < text.Length)
-            yield return new LinkSegment(text[start..], null);
-    }
-
-    private void Link_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-
-        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0 ||
-            sender is not Hyperlink { Tag: Uri uri })
-        {
-            return;
-        }
-
         try
         {
             Process.Start(new ProcessStartInfo(uri.AbsoluteUri)
@@ -1854,44 +1486,9 @@ public partial class MainWindow : Window
         }
     }
 
-    private static SolidColorBrush ToBrush(TerminalColor color)
-    {
-        if (BrushCache.TryGetValue(color, out var cachedBrush))
-            return cachedBrush;
-
-        var brush = new SolidColorBrush(
-            Color.FromRgb(color.Red, color.Green, color.Blue));
-        brush.Freeze();
-        BrushCache[color] = brush;
-        return brush;
-    }
-
-    private static TerminalColor GetForeground(TerminalStyle style)
-    {
-        var foreground = style.Foreground ?? DefaultForeground;
-
-        if (!style.Dim)
-            return foreground;
-
-        var background = style.Background ?? DefaultBackground;
-        return new TerminalColor(
-            Blend(foreground.Red, background.Red),
-            Blend(foreground.Green, background.Green),
-            Blend(foreground.Blue, background.Blue));
-    }
-
-    private static byte Blend(byte foreground, byte background)
-    {
-        return (byte)((foreground * 0.55) + (background * 0.45));
-    }
-
     private short GetColumns()
     {
-        var scrollViewer = FindVisualChild<ScrollViewer>(TerminalTextBox);
-        var viewportWidth = scrollViewer?.ViewportWidth ?? 0;
-        var width = viewportWidth > 0
-            ? viewportWidth
-            : TerminalTextBox.ActualWidth;
+        var width = TerminalTextBox.ActualWidth;
         var horizontalPadding =
             TerminalTextBox.Padding.Left +
             TerminalTextBox.Padding.Right +
@@ -1908,47 +1505,6 @@ public partial class MainWindow : Window
         var height = Math.Max(120, TerminalTextBox.ActualHeight - 25);
         return (short)Math.Clamp((int)(height / _lineHeight), 10, 100);
     }
-
-    private static T? FindVisualChild<T>(DependencyObject parent)
-        where T : DependencyObject
-    {
-        for (var index = 0;
-             index < VisualTreeHelper.GetChildrenCount(parent);
-             index++)
-        {
-            var child = VisualTreeHelper.GetChild(parent, index);
-
-            if (child is T match)
-                return match;
-
-            var descendant = FindVisualChild<T>(child);
-
-            if (descendant is not null)
-                return descendant;
-        }
-
-        return null;
-    }
-
-    private readonly record struct LinkSegment(string Text, Uri? Uri);
-
-    private sealed record RenderedLine(
-        Paragraph Paragraph,
-        string Key,
-        IReadOnlyList<RunPosition> Runs,
-        TerminalLine? Source,
-        bool IsRightToLeft);
-
-    private readonly record struct RunPosition(
-        Run Run,
-        int Start,
-        int Length);
-
-    private readonly record struct RenderSegment(
-        string Text,
-        TerminalStyle Style,
-        Uri? Uri,
-        int Start);
 
     private enum TerminalProfile
     {
@@ -1971,14 +1527,10 @@ public partial class MainWindow : Window
         public TerminalBuffer? Buffer { get; set; }
         public CancellationTokenSource? CancellationTokenSource { get; set; }
         public TerminalSnapshot? PendingSnapshot { get; set; }
+        public bool BufferRenderPending { get; set; }
         public bool RenderStartQueued { get; set; }
         public long LatestQueuedRevision { get; set; }
         public TerminalSnapshot? LastRenderedSnapshot { get; set; }
-        public FlowDocument? Document { get; set; }
-        public int RenderedScrollbackCount { get; set; }
-        public long RenderedScrollbackStartIndex { get; set; }
-        public bool RenderedSmartRtlEnabled { get; set; } = true;
-        public List<RenderedLine> RenderedLines { get; } = [];
         public bool FollowOutput { get; set; } = true;
         public double VerticalOffset { get; set; }
 

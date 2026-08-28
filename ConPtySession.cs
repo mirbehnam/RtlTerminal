@@ -42,6 +42,8 @@ public sealed class ConPtySession : IDisposable
 
     private bool _disposed;
 
+    private readonly object _inputLock = new();
+
 
 
     public ConPtySession(short columns, short rows)
@@ -190,17 +192,39 @@ public sealed class ConPtySession : IDisposable
 
     {
 
-        if (_inputWriter is null)
+        lock (_inputLock)
 
-            return;
+        {
+
+            if (_inputWriter is null || _disposed)
+
+                return;
 
 
 
-        var bytes = Encoding.UTF8.GetBytes(text);
+            var bytes = Encoding.UTF8.GetBytes(text);
 
-        _inputWriter.Write(bytes, 0, bytes.Length);
 
-        _inputWriter.Flush();
+
+            try
+
+            {
+
+                _inputWriter.Write(bytes, 0, bytes.Length);
+
+                _inputWriter.Flush();
+
+            }
+
+            catch (ObjectDisposedException)
+
+            {
+
+                // A late terminal response raced with tab shutdown.
+
+            }
+
+        }
 
     }
 
