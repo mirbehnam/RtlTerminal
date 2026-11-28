@@ -1,0 +1,118 @@
+using System.Windows.Threading;
+
+namespace RtlTerminal;
+
+// Capture and delivery are separate. A slow recognizer never pauses the microphone
+// or allows multiple writes to the same terminal session to race.
+internal sealed class VoiceTypingSession
+{
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(150) };
+    private readonly Queue<short[]> _pending = new();
+    private readonly CancellationTokenSource _cancellation = new();
+    private readonly Func<bool> _hasTarget;
+    private readonly Func<short[], CancellationToken, Task<string>> _recognize;
+    private readonly Func<string, CancellationToken, Task<bool>> _insert;
+    private VoiceRecording? _recording;
+    private bool _working, _inserted, _finished;
+    internal bool Recording => _recording is not null;
+    internal event Action<bool>? RecordingChanged;
+    internal event Action<string?>? Completed;
+
+    internal VoiceTypingSession(Func<bool> hasTarget, Func<short[], CancellationToken, Task<string>> recognize,
+        Func<string, CancellationToken, Task<bool>> insert)
+    {
+        _hasTarget = hasTarget;
+        _recognize = recognize;
+        _insert = insert;
+        _timer.Tick += (_, _) => Poll();
+    }
+
+    internal void Start()
+    {
+        _recording = new VoiceRecording();
+        _timer.Start();
+        RecordingChanged?.Invoke(true);
+    }
+
+    private void Poll()
+    {
+        if (!_hasTarget()) { Stop(flush: false); return; }
+        try
+        {
+            if (_recording!.Poll()) Stop();
+            else Enqueue(_recording.TakeSegments());
+        }
+        catch (Exception ex) { Stop(flush: false, error: ex.Message); }
+    }
+
+    internal void Stop(bool flush = true, string? error = null)
+    {
+        if (_finished) return;
+        _timer.Stop();
+        if (!flush)
+        {
+            _cancellation.Cancel();
+            _pending.Clear();
+        }
+        if (_recording is { } recording)
+        {
+            _recording = null;
+            using (recording)
+            {
+                if (flush)
+                {
+                    try
+                    {
+                        recording.Stop();
+                        foreach (var pcm in recording.TakeSegments(final: true)) _pending.Enqueue(pcm);
+                    }
+                    catch (Exception ex) { error ??= ex.Message; }
+                }
+            }
+            RecordingChanged?.Invoke(false);
+        }
+        if (error is not null) _error ??= error;
+        if (!_working) _ = ProcessAsync();
+    }
+
+    private string? _error;
+
+    private void Enqueue(IEnumerable<short[]> segments)
+    {
+        foreach (var pcm in segments) _pending.Enqueue(pcm);
+        if (!_working && _pending.Count > 0) _ = ProcessAsync();
+    }
+
+    private async Task ProcessAsync()
+    {
+        _working = true;
+        try
+        {
+            while (_pending.TryDequeue(out var pcm))
+            {
+                if (_cancellation.IsCancellationRequested || !_hasTarget()) { Stop(flush: false); break; }
+                var text = (await _recognize(pcm, _cancellation.Token)).Trim();
+                if (_cancellation.IsCancellationRequested || !_hasTarget()) { Stop(flush: false); break; }
+                if (text.Length == 0) continue;
+                if (!await _insert((_inserted ? " " : "") + text, _cancellation.Token))
+                {
+                    Stop(flush: false);
+                    break;
+                }
+                _inserted = true;
+            }
+        }
+        catch (OperationCanceledException) when (_cancellation.IsCancellationRequested) { }
+        catch (Exception ex) { Stop(flush: false, error: ex.Message); }
+        finally
+        {
+            _working = false;
+            if (!Recording && !_finished)
+            {
+                _finished = true;
+                _cancellation.Dispose();
+                Completed?.Invoke(_error);
+            }
+        }
+    }
+}

@@ -75,6 +75,7 @@ public partial class MainWindow : Window
         using (StartupPerformance.Measure("MainWindow.Language")) InitializeUiLanguage();
         InitializeWindowStatus();
         InitializeQuickInput();
+        InitializeVoiceTyping();
         InitializeTabDetach();
         InitializeAutoHideMenu();
 #if CLI_TEST_LAB
@@ -337,6 +338,8 @@ public partial class MainWindow : Window
     private void Window_Closed(object? sender, EventArgs e)
     {
         _windowClosed = true;
+        _voiceTyping?.Stop(flush: false);
+        _voiceWorker?.Dispose();
         ContentRendered -= StartInitialTerminalAfterRender;
         UiText.Changed -= ApplyUiLanguage;
         _directoryPollTimer.Stop();
