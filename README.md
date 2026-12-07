@@ -14,6 +14,16 @@
 
 **Rtl Terminal** is an open-source terminal emulator for Windows by **behnamapps**. It brings readable Persian and Arabic text to PowerShell, Command Prompt and WSL, with Smart RTL handling mixed text, numbers and punctuation alongside terminal colors and interactive applications.
 
+<p align="center">
+  <a href="https://reymit.ir/mirbehnam?int"><img src="docs/assets/support-rtl-terminal.png" width="72" height="72" alt="Support RTL Terminal development"></a>
+</p>
+
+> **Help keep RTL Terminal moving forward**
+>
+> Your support helps me dedicate more time to RTL Terminal, fix bugs, and keep building the features you need. Every contribution makes a difference.
+>
+> **[Donate to support continued development](https://reymit.ir/mirbehnam?int)**
+
 ### Screenshots
 
 These examples show the actual CLI interfaces. Claude Code and OpenCode use local sample responses. The Codex screenshot shows an unsent draft.
