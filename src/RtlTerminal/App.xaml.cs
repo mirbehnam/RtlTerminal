@@ -15,6 +15,12 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args.Length == 2 && e.Args[0] == "--voice-worker")
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            _ = RunVoiceWorkerAsync(e.Args[1]);
+            return;
+        }
         if (e.Args.Length == 3 && e.Args[0] == "--proxy-machine-helper" && int.TryParse(e.Args[2], out var parentPid))
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -78,6 +84,12 @@ public partial class App : Application
         base.OnSessionEnding(e);
         SystemSessionEnding = !e.Cancel;
     }
+    private async Task RunVoiceWorkerAsync(string modelId)
+    {
+        try { Shutdown(await Task.Run(() => VoiceWorker.Run(modelId))); }
+        catch { Shutdown(2); }
+    }
+
     private async Task RunMachineHelperAsync(string pipe, int parentPid)
     {
         try { Shutdown(await Proxy.MachineProxyElevation.RunHelperAsync(pipe, parentPid)); }

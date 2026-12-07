@@ -1,0 +1,26 @@
+<UserControl x:Class="RtlTerminal.VoiceActivityIcon"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="False" IsHitTestVisible="False">
+    <Viewbox>
+        <Grid Width="24" Height="24">
+            <Grid x:Name="ProcessingRing" Visibility="Collapsed">
+                <Ellipse Width="19" Height="19" StrokeThickness="1.55" Opacity="0.36"
+                         Stroke="{DynamicResource MutedForegroundBrush}"/>
+                <Path Data="M12,2.5 A9.5,9.5 0 0 1 20.227,16.75"
+                      Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.75"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                    <Path.RenderTransform>
+                        <RotateTransform x:Name="RingRotation" CenterX="12" CenterY="12"/>
+                    </Path.RenderTransform>
+                </Path>
+            </Grid>
+            <Viewbox Width="13" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Path x:Name="MicrophoneGlyph"
+                      Data="M6,4 A2,2 0 0 1 10,4 V8 A2,2 0 0 1 6,8 Z M4,7 V8 A4,4 0 0 0 12,8 V7 M8,12 V15 M6,15 H10"
+                      Stroke="{DynamicResource ChromeForegroundBrush}" StrokeThickness="1.25"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+            </Viewbox>
+        </Grid>
+    </Viewbox>
+</UserControl>

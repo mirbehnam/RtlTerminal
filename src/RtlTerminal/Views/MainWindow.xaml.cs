@@ -75,6 +75,7 @@ public partial class MainWindow : Window
         using (StartupPerformance.Measure("MainWindow.Language")) InitializeUiLanguage();
         InitializeWindowStatus();
         InitializeQuickInput();
+        InitializeVoiceTyping();
         InitializeTabDetach();
         InitializeAutoHideMenu();
 #if CLI_TEST_LAB
@@ -337,6 +338,8 @@ public partial class MainWindow : Window
     private void Window_Closed(object? sender, EventArgs e)
     {
         _windowClosed = true;
+        _voiceTyping?.Stop(flush: false);
+        _voiceWorker?.Dispose();
         ContentRendered -= StartInitialTerminalAfterRender;
         UiText.Changed -= ApplyUiLanguage;
         _directoryPollTimer.Stop();
@@ -988,6 +991,9 @@ public partial class MainWindow : Window
             return;
 
         _macroSettings = settingsWindow.SelectedMacroSettings;
+        AppSettings.SaveVoiceMode(settingsWindow.SelectedVoiceMode);
+        foreach (var window in Application.Current.Windows.OfType<MainWindow>().ToArray())
+            window.ApplyVoiceMode(settingsWindow.SelectedVoiceMode);
         if (_autoHideMenu != settingsWindow.SelectedAutoHideMenu || _hideTabsWithMenu != settingsWindow.SelectedHideTabsWithMenu)
         {
             AppSettings.SaveAutoHideMenu(settingsWindow.SelectedAutoHideMenu, settingsWindow.SelectedHideTabsWithMenu);

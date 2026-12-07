@@ -1,0 +1,228 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Threading;
+
+namespace RtlTerminal;
+
+public partial class MainWindow
+{
+    internal const string VoiceTypingShortcut = "Ctrl+Shift+Alt+H";
+    private VoiceModel? _selectedVoiceModel;
+    private VoiceWorker? _voiceWorker;
+    private VoiceTypingSession? _voiceTyping;
+    private VoiceInputWindow? _voiceDialog;
+    private bool _voiceRecording, _voiceProcessing, _voiceToggleQueued;
+    private bool _voiceModeEnabled;
+    private string? _voiceTypingError;
+
+    internal static bool MatchesVoiceTypingShortcut(KeyEventArgs key) =>
+        GetEffectiveKey(key) == Key.H && key.KeyboardDevice.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift | ModifierKeys.Alt);
+
+    private void InitializeVoiceTyping()
+    {
+        ApplyVoiceMode(AppSettings.LoadVoiceMode());
+        PreProcessInputEventHandler handler = (_, args) =>
+        {
+            if (!_voiceModeEnabled || args.StagingItem.Input is not KeyEventArgs key || key.RoutedEvent != Keyboard.PreviewKeyDownEvent ||
+                !MatchesVoiceTypingShortcut(key) ||
+                Keyboard.FocusedElement is not FrameworkElement target ||
+                Window.GetWindow(target) is not { IsActive: true } window || !OwnsVoiceTarget(window) || _voiceDialog is not null)
+                return;
+            if (_voiceTyping is null && !ReferenceEquals(target, VoiceInputButton) &&
+                target is not TerminalView and not TextBox { IsReadOnly: false } and not RichTextBox { IsReadOnly: false })
+                return;
+            key.Handled = true;
+            if (key.IsRepeat || _voiceToggleQueued) return;
+            _voiceToggleQueued = true;
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+            {
+                _voiceToggleQueued = false;
+                if (ReferenceEquals(target, VoiceInputButton) && ActivePane is { } pane)
+                {
+                    pane.View.Focus();
+                    ToggleVoiceTyping(pane.View);
+                }
+                else ToggleVoiceTyping(target);
+            });
+        };
+        InputManager.Current.PreProcessInput += handler;
+        Closed += (_, _) => InputManager.Current.PreProcessInput -= handler;
+        UiText.Changed += UpdateVoiceTypingIndicator;
+        Closed += (_, _) => UiText.Changed -= UpdateVoiceTypingIndicator;
+    }
+
+    private bool OwnsVoiceTarget(Window window)
+    {
+        while (window is not MainWindow && window.Owner is { } owner) window = owner;
+        return ReferenceEquals(window, this);
+    }
+
+    private void ApplyVoiceMode(bool enabled)
+    {
+        _voiceModeEnabled = enabled;
+        VoiceInputButton.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        if (!enabled)
+        {
+            _voiceTyping?.Stop(flush: false);
+            _voiceDialog?.Close();
+        }
+        UpdateVoiceTypingIndicator();
+    }
+
+    private void VoiceInput_Click(object sender, RoutedEventArgs e)
+    {
+        if (_voiceTyping is { } typing) { typing.Stop(); return; }
+        ShowVoiceInput();
+    }
+
+    private void VoiceInput_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_voiceTyping is not { Recording: true } typing) return;
+        // Stop before the button can take focus away from the dictation target.
+        e.Handled = true;
+        typing.Stop();
+    }
+
+    private void ShowVoiceInput()
+    {
+        if (!_voiceModeEnabled || _windowClosed || _voiceDialog is not null) return;
+        var dialog = new VoiceInputWindow((model, pcm) => RecognizeVoiceAsync(model, pcm), _selectedVoiceModel, SetVoiceRecording) { Owner = this };
+        _voiceDialog = dialog;
+        bool? accepted;
+        try { accepted = dialog.ShowDialog(); }
+        finally { _voiceDialog = null; SetVoiceRecording(false); }
+        _selectedVoiceModel = dialog.Selected;
+        if (accepted == true && dialog.Result is { Length: > 0 } text) ShowQuickInput(text);
+    }
+
+    private void ToggleVoiceTyping(FrameworkElement target)
+    {
+        if (!_voiceModeEnabled || _windowClosed || _voiceDialog is not null) return;
+        if (_voiceTyping is { } running) { running.Stop(); return; }
+        bool Focused() => !_windowClosed && target.IsKeyboardFocused && target.IsEnabled &&
+            Window.GetWindow(target) is { IsActive: true };
+        if (!Focused()) return;
+
+        Func<bool> valid;
+        Func<string, CancellationToken, Task<bool>> insert;
+        if (target is TerminalView view && ActivePane is { Session: { } session, Buffer: { } buffer } pane && ReferenceEquals(pane.View, view))
+        {
+            valid = () => Focused() && ReferenceEquals(ActivePane, pane) && ReferenceEquals(pane.Session, session) &&
+                !pane.SessionEnded && !(_macroPane == pane && (_macroCancellation is not null || _macroPreparing));
+            insert = async (text, cancellation) =>
+            {
+                if (!valid() || cancellation.IsCancellationRequested) return false;
+                var payload = QuickInputText.Prepare(text, buffer.QuickInputMode.BracketedPaste);
+                buffer.InvalidateQuickInput();
+                var result = await session.WriteInputAsync(payload, enter: false, cancellation);
+                if (result.Success || result.MayHaveWritten) pane.HasUserInput = true;
+                if (!result.Success && valid() && !cancellation.IsCancellationRequested)
+                    throw new InvalidOperationException(result.Error ?? UiText.Get("Transcription failed."));
+                return result.Success;
+            };
+        }
+        else if (target is TextBoxBase editor && IsEditableVoiceTarget(editor))
+        {
+            valid = () => Focused() && IsEditableVoiceTarget(editor);
+            insert = (text, cancellation) => Task.FromResult(
+                valid() && !cancellation.IsCancellationRequested && InsertVoiceText(editor, text));
+        }
+        else return;
+        if (!valid()) return;
+
+        var preferred = _selectedVoiceModel?.Id ?? AppSettings.LoadVoiceModel();
+        var model = VoiceModels.All.FirstOrDefault(m => m.Id == preferred && VoiceModels.Installed(m)) ??
+            VoiceModels.All.FirstOrDefault(VoiceModels.Installed);
+        if (model is null || !VoiceNative.IsSupported)
+        {
+            // An owned editor can already be modal. Keep its draft and direct the user to setup.
+            if (Window.GetWindow(target) == this) ShowVoiceInput();
+            else MessageBox.Show(Window.GetWindow(target), UiText.Get("Choose a model in Voice input first."), UiText.Get("Voice input"));
+            return;
+        }
+        _voiceTypingError = null;
+        var typing = new VoiceTypingSession(valid, (pcm, cancellation) => RecognizeVoiceAsync(model, pcm, cancellation),
+            (text, cancellation) => insert(QuickInputText.SingleLine(text), cancellation));
+        typing.RecordingChanged += SetVoiceRecording;
+        typing.Completed += error =>
+        {
+            if (!ReferenceEquals(_voiceTyping, typing)) return;
+            target.LostKeyboardFocus -= LoseTarget;
+            _voiceTyping = null;
+            _voiceTypingError = error;
+            UpdateVoiceTypingIndicator();
+        };
+        void LoseTarget(object sender, KeyboardFocusChangedEventArgs args) => typing.Stop(flush: false);
+        _voiceTyping = typing;
+        try { typing.Start(); target.LostKeyboardFocus += LoseTarget; }
+        catch (Exception ex)
+        {
+            typing.Stop(flush: false, error: ex.Message);
+            MessageBox.Show(Window.GetWindow(target), ex.Message, UiText.Get("Voice input"));
+        }
+    }
+
+    private static bool IsEditableVoiceTarget(TextBoxBase editor) =>
+        editor is TextBox { IsReadOnly: false } or RichTextBox { IsReadOnly: false };
+
+    internal static bool InsertVoiceText(TextBoxBase editor, string text)
+    {
+        if (!IsEditableVoiceTarget(editor)) return false;
+        if (editor is TextBox box)
+        {
+            var start = box.SelectionStart;
+            if (box.MaxLength > 0 && box.Text.Length - box.SelectionLength + text.Length > box.MaxLength)
+                return false;
+            box.SelectedText = text;
+            box.Select(start + text.Length, 0);
+        }
+        else if (editor is RichTextBox rich)
+        {
+            rich.Selection.Text = text;
+            rich.CaretPosition = rich.Selection.End;
+            rich.Selection.Select(rich.CaretPosition, rich.CaretPosition);
+        }
+        return true;
+    }
+
+    private void SetVoiceRecording(bool recording)
+    {
+        _voiceRecording = recording;
+        UpdateVoiceTypingIndicator();
+    }
+
+    private void UpdateVoiceTypingIndicator()
+    {
+        if (_windowClosed) return;
+        ToolbarVoiceIcon.SetActivity(_voiceRecording, _voiceProcessing);
+        _voiceDialog?.UpdateVoiceActivity(_voiceRecording, _voiceProcessing);
+        var title = UiText.Get((_voiceRecording, _voiceProcessing) switch
+        {
+            (true, true) => "Recording and transcribing",
+            (true, false) => "Recording voice input",
+            (false, true) => "Transcribing on CPU",
+            _ => "Voice input"
+        });
+        VoiceInputButton.ToolTip = title + " (" + VoiceTypingShortcut + ")" +
+            (_voiceTypingError is null ? "" : Environment.NewLine + _voiceTypingError);
+        AutomationProperties.SetName(VoiceInputButton, title);
+        AutomationProperties.SetAcceleratorKey(VoiceInputButton, VoiceTypingShortcut);
+    }
+
+    private void SetVoiceProcessing(bool processing)
+    {
+        _voiceProcessing = processing;
+        UpdateVoiceTypingIndicator();
+    }
+
+    private async Task<string> RecognizeVoiceAsync(VoiceModel model, short[] pcm, CancellationToken cancellation = default)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        SetVoiceProcessing(true);
+        try { return await (_voiceWorker ??= new VoiceWorker()).TranscribeAsync(model, pcm, cancellation); }
+        finally { SetVoiceProcessing(false); }
+    }
+}

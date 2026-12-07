@@ -124,6 +124,7 @@ public static class AppTheme
         Set("ChromeStrongForegroundBrush", 255, 255, 255, 0, 0, 0);
         Set("MutedForegroundBrush", 139, 148, 158, 87, 96, 106);
         Set("AccentBrush", 114, 214, 197, 15, 118, 110);
+        Set("VoiceRecordingBrush", 255, 115, 115, 176, 32, 37);
         Set("FocusBrush", 168, 199, 250, 11, 87, 208);
         Set("MenuBackgroundBrush", 37, 37, 38, 255, 255, 255);
         Set("MenuBorderBrush", 63, 63, 70, 208, 215, 222);

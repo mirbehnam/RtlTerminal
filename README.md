@@ -14,6 +14,16 @@
 
 **Rtl Terminal** is an open-source terminal emulator for Windows by **behnamapps**. It brings readable Persian and Arabic text to PowerShell, Command Prompt and WSL, with Smart RTL handling mixed text, numbers and punctuation alongside terminal colors and interactive applications.
 
+<p align="center">
+  <a href="https://reymit.ir/mirbehnam?int"><img src="docs/assets/support-rtl-terminal.png" width="72" height="72" alt="Support RTL Terminal development"></a>
+</p>
+
+> **Help keep RTL Terminal moving forward**
+>
+> Your support helps me dedicate more time to RTL Terminal, fix bugs, and keep building the features you need. Every contribution makes a difference.
+>
+> **[Donate to support continued development](https://reymit.ir/mirbehnam?int)**
+
 ### Screenshots
 
 These examples show the actual CLI interfaces. Claude Code and OpenCode use local sample responses. The Codex screenshot shows an unsent draft.
@@ -37,6 +47,7 @@ Download `RtlTerminal-Setup-…-x64.exe` from the [latest release](https://githu
 ### Features
 
 - **Quick Input.** Write multiline text with image/file tokens in a native editor using `Ctrl+Shift+Space`; Insert or Send to the captured pane, with in-memory drafts and safe-paste checks. [Guide](docs/quick-input.md).
+- **Voice input.** Use the microphone beside Quick Input to record on your device. By default, a 1.5-second pause sends completed speech for transcription while recording continues. Use Nava Q5 for Persian or Phonon 2.5 ONNX for multilingual dictation.
 - **Readable mixed text.** Smart RTL displays Persian, Arabic and English together, with word wrapping and ANSI, 256-color and true-color support.
 - **Tabs and split panes.** Run PowerShell, Command Prompt and installed WSL distributions; split the active pane, combine tabs, rename them and assign tab colors.
 - **Terminal macros.** Record commands and interactive keys, edit steps and replay with pause, resume or single-step controls. Files are encrypted, with optional password protection and sensitive inputs requested at runtime.
@@ -55,6 +66,12 @@ Tabs shrink to fit before showing scroll arrows; scrolling does not change the a
 Open **Edit → Settings** for fonts, themes, history and macro preferences. **Help → LANGUAGE** changes the interface language. The eye button on the toolbar opens the browser preview.
 
 Open **Tools → Proxy Manager** to manage an existing proxy service. Fields stay empty unless settings already exist; enter your own host and port. Its **Help** button provides a short guide. Developer-tool changes are off by default, and a green status indicates configured settings, not a connection test.
+
+Voice input downloads model and CPU runtime files on demand into `%LOCALAPPDATA%\RtlTerminal\Voice`. Paused downloads reuse completed blocks. Recording and transcription run offline after setup. Nava uses the [Nimruz GGML export](https://huggingface.co/Nimruz/Nava-ggml) with [whisper.cpp](https://github.com/ggml-org/whisper.cpp). Phonon uses [Enrique Aguirre’s ONNX export](https://huggingface.co/enriqueag/phonon-2.5-onnx) of [Fermion Research’s Phonon 2.5](https://huggingface.co/FermionResearch/Phonon-2.5), derived from NVIDIA Parakeet TDT and licensed CC BY 4.0.
+
+Use **Voice input → Advanced settings** to select the existing Nava Q5 `.bin` or the Phonon folder containing `encoder.exact2x2.onnx`, `decoder_joint.int8.onnx` and `vocab.txt`. RTL Terminal verifies them and uses them in place. For offline setup, choose a folder with the matching CPU runtime archives before browsing for the model.
+
+**Ctrl+Shift+Alt+H** toggles recording in the Voice input window or voice typing in the focused terminal pane or editable text field. Recognized text is inserted without pressing Enter. Advanced settings lets you adjust the pause before transcription and the minimum speech level (−37 dB by default).
 
 | Action | Shortcut |
 | --- | --- |
