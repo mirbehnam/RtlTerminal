@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="88" viewBox="0 0 320 88" role="img" aria-labelledby="title desc">
+  <title id="title">Support Rtl Terminal</title>
+  <desc id="desc">A heart and a turquoise to violet illuminated support button</desc>
+  <defs>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#2dd4bf"/>
+      <stop offset=".48" stop-color="#64b8d7"/>
+      <stop offset="1" stop-color="#a970ff"/>
+    </linearGradient>
+    <linearGradient id="surface" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#142c32"/>
+      <stop offset="1" stop-color="#211a35"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-80%" width="160%" height="260%">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+  </defs>
+  <rect x="20" y="21" width="280" height="46" rx="23" fill="none" stroke="url(#accent)" stroke-width="5" opacity=".38" filter="url(#glow)"/>
+  <rect x="10" y="10" width="300" height="68" rx="12" fill="none" stroke="url(#accent)" stroke-width="1" stroke-dasharray="4 4" opacity=".65"/>
+  <rect x="20" y="21" width="280" height="46" rx="23" fill="url(#surface)" stroke="url(#accent)" stroke-width="2"/>
+  <path d="M43 37 C38 31 29 36 33 43 C35 47 40 50 43 52 C46 50 51 47 53 43 C57 36 48 31 43 37 Z" fill="#2dd4bf"/>
+  <text x="66" y="49" fill="#f1f5f9" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="600">Support Rtl Terminal</text>
+</svg>

@@ -7,6 +7,7 @@
   <p><a href="#english">English</a> · <a href="#فارسی">فارسی</a> · <a href="#العربية">العربية</a></p>
   <p><strong><a href="https://github.com/mirbehnam/RtlTerminal/releases/latest">Download for Windows · دانلود برای ویندوز · تنزيل لويندوز</a></strong></p>
   <p><a href="https://mirbehnam.github.io/RtlTerminal/">Website</a> · <a href="https://github.com/mirbehnam/RtlTerminal/issues">Report an issue</a> · <a href="LICENSE">GPLv3</a></p>
+  <p><a href="https://reymit.ir/mirbehnam?int"><img src="docs/assets/support-button.svg" width="280" height="77" alt="Support Rtl Terminal — help keep development moving forward"></a></p>
   <a href="screenshots/claude-code.png"><img src="screenshots/claude-code.png" width="960" alt="Rtl Terminal running Claude Code with the menu hidden and the tab bar visible, displaying right-to-left Persian and Arabic alongside English"></a>
 </div>
 
