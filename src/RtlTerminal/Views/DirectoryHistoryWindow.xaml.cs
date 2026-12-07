@@ -8,6 +8,7 @@ public partial class DirectoryHistoryWindow : Window
 {
     private readonly DirectoryHistoryStore _store;
     public DirectoryHistoryEntry? SelectedDirectory { get; private set; }
+    public string? BrowsedDirectory { get; private set; }
     public DirectoryHistoryWindow(DirectoryHistoryStore store)
     {
         _store = store; InitializeComponent(); Refresh();
@@ -28,6 +29,13 @@ public partial class DirectoryHistoryWindow : Window
     private void History_DoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (ItemsControl.ContainerFromElement(HistoryList, e.OriginalSource as DependencyObject) is ListBoxItem) Open_Click(sender, e);
+    }
+    private void Browse_Click(object sender, RoutedEventArgs e)
+    {
+        var path = FolderBrowser.Pick(this, null);
+        if (path is null) return;
+        // A browsed folder has no recorded shell; the caller uses its default profile.
+        BrowsedDirectory = path; DialogResult = true;
     }
     private void Open_Click(object sender, RoutedEventArgs e)
     {

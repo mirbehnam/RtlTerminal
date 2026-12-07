@@ -3,6 +3,19 @@ namespace RtlTerminal;
 public sealed partial class UiText
 {
     private const string TranslationData = """
+Choose a folder|انتخاب پوشه|اختر مجلداً
+Custom|دلخواه|مخصص
+Reset|بازنشانی|إعادة تعيين
+Browse|انتخاب|استعراض
+Search folders|جست‌وجوی پوشه‌ها|البحث في المجلدات
+Clear search|پاک‌کردن جست‌وجو|مسح البحث
+Bookmark folder|نشان‌گذاری پوشه|وضع إشارة للمجلد
+Remove from history|حذف از تاریخچه|إزالة من السجل
+Unable to update directory history. Please try again.|به‌روزرسانی تاریخچه ممکن نشد دوباره تلاش کنید|تعذر تحديث سجل المجلدات يرجى المحاولة مرة أخرى
+Browse folders|انتخاب پوشه‌ها|استعراض المجلدات
+Choose another folder|انتخاب یک پوشهٔ دیگر|اختر مجلداً آخر
+Home folder|پوشهٔ کاربر|المجلد الرئيسي
+Recent folders|پوشه‌های اخیر|المجلدات الأخيرة
 Voice input|ورودی صوتی|إدخال صوتي
 Recording voice input|در حال ضبط ورودی صوتی|جارٍ تسجيل الإدخال الصوتي
 Pause before transcribing|مدت مکث پیش از تبدیل به متن|مدة التوقف قبل التحويل إلى نص
@@ -102,6 +115,9 @@ Check for _updates...|بررسی _به‌روزرسانی…|التحقق من _
 Checking for updates...|در حال بررسی به‌روزرسانی…|جارٍ التحقق من التحديثات…
 Check for updates|بررسی به‌روزرسانی|التحقق من التحديثات
 _Open current directory in Explorer|_بازکردن پوشهٔ فعلی در اکسپلورر|_فتح المجلد الحالي في المستكشف
+Open _directory...|بازکردن _پوشه…|فتح _مجلد…
+Browse for a directory...|انتخاب پوشه از این کامپیوتر…|استعراض مجلد...
+Browse...|مرور…|استعراض…
 _Last directories|_پوشه‌های اخیر|_المجلدات الأخيرة
 _Export session...|_خروجی‌گرفتن از جلسه…|_تصدير الجلسة…
 E_xit|_خروج|_خروج
@@ -148,6 +164,7 @@ Startup directory|پوشهٔ شروع|مجلد بدء التشغيل
 User folder only|فقط پوشهٔ کاربر|مجلد المستخدم فقط
 Last visited directory|آخرین مسیر بازدیدشده|آخر مجلد تمت زيارته
 Choose a directory at startup|انتخاب مسیر هنگام شروع|اختر مجلدًا عند بدء التشغيل
+Show folder chooser only at startup|نمایش انتخاب پوشه فقط هنگام شروع برنامه|عرض اختيار المجلد عند بدء التشغيل فقط
 Applies when you launch Rtl Terminal without a specific folder.|برای اجرای RTL Terminal بدون تعیین پوشهٔ مشخص اعمال می‌شود.|يُطبّق عند تشغيل RTL Terminal دون تحديد مجلد.
 Which directory would you like to open?|کدام مسیر را می‌خواهید باز کنید؟|أي مجلد تريد فتحه؟
 Stay in the user folder|در پوشهٔ کاربر بمان|البقاء في مجلد المستخدم

@@ -7,6 +7,8 @@ public partial class FontSettingsWindow
 {
     private readonly CheckBox _directoryHistoryEnabled = new() { Content = UiText.Get("Remember visited directories"), IsChecked = true, Margin = new Thickness(0,16,0,12) };
     public bool SelectedDirectoryHistoryEnabled => _directoryHistoryEnabled.IsChecked == true;
+    private readonly CheckBox _directoryChooserOnlyAtStartup = new() { Content = UiText.Get("Show folder chooser only at startup"), Margin = new Thickness(12, 8, 0, 10), VerticalAlignment = VerticalAlignment.Center };
+    public bool SelectedDirectoryChooserOnlyAtStartup => _directoryChooserOnlyAtStartup.IsChecked == true;
     private readonly ComboBox _directoryOpenMode = new() { MinWidth = 240, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 10) };
     private readonly ComboBox _startupDirectoryMode = new() { MinWidth = 240, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 10) };
     public DirectoryOpenMode SelectedDirectoryOpenMode => (DirectoryOpenMode)Math.Clamp(_directoryOpenMode.SelectedIndex, 0, 2);
@@ -21,7 +23,14 @@ public partial class FontSettingsWindow
         foreach (var text in new[] { "User folder only", "Last visited directory", "Choose a directory at startup" })
             _startupDirectoryMode.Items.Add(UiText.Get(text));
         _startupDirectoryMode.SelectedIndex = (int)AppSettings.LoadStartupDirectoryMode();
-        panel.Children.Add(_startupDirectoryMode);
+        _directoryChooserOnlyAtStartup.IsChecked = AppSettings.LoadDirectoryChooserOnlyAtStartup();
+        _directoryChooserOnlyAtStartup.IsEnabled = SelectedStartupDirectoryMode == StartupDirectoryMode.ChooseDirectory;
+        _startupDirectoryMode.SelectionChanged += (_, _) =>
+            _directoryChooserOnlyAtStartup.IsEnabled = SelectedStartupDirectoryMode == StartupDirectoryMode.ChooseDirectory;
+        var startupOptions = new WrapPanel();
+        startupOptions.Children.Add(_startupDirectoryMode);
+        startupOptions.Children.Add(_directoryChooserOnlyAtStartup);
+        panel.Children.Add(startupOptions);
         panel.Children.Add(new TextBlock { Text = UiText.Get("Applies when you launch Rtl Terminal without a specific folder."), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 20) });
         panel.Children.Add(new TextBlock { Text = UiText.Get("Open recent directories"), FontWeight = FontWeights.SemiBold });
         foreach (var text in new[] { "Smart mode", "Always open a new tab", "Always use the current tab" }) _directoryOpenMode.Items.Add(UiText.Get(text));
