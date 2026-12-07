@@ -29,6 +29,18 @@ public static class AppSettings
         key.SetValue(nameof(StartupDirectoryMode), mode.ToString());
     }
 
+    internal static bool LoadVoiceMode(string registryPath = SettingsKey)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(registryPath);
+        return key?.GetValue("VoiceModeEnabled") is 1;
+    }
+
+    internal static void SaveVoiceMode(bool enabled, string registryPath = SettingsKey)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(registryPath);
+        key.SetValue("VoiceModeEnabled", enabled ? 1 : 0, RegistryValueKind.DWord);
+    }
+
     public static bool LoadAutoHideMenu()
     {
         using var key = Registry.CurrentUser.OpenSubKey(SettingsKey);

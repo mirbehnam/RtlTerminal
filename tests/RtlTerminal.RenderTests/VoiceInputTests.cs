@@ -16,12 +16,30 @@ internal static partial class Program
 {
     private static void CheckVoiceDialog()
     {
+        var registry = @"Software\RtlTerminal.Tests\VoiceMode-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            if (AppSettings.LoadVoiceMode(registry)) throw new Exception("Voice mode must be disabled by default.");
+            AppSettings.SaveVoiceMode(true, registry);
+            if (!AppSettings.LoadVoiceMode(registry)) throw new Exception("Enabling voice mode must persist.");
+            AppSettings.SaveVoiceMode(false, registry);
+            if (AppSettings.LoadVoiceMode(registry)) throw new Exception("Disabling voice mode must persist.");
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(registry, false); }
         if (Application.Current is null) _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         foreach (var theme in new[] { AppThemeKind.Dark, AppThemeKind.Light })
         {
             AppTheme.Apply(theme);
             var window = new MainWindow();
             var microphone = (Button)window.FindName("VoiceInputButton");
+            var applyMode = typeof(MainWindow).GetMethod("ApplyVoiceMode",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            applyMode.Invoke(window, [false]);
+            if (microphone.Visibility != Visibility.Collapsed)
+                throw new Exception("Disabled voice mode must not occupy toolbar space.");
+            applyMode.Invoke(window, [true]);
+            if (microphone.Visibility != Visibility.Visible)
+                throw new Exception("Enabled voice mode must show the microphone immediately.");
             var quick = (Button)window.FindName("QuickInputButton");
             var toolbar = (DockPanel)quick.Parent;
             if (toolbar.Children.IndexOf(microphone) != toolbar.Children.IndexOf(quick) + 1 ||
@@ -48,6 +66,9 @@ internal static partial class Program
             processing.Invoke(window, [false]);
             if (ring.Visibility != Visibility.Collapsed)
                 throw new Exception("Completing processing must hide the ring.");
+            applyMode.Invoke(window, [false]);
+            if (microphone.Visibility != Visibility.Collapsed)
+                throw new Exception("Disabling voice mode must hide the microphone immediately.");
             window.Close();
             var dialog = new VoiceInputWindow((_, _) => throw new Exception("The dialog transcribed without recording."), null);
             var root = (FrameworkElement)dialog.Content;

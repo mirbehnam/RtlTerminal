@@ -991,6 +991,9 @@ public partial class MainWindow : Window
             return;
 
         _macroSettings = settingsWindow.SelectedMacroSettings;
+        AppSettings.SaveVoiceMode(settingsWindow.SelectedVoiceMode);
+        foreach (var window in Application.Current.Windows.OfType<MainWindow>().ToArray())
+            window.ApplyVoiceMode(settingsWindow.SelectedVoiceMode);
         if (_autoHideMenu != settingsWindow.SelectedAutoHideMenu || _hideTabsWithMenu != settingsWindow.SelectedHideTabsWithMenu)
         {
             AppSettings.SaveAutoHideMenu(settingsWindow.SelectedAutoHideMenu, settingsWindow.SelectedHideTabsWithMenu);

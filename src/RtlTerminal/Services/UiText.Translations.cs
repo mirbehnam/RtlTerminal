@@ -60,6 +60,8 @@ No speech was recognized.|گفتاری تشخیص داده نشد.|لم يتم �
 Transcription failed.|تبدیل صدا به متن ناموفق بود.|تعذّر تحويل الصوت إلى نص.
 The transcript is too long for Quick Input.|متن تشخیص‌داده‌شده برای ورودی سریع بیش از حد طولانی است.|النص المستخرج أطول مما يدعمه الإدخال السريع.
 Compatibility profile|پروفایل سازگاری|ملف التوافق
+Voice mode|حالت صوتی|الوضع الصوتي
+Show the microphone and enable voice typing|نمایش میکروفون و فعال‌کردن تایپ صوتی|إظهار الميكروفون وتفعيل الكتابة الصوتية
 Open recent directories|بازکردن پوشه‌های اخیر|فتح المجلدات الأخيرة
 Smart mode|حالت هوشمند|الوضع الذكي
 Always open a new tab|همیشه تب جدید بساز|فتح علامة تبويب جديدة دائماً

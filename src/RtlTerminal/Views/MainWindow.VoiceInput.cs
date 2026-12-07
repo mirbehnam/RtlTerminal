@@ -15,6 +15,7 @@ public partial class MainWindow
     private VoiceTypingSession? _voiceTyping;
     private VoiceInputWindow? _voiceDialog;
     private bool _voiceRecording, _voiceProcessing, _voiceToggleQueued;
+    private bool _voiceModeEnabled;
     private string? _voiceTypingError;
 
     internal static bool MatchesVoiceTypingShortcut(KeyEventArgs key) =>
@@ -22,10 +23,10 @@ public partial class MainWindow
 
     private void InitializeVoiceTyping()
     {
-        UpdateVoiceTypingIndicator();
+        ApplyVoiceMode(AppSettings.LoadVoiceMode());
         PreProcessInputEventHandler handler = (_, args) =>
         {
-            if (args.StagingItem.Input is not KeyEventArgs key || key.RoutedEvent != Keyboard.PreviewKeyDownEvent ||
+            if (!_voiceModeEnabled || args.StagingItem.Input is not KeyEventArgs key || key.RoutedEvent != Keyboard.PreviewKeyDownEvent ||
                 !MatchesVoiceTypingShortcut(key) ||
                 Keyboard.FocusedElement is not FrameworkElement target ||
                 Window.GetWindow(target) is not { IsActive: true } window || !OwnsVoiceTarget(window) || _voiceDialog is not null)
@@ -59,6 +60,18 @@ public partial class MainWindow
         return ReferenceEquals(window, this);
     }
 
+    private void ApplyVoiceMode(bool enabled)
+    {
+        _voiceModeEnabled = enabled;
+        VoiceInputButton.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        if (!enabled)
+        {
+            _voiceTyping?.Stop(flush: false);
+            _voiceDialog?.Close();
+        }
+        UpdateVoiceTypingIndicator();
+    }
+
     private void VoiceInput_Click(object sender, RoutedEventArgs e)
     {
         if (_voiceTyping is { } typing) { typing.Stop(); return; }
@@ -75,7 +88,7 @@ public partial class MainWindow
 
     private void ShowVoiceInput()
     {
-        if (_windowClosed || _voiceDialog is not null) return;
+        if (!_voiceModeEnabled || _windowClosed || _voiceDialog is not null) return;
         var dialog = new VoiceInputWindow((model, pcm) => RecognizeVoiceAsync(model, pcm), _selectedVoiceModel, SetVoiceRecording) { Owner = this };
         _voiceDialog = dialog;
         bool? accepted;
@@ -87,7 +100,7 @@ public partial class MainWindow
 
     private void ToggleVoiceTyping(FrameworkElement target)
     {
-        if (_windowClosed || _voiceDialog is not null) return;
+        if (!_voiceModeEnabled || _windowClosed || _voiceDialog is not null) return;
         if (_voiceTyping is { } running) { running.Stop(); return; }
         bool Focused() => !_windowClosed && target.IsKeyboardFocused && target.IsEnabled &&
             Window.GetWindow(target) is { IsActive: true };
