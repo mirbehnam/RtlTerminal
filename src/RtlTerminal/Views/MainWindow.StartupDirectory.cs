@@ -117,12 +117,12 @@ public partial class MainWindow
 
     private void StartAtDirectory(string? path, DirectoryHistoryEntry? entry = null, bool fromPicker = false)
     {
-        var profile = entry is null ? _defaultProfile : GetHistoryProfile(entry);
+        var profile = entry is null ? (fromPicker ? _startupHomePane?.Profile ?? _defaultProfile : _defaultProfile) : GetHistoryProfile(entry);
         if ((profile == TerminalProfile.Wsl && !IsWslAvailable()) ||
             (profile == TerminalProfile.PowerShell7 && !IsPowerShell7Available()) ||
             (profile == TerminalProfile.GitBash && !IsGitBashAvailable()))
             profile = _defaultProfile;
-        var distribution = profile == TerminalProfile.Wsl ? entry?.Distribution : null;
+        var distribution = profile == TerminalProfile.Wsl ? entry?.Distribution ?? (fromPicker ? _startupHomePane?.WslDistribution : null) : null;
         if (fromPicker && path is not null && _activeTab is { Panes.Count: 1 } tab &&
             _startupHomePane is { HasUserInput: false } homePane && ReferenceEquals(tab.ActivePane, homePane))
         {

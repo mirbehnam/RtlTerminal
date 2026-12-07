@@ -9,6 +9,14 @@ internal static partial class Program
 {
     private static void CheckStartupDirectories()
     {
+        foreach (var mode in Enum.GetValues<StartupDirectoryMode>())
+        foreach (var onlyAtStartup in new[] { false, true })
+        {
+            var expected = mode == StartupDirectoryMode.ChooseDirectory && !onlyAtStartup;
+            if (StartupDirectories.ShowChooserForNewTab(mode, onlyAtStartup, null) != expected ||
+                StartupDirectories.ShowChooserForNewTab(mode, onlyAtStartup, @"C:\Projects"))
+                throw new Exception("New tabs must respect chooser mode, startup-only preference and explicit directories.");
+        }
         var root = Path.Combine(Path.GetTempPath(), "rtl-startup-" + Guid.NewGuid().ToString("N"));
         var app = Path.Combine(root, "Rtl Terminal");
         var child = Path.Combine(app, "ConPty");

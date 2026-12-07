@@ -159,7 +159,14 @@ public partial class MainWindow : Window
     private void CreateTerminalTab(
         TerminalProfile profile,
         string? requestedStartupDirectory = null,
-        string? wslDistribution = null) => CreateTerminalTabCore(profile, requestedStartupDirectory, wslDistribution, false);
+        string? wslDistribution = null)
+    {
+        var showChooser = StartupDirectories.ShowChooserForNewTab(AppSettings.LoadStartupDirectoryMode(),
+            AppSettings.LoadDirectoryChooserOnlyAtStartup(), requestedStartupDirectory);
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        CreateTerminalTabCore(profile, showChooser ? home : requestedStartupDirectory, wslDistribution, false);
+        if (showChooser) ShowStartupDirectoryPicker(home);
+    }
 
     private void CreateTerminalTabCore(TerminalProfile profile, string? requestedStartupDirectory, string? wslDistribution, bool backgroundStart)
     {
@@ -1001,6 +1008,7 @@ public partial class MainWindow : Window
         _directoryHistory.SetEnabled(settingsWindow.SelectedDirectoryHistoryEnabled);
         AppSettings.SaveDirectoryOpenMode(settingsWindow.SelectedDirectoryOpenMode);
         AppSettings.SaveStartupDirectoryMode(settingsWindow.SelectedStartupDirectoryMode);
+        AppSettings.SaveDirectoryChooserOnlyAtStartup(settingsWindow.SelectedDirectoryChooserOnlyAtStartup);
         _macroSettings.Save();
         ApplyHistorySize(settingsWindow.SelectedHistorySize);
         ApplyFontSettings(settingsWindow.SelectedSettings);
@@ -1460,6 +1468,7 @@ public partial class MainWindow : Window
 
     private void ShowTab(TerminalTab tab)
     {
+        DismissStartupDirectoryPicker(restoreFocus: false);
         CloseSearchBar();
         _searchMatches.Clear();
         _currentSearchIndex = -1;

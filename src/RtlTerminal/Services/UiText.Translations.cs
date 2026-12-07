@@ -104,6 +104,7 @@ Startup directory|پوشهٔ شروع|مجلد بدء التشغيل
 User folder only|فقط پوشهٔ کاربر|مجلد المستخدم فقط
 Last visited directory|آخرین مسیر بازدیدشده|آخر مجلد تمت زيارته
 Choose a directory at startup|انتخاب مسیر هنگام شروع|اختر مجلدًا عند بدء التشغيل
+Show folder chooser only at startup|نمایش انتخاب پوشه فقط هنگام شروع برنامه|عرض اختيار المجلد عند بدء التشغيل فقط
 Applies when you launch Rtl Terminal without a specific folder.|برای اجرای RTL Terminal بدون تعیین پوشهٔ مشخص اعمال می‌شود.|يُطبّق عند تشغيل RTL Terminal دون تحديد مجلد.
 Which directory would you like to open?|کدام مسیر را می‌خواهید باز کنید؟|أي مجلد تريد فتحه؟
 Stay in the user folder|در پوشهٔ کاربر بمان|البقاء في مجلد المستخدم
