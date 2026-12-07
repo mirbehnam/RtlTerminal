@@ -39,6 +39,8 @@ public static class AppSettings
     {
         using var key = Registry.CurrentUser.CreateSubKey(SettingsKey);
         key.SetValue("DirectoryChooserOnlyAtStartup", enabled ? 1 : 0);
+    }
+
     internal static bool LoadVoiceMode(string registryPath = SettingsKey)
     {
         using var key = Registry.CurrentUser.OpenSubKey(registryPath);
