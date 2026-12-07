@@ -902,7 +902,7 @@
             </StackPanel>
         </Border>
         <Grid x:Name="StartupDirectoryPicker" HorizontalAlignment="Right" Width="390" MaxHeight="550"
-              Margin="20,14,26,14" Visibility="Collapsed" PreviewKeyDown="StartupDirectoryPicker_KeyDown">
+              Margin="20,10,26,10" Visibility="Collapsed" PreviewKeyDown="StartupDirectoryPicker_KeyDown">
             <Border Background="{DynamicResource MenuBackgroundBrush}" BorderBrush="{DynamicResource ToolbarBorderBrush}"
                     BorderThickness="1" CornerRadius="14" Opacity="0.58" />
             <Grid Margin="18">
@@ -939,7 +939,7 @@
                         </Setter>
                     </Style>
                 </Grid.Resources>
-                <DockPanel Margin="0,0,0,14">
+                <DockPanel Margin="0,0,0,8">
                     <Button x:Name="StartupPickerCloseButton" DockPanel.Dock="Right" Width="28" Height="28"
                             VerticalAlignment="Top" Margin="8,0,0,0" Click="StartupHomeDirectory_Click"
                             Style="{StaticResource SearchIconButtonStyle}"
@@ -952,18 +952,16 @@
                                TextWrapping="Wrap" FontSize="22" FontWeight="SemiBold"
                                Foreground="{DynamicResource ChromeStrongForegroundBrush}" />
                 </DockPanel>
-                <Grid Grid.Row="1">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Button x:Name="StartupStayButton" Grid.Column="0" Click="StartupHomeDirectory_Click"
+                <StackPanel Grid.Row="1" Margin="0,0,0,4">
+                    <Button x:Name="StartupStayButton" Click="StartupHomeDirectory_Click"
                             Content="{local:UiText Key='Stay in the user folder'}" FontSize="17" FontWeight="SemiBold"
+                            Padding="12,4" Margin="0,0,0,2"
                             Foreground="{DynamicResource AccentBrush}" />
-                    <Button x:Name="StartupBrowseButton" Grid.Column="1" Click="StartupBrowseDirectory_Click"
+                    <Button x:Name="StartupBrowseButton" Click="StartupBrowseDirectory_Click"
                             Content="{local:UiText Key='Browse for a directory...'}" FontSize="17" FontWeight="SemiBold"
+                            Padding="12,4" Margin="0"
                             Foreground="{DynamicResource AccentBrush}" />
-                </Grid>
+                </StackPanel>
                 <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                     <ItemsControl x:Name="StartupRecentDirectories">
                         <ItemsControl.ItemTemplate>

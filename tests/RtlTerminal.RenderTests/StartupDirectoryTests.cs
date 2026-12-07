@@ -63,8 +63,8 @@ internal static partial class Program
             root.UpdateLayout();
             if (panel.Visibility != Visibility.Visible || panel.HorizontalAlignment != HorizontalAlignment.Right ||
                 list.Parent is not ScrollViewer { ActualHeight: > 20 } scroll ||
-                stay.Parent is not Grid actions || !ReferenceEquals(browse.Parent, actions) ||
-                Grid.GetRow(actions) >= Grid.GetRow(scroll) || list.Items.Count != 2 ||
+                stay.Parent is not StackPanel actions || !ReferenceEquals(browse.Parent, actions) ||
+                browse.ActualWidth < actions.ActualWidth || Grid.GetRow(actions) >= Grid.GetRow(scroll) || list.Items.Count != 2 ||
                 (string?)list.Items[0].GetType().GetProperty("Path")!.GetValue(list.Items[0]) != newer)
                 throw new Exception("The startup chooser must be on the right and show Stay before the most recent projects.");
             history.SetEnabled(false);
