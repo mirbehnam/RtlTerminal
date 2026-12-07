@@ -61,12 +61,35 @@ internal static partial class Program
             root.Measure(new Size(window.MinWidth, window.MinHeight));
             root.Arrange(new Rect(0, 0, window.MinWidth, window.MinHeight));
             root.UpdateLayout();
-            if (panel.Visibility != Visibility.Visible || panel.HorizontalAlignment != HorizontalAlignment.Right ||
+            if (panel.Visibility != Visibility.Visible || panel.HorizontalAlignment != HorizontalAlignment.Right || panel.Width != 390 ||
                 list.Parent is not ScrollViewer { ActualHeight: > 20 } scroll ||
-                stay.Parent is not StackPanel actions || !ReferenceEquals(browse.Parent, actions) ||
-                browse.ActualWidth < actions.ActualWidth || Grid.GetRow(actions) >= Grid.GetRow(scroll) || list.Items.Count != 2 ||
+                stay.Parent is not Grid actions || !ReferenceEquals(browse.Parent, actions) ||
+                browse.ActualWidth >= stay.ActualWidth || Grid.GetRow(actions) >= Grid.GetRow(scroll) || list.Items.Count != 2 ||
                 (string?)list.Items[0].GetType().GetProperty("Path")!.GetValue(list.Items[0]) != newer)
-                throw new Exception("The startup chooser must be on the right and show Stay before the most recent projects.");
+                throw new Exception($"Startup chooser layout: panel={panel.Visibility}/{panel.HorizontalAlignment}, scroll={((FrameworkElement)list.Parent).ActualHeight}, cards={browse.ActualWidth}/{stay.ActualWidth}, host={stay.Parent.GetType().Name}, items={list.Items.Count}.");
+            var search = (TextBox)window.FindName("StartupFolderSearch");
+            search.Text = "not-a-matching-directory";
+            if (list.Items.Count != 0) throw new Exception("Folder search did not filter recent entries.");
+            search.Clear();
+            if (list.Items.Count != 2) throw new Exception("Clearing folder search did not restore recent entries.");
+            var olderEntry = history.Snapshot().Single(e => e.Path == older);
+            history.SetBookmarked(olderEntry, true);
+            history.Visit(older, "PowerShell", null);
+            var reloaded = new DirectoryHistoryStore(registry);
+            if (!reloaded.Snapshot().Single(e => e.Path == older).IsBookmarked)
+                throw new Exception("Bookmarks must persist and survive revisiting a folder.");
+            history.Visit(newer, "CommandPrompt", null);
+            show.Invoke(window, [home]);
+            var first = list.Items[0];
+            if ((string?)first.GetType().GetProperty("Path")!.GetValue(first) != older)
+                throw new Exception("Bookmarked folders must stay ahead of newer visits.");
+            var remove = typeof(MainWindow).GetMethod("StartupRemoveHistory_Click", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            remove.Invoke(window, [new MenuItem { Tag = first }, new RoutedEventArgs()]);
+            if (list.Items.Count != 1 || new DirectoryHistoryStore(registry).Snapshot().Any(e => e.Path == older))
+                throw new Exception("A bookmarked folder must be removable from history.");
+            first = list.Items[0];
+            remove.Invoke(window, [new MenuItem { Tag = first }, new RoutedEventArgs()]);
+            if (list.Items.Count != 0) throw new Exception("An unbookmarked folder must also be removable.");
             history.SetEnabled(false);
             show.Invoke(window, [home]);
             if (list.Items.Count != 0 || stay.Visibility != Visibility.Visible)

@@ -56,16 +56,63 @@ public partial class MainWindow
     private void ShowStartupDirectoryPicker(string home)
     {
         _startupHomePane = ActivePane;
-        var normalizedHome = DirectoryHistoryStore.Normalize(home);
-        StartupRecentDirectories.ItemsSource = RecentStartupDirectories()
-            .Where(entry => !string.Equals(entry.Path, normalizedHome, StringComparison.OrdinalIgnoreCase))
-            .Take(DirectoryHistoryStore.MenuLimit)
-            .Select(entry => new StartupDirectoryChoice(entry)).ToArray();
+        StartupHomePath.Text = home;
+        StartupHomePath.ToolTip = home;
+        StartupFolderSearch.Clear();
+        RefreshStartupDirectoryChoices();
         StartupDirectoryPicker.Visibility = Visibility.Visible;
         _ = Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
         {
             if (StartupDirectoryPicker.IsVisible) StartupStayButton.Focus();
         }));
+    }
+
+    private void RefreshStartupDirectoryChoices()
+    {
+        var home = DirectoryHistoryStore.Normalize(StartupHomePath.Text);
+        StartupRecentDirectories.ItemsSource = RecentStartupDirectories()
+            .Where(entry => !string.Equals(entry.Path, home, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(entry => entry.IsBookmarked)
+            .Take(DirectoryHistoryStore.MenuLimit)
+            .Select(entry => new StartupDirectoryChoice(entry)).ToArray();
+        StartupFolderSearch_TextChanged(StartupFolderSearch, new TextChangedEventArgs(TextBox.TextChangedEvent, UndoAction.None));
+    }
+
+    private void StartupBookmark_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not FrameworkElement { Tag: StartupDirectoryChoice choice }) return;
+        try { _directoryHistory.SetBookmarked(choice.Entry, !choice.Entry.IsBookmarked); RefreshStartupDirectoryChoices(); }
+        catch (Exception) { UiText.Show(this, "Unable to update directory history. Please try again.", "Directory history"); }
+    }
+
+    private void StartupRemoveHistory_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { Tag: StartupDirectoryChoice choice }) return;
+        try { _directoryHistory.Remove(choice.Entry); RefreshStartupDirectoryChoices(); }
+        catch (Exception) { UiText.Show(this, "Unable to update directory history. Please try again.", "Directory history"); }
+    }
+
+    private void StartupClearSearch_Click(object sender, RoutedEventArgs e)
+    {
+        StartupFolderSearch.Clear();
+        StartupFolderSearch.Focus();
+    }
+
+    private void StartupSearchOutside_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (StartupFolderSearch.IsKeyboardFocusWithin && !StartupSearchHost.IsMouseOver)
+            Keyboard.ClearFocus();
+    }
+
+    private void StartupFolderSearch_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (StartupRecentDirectories?.ItemsSource is not { } source) return;
+        var query = StartupFolderSearch.Text.Trim();
+        var view = System.Windows.Data.CollectionViewSource.GetDefaultView(source);
+        view.Filter = item => item is StartupDirectoryChoice choice &&
+            (choice.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+             choice.Path.Contains(query, StringComparison.OrdinalIgnoreCase));
     }
 
     private void StartAtDirectory(string? path, DirectoryHistoryEntry? entry = null, bool fromPicker = false)

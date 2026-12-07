@@ -3,6 +3,17 @@ namespace RtlTerminal;
 public sealed partial class UiText
 {
     private const string TranslationData = """
+Choose a folder|انتخاب پوشه|اختر مجلداً
+Browse|انتخاب|استعراض
+Search folders|جست‌وجوی پوشه‌ها|البحث في المجلدات
+Clear search|پاک‌کردن جست‌وجو|مسح البحث
+Bookmark folder|نشان‌گذاری پوشه|وضع إشارة للمجلد
+Remove from history|حذف از تاریخچه|إزالة من السجل
+Unable to update directory history. Please try again.|به‌روزرسانی تاریخچه ممکن نشد دوباره تلاش کنید|تعذر تحديث سجل المجلدات يرجى المحاولة مرة أخرى
+Browse folders|انتخاب پوشه‌ها|استعراض المجلدات
+Choose another folder|انتخاب یک پوشهٔ دیگر|اختر مجلداً آخر
+Home folder|پوشهٔ کاربر|المجلد الرئيسي
+Recent folders|پوشه‌های اخیر|المجلدات الأخيرة
 Compatibility profile|پروفایل سازگاری|ملف التوافق
 Open recent directories|بازکردن پوشه‌های اخیر|فتح المجلدات الأخيرة
 Smart mode|حالت هوشمند|الوضع الذكي

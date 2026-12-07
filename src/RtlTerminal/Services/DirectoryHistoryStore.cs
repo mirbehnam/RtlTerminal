@@ -8,6 +8,7 @@ namespace RtlTerminal;
 public sealed record DirectoryHistoryEntry(string Path, string Profile, string? Distribution,
     DateTimeOffset? FirstVisitedUtc, DateTimeOffset? LastVisitedUtc)
 {
+    public bool IsBookmarked { get; init; }
     public string LastUsed => LastVisitedUtc?.ToLocalTime().ToString("yyyy/MM/dd  HH:mm:ss", CultureInfo.CurrentCulture) ?? UiText.Get("Time unavailable (imported)");
     public string Source => Distribution is { Length: > 0 } ? "WSL · " + Distribution : Profile == "PowerShell" ? "PowerShell" : "Command Prompt";
     public string Details => Path + "\n" + Source + "\n" + UiText.Get("First visit") + ": " + (FirstVisitedUtc?.ToLocalTime().ToString("G", CultureInfo.CurrentCulture) ?? UiText.Get("Unknown")) + "\n" + UiText.Get("Last visit") + ": " + LastUsed;
@@ -72,11 +73,36 @@ public sealed class DirectoryHistoryStore
             var now = (timestamp ?? DateTimeOffset.UtcNow).ToUniversalTime();
             var next = _entries.ToList();
             if (existing >= 0) next.RemoveAt(existing);
-            next.Insert(0, new(normalized, profile, distribution, previous?.FirstVisitedUtc ?? now, now));
-            next = next.Take(Capacity).ToList();
+            next.Insert(0, new(normalized, profile, distribution, previous?.FirstVisitedUtc ?? now, now) { IsBookmarked = previous?.IsBookmarked ?? false });
+            next = next.OrderByDescending(e => e.IsBookmarked).Take(Capacity)
+                .OrderByDescending(e => e.LastVisitedUtc).ToList();
             Persist(next); _entries = next; return true;
         }
     }
+    private static bool SameEntry(DirectoryHistoryEntry left, DirectoryHistoryEntry right) =>
+        string.Equals(left.Path, right.Path, left.Distribution is null ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) &&
+        string.Equals(left.Distribution, right.Distribution, StringComparison.OrdinalIgnoreCase);
+
+    public void SetBookmarked(DirectoryHistoryEntry entry, bool bookmarked)
+    {
+        lock (_gate)
+        {
+            var next = _entries.Select(e => SameEntry(e, entry) ? e with { IsBookmarked = bookmarked } : e).ToList();
+            Persist(next);
+            _entries = next;
+        }
+    }
+
+    public void Remove(DirectoryHistoryEntry entry)
+    {
+        lock (_gate)
+        {
+            var next = _entries.Where(e => !SameEntry(e, entry)).ToList();
+            Persist(next);
+            _entries = next;
+        }
+    }
+
     public void Clear() { lock (_gate) { Persist([]); _entries = []; } }
     private void Persist(List<DirectoryHistoryEntry> entries)
     {
