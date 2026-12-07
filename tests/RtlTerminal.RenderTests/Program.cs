@@ -19,6 +19,23 @@ internal static partial class Program
     }
     private static void Run()
     {
+        var voiceWorker = Array.IndexOf(Environment.GetCommandLineArgs(), "--voice-worker-fixture");
+        if (voiceWorker >= 0)
+        {
+            Environment.ExitCode = VoiceWorker.Run(Environment.GetCommandLineArgs()[voiceWorker + 1],
+                Environment.GetCommandLineArgs()[voiceWorker + 2]);
+            return;
+        }
+        if (Environment.GetCommandLineArgs().Contains("--voice-input-tests"))
+        {
+            CheckVoiceDialog();
+            CheckVoiceInput().GetAwaiter().GetResult();
+            return;
+        }
+        var voiceProbe = Array.IndexOf(Environment.GetCommandLineArgs(), "--voice-cpu-probe");
+        if (voiceProbe >= 0) { ProbeVoiceCpu(Environment.GetCommandLineArgs().Skip(voiceProbe + 1).ToArray()); return; }
+        var voiceInstall = Array.IndexOf(Environment.GetCommandLineArgs(), "--voice-install-probe");
+        if (voiceInstall >= 0) { ProbeVoiceInstall(Environment.GetCommandLineArgs().Skip(voiceInstall + 1).ToArray()); return; }
         if (Environment.GetCommandLineArgs().Contains("--cli-lab-tests")) { CheckCliLab(); return; }
 #if CLI_TEST_LAB
         if (Environment.GetCommandLineArgs().Contains("--agent-screenshots")) { CaptureAgentScreenshots(); return; }

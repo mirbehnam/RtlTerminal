@@ -39,6 +39,16 @@ public static class AppSettings
     {
         using var key = Registry.CurrentUser.CreateSubKey(SettingsKey);
         key.SetValue("DirectoryChooserOnlyAtStartup", enabled ? 1 : 0);
+    internal static bool LoadVoiceMode(string registryPath = SettingsKey)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(registryPath);
+        return key?.GetValue("VoiceModeEnabled") is 1;
+    }
+
+    internal static void SaveVoiceMode(bool enabled, string registryPath = SettingsKey)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(registryPath);
+        key.SetValue("VoiceModeEnabled", enabled ? 1 : 0, RegistryValueKind.DWord);
     }
 
     public static bool LoadAutoHideMenu()
@@ -76,6 +86,34 @@ public static class AppSettings
     {
         using var key = Registry.CurrentUser.OpenSubKey(SettingsKey);
         return TerminalBellSettings.Read(key);
+    }
+
+    internal static VoiceCaptureSettings LoadVoiceCapture()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(SettingsKey);
+        var defaults = VoiceCaptureSettings.Default;
+        return new VoiceCaptureSettings(
+            key?.GetValue("VoicePauseMilliseconds") as int? ?? defaults.PauseMilliseconds,
+            key?.GetValue("VoiceThresholdDb") as int? ?? defaults.ThresholdDb).Validated();
+    }
+
+    internal static void SaveVoiceCapture(VoiceCaptureSettings settings)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(SettingsKey);
+        key.SetValue("VoicePauseMilliseconds", settings.PauseMilliseconds, RegistryValueKind.DWord);
+        key.SetValue("VoiceThresholdDb", settings.ThresholdDb, RegistryValueKind.DWord);
+    }
+
+    internal static string? LoadVoiceModel()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(SettingsKey);
+        return key?.GetValue("VoiceModel") as string;
+    }
+
+    internal static void SaveVoiceModel(string model)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(SettingsKey);
+        key.SetValue("VoiceModel", model);
     }
 
     public static void SaveBellSettings(TerminalBellSettings settings)

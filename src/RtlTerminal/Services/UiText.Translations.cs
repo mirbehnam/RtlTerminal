@@ -16,7 +16,65 @@ Browse folders|انتخاب پوشه‌ها|استعراض المجلدات
 Choose another folder|انتخاب یک پوشهٔ دیگر|اختر مجلداً آخر
 Home folder|پوشهٔ کاربر|المجلد الرئيسي
 Recent folders|پوشه‌های اخیر|المجلدات الأخيرة
+Voice input|ورودی صوتی|إدخال صوتي
+Recording voice input|در حال ضبط ورودی صوتی|جارٍ تسجيل الإدخال الصوتي
+Pause before transcribing|مدت مکث پیش از تبدیل به متن|مدة التوقف قبل التحويل إلى نص
+Minimum speech level|حداقل سطح صدا|الحد الأدنى لمستوى الكلام
+Lower the level for a quiet microphone.|اگر صدای میکروفون ضعیف است، آستانه را پایین‌تر بگذارید.|اخفض الحد إذا كانت إشارة الميكروفون ضعيفة.
+Voice typing shortcut|میانبر تایپ صوتی|اختصار الكتابة الصوتية
+Choose a model in Voice input first.|ابتدا یک مدل در پنجرهٔ ورودی صوتی انتخاب کنید.|اختر نموذجًا من نافذة الإدخال الصوتي أولًا.
+sec|ثانیه|ث
+Done|انجام شد|تم
+Speech models|مدل‌های گفتار|نماذج الكلام
+Search by language|جست‌وجوی زبان|البحث حسب اللغة
+Clear language search|پاک کردن جست‌وجوی زبان|مسح البحث عن اللغة
+No matching models. Try Persian or English.|مدل منطبقی پیدا نشد. فارسی یا انگلیسی را امتحان کنید.|لا توجد نماذج مطابقة. جرّب الفارسية أو الإنجليزية.
+Advanced settings|تنظیمات پیشرفته|إعدادات متقدمة
+Use a model already on this computer.|از مدل موجود روی این دستگاه استفاده کنید.|استخدم نموذجًا موجودًا على هذا الجهاز.
+CPU runtime packages|بسته‌های اجراگر CPU|حزم مشغّل المعالج
+Optional|اختیاری|اختياري
+Browse file|انتخاب فایل|استعراض ملف
+Browse folder|انتخاب پوشه|استعراض مجلد
+Runtime packages are downloaded when needed.|بسته‌های اجراگر در صورت نیاز دانلود می‌شوند.|تُنزّل حزم المشغّل عند الحاجة.
+Download a model or choose a local file in Advanced settings.|یک مدل دانلود کنید یا از تنظیمات پیشرفته فایل محلی انتخاب کنید.|نزّل نموذجًا أو اختر ملفًا محليًا من الإعدادات المتقدمة.
+Required model file is missing.|یکی از فایل‌های لازم مدل پیدا نشد.|أحد ملفات النموذج المطلوبة مفقود.
+The file does not match this model version.|فایل با این نسخهٔ مدل مطابقت ندارد.|الملف لا يطابق إصدار هذا النموذج.
+Preparing local model|در حال آماده‌سازی مدل محلی|جارٍ إعداد النموذج المحلي
+Finishing model setup|در حال تکمیل آماده‌سازی مدل|جارٍ إكمال إعداد النموذج
+Setup paused. Select the model to resume.|آماده‌سازی متوقف شد. برای ادامه مدل را دوباره انتخاب کنید.|توقف الإعداد مؤقتًا. اختر النموذج للمتابعة.
+Model setup failed.|آماده‌سازی مدل ناموفق بود.|تعذّر إعداد النموذج.
+Set up runtime|آماده‌سازی اجراگر|إعداد المشغّل
+Local model|مدل محلی|نموذج محلي
+Downloaded|دانلودشده|تم تنزيله
+Record and transcribe on this computer.|صدا را ضبط کنید و روی همین دستگاه به متن تبدیل کنید.|سجّل الصوت وحوّله إلى نص على هذا الجهاز.
+Persian|فارسی|الفارسية
+25 languages including English|۲۵ زبان از جمله انگلیسی|٢٥ لغة منها الإنجليزية
+Pause download|توقف دانلود|إيقاف التنزيل مؤقتًا
+Open in Quick Input|باز کردن در ورودی سریع|فتح في الإدخال السريع
+Use model|انتخاب مدل|استخدام النموذج
+Selected|انتخاب شده|مُحدد
+Transcript|متن تشخیص‌داده‌شده|النص المستخرج
+Recording|در حال ضبط|جارٍ التسجيل
+Recording and transcribing|در حال ضبط و تبدیل به متن|جارٍ التسجيل والتحويل إلى نص
+Microphone level|سطح صدای میکروفون|مستوى الميكروفون
+No microphone signal received. Check the input device and microphone access in Windows.|صدایی از میکروفون دریافت نشد. دستگاه ورودی و دسترسی میکروفون را در تنظیمات ویندوز بررسی کنید.|لم تصل إشارة من الميكروفون. تحقّق من جهاز الإدخال وإذن الميكروفون في إعدادات ويندوز.
+Start recording|شروع ضبط|بدء التسجيل
+Stop and transcribe|پایان ضبط و تبدیل به متن|إنهاء التسجيل وتحويله إلى نص
+Choose a model to download.|یک مدل برای دانلود انتخاب کنید.|اختر نموذجًا لتنزيله.
+Voice input requires the x64 version of RTL Terminal.|ورودی صوتی به نسخهٔ x64 ترمینال نیاز دارد.|يتطلب الإدخال الصوتي إصدار x64 من الطرفية.
+Downloading model and CPU runtime|در حال دانلود مدل و اجراگر CPU|جارٍ تنزيل النموذج ومشغّل المعالج
+Verifying download|در حال بررسی فایل‌های دانلودشده|جارٍ التحقق من التنزيل
+Model is ready to record.|مدل برای ضبط آماده است.|النموذج جاهز للتسجيل.
+Download paused. Select Download to resume.|دانلود متوقف شد. برای ادامه، دانلود را دوباره انتخاب کنید.|تم إيقاف التنزيل مؤقتًا. اختر تنزيل للمتابعة.
+Download failed.|دانلود ناموفق بود.|تعذّر التنزيل.
+The recording was too short.|مدت ضبط خیلی کوتاه بود.|مدة التسجيل قصيرة جدًا.
+Transcribing on CPU|در حال تبدیل صدا به متن روی CPU|جارٍ تحويل الصوت إلى نص على المعالج
+No speech was recognized.|گفتاری تشخیص داده نشد.|لم يتم التعرف على كلام.
+Transcription failed.|تبدیل صدا به متن ناموفق بود.|تعذّر تحويل الصوت إلى نص.
+The transcript is too long for Quick Input.|متن تشخیص‌داده‌شده برای ورودی سریع بیش از حد طولانی است.|النص المستخرج أطول مما يدعمه الإدخال السريع.
 Compatibility profile|پروفایل سازگاری|ملف التوافق
+Voice mode|حالت صوتی|الوضع الصوتي
+Show the microphone and enable voice typing|نمایش میکروفون و فعال‌کردن تایپ صوتی|إظهار الميكروفون وتفعيل الكتابة الصوتية
 Open recent directories|بازکردن پوشه‌های اخیر|فتح المجلدات الأخيرة
 Smart mode|حالت هوشمند|الوضع الذكي
 Always open a new tab|همیشه تب جدید بساز|فتح علامة تبويب جديدة دائماً
