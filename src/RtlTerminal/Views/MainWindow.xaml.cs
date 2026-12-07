@@ -154,6 +154,8 @@ public partial class MainWindow : Window
         }));
     }
 
+    private void BrowseDirectoryMenuItem_Click(object sender, RoutedEventArgs e) => BrowseForDirectory();
+
     private void CreateTerminalTab(
         TerminalProfile profile,
         string? requestedStartupDirectory = null,

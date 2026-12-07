@@ -680,6 +680,8 @@
                 <MenuItem x:Name="OpenDirectoryMenuItem"
                           Header="{local:UiText Key='_Open current directory in Explorer'}"
                           Click="OpenDirectoryMenuItem_Click" />
+                <MenuItem Header="{local:UiText Key='Open _directory...'}"
+                          Click="BrowseDirectoryMenuItem_Click" />
                 <Separator />
                 <MenuItem x:Name="LastDirectoriesMenuItem"
                           Header="{local:UiText Key='_Last directories'}"
@@ -950,9 +952,18 @@
                                TextWrapping="Wrap" FontSize="22" FontWeight="SemiBold"
                                Foreground="{DynamicResource ChromeStrongForegroundBrush}" />
                 </DockPanel>
-                <Button x:Name="StartupStayButton" Grid.Row="1" Click="StartupHomeDirectory_Click"
-                        Content="{local:UiText Key='Stay in the user folder'}" FontSize="17" FontWeight="SemiBold"
-                        Foreground="{DynamicResource AccentBrush}" />
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="StartupStayButton" Grid.Column="0" Click="StartupHomeDirectory_Click"
+                            Content="{local:UiText Key='Stay in the user folder'}" FontSize="17" FontWeight="SemiBold"
+                            Foreground="{DynamicResource AccentBrush}" />
+                    <Button x:Name="StartupBrowseButton" Grid.Column="1" Click="StartupBrowseDirectory_Click"
+                            Content="{local:UiText Key='Browse for a directory...'}" FontSize="17" FontWeight="SemiBold"
+                            Foreground="{DynamicResource AccentBrush}" />
+                </Grid>
                 <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                     <ItemsControl x:Name="StartupRecentDirectories">
                         <ItemsControl.ItemTemplate>

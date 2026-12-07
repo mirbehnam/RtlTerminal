@@ -56,13 +56,15 @@ internal static partial class Program
             var panel = (FrameworkElement)window.FindName("StartupDirectoryPicker");
             var list = (ItemsControl)window.FindName("StartupRecentDirectories");
             var stay = (Button)window.FindName("StartupStayButton");
+            var browse = (Button)window.FindName("StartupBrowseButton");
             var root = (FrameworkElement)window.Content;
             root.Measure(new Size(window.MinWidth, window.MinHeight));
             root.Arrange(new Rect(0, 0, window.MinWidth, window.MinHeight));
             root.UpdateLayout();
             if (panel.Visibility != Visibility.Visible || panel.HorizontalAlignment != HorizontalAlignment.Right ||
                 list.Parent is not ScrollViewer { ActualHeight: > 20 } scroll ||
-                Grid.GetRow(stay) >= Grid.GetRow(scroll) || list.Items.Count != 2 ||
+                stay.Parent is not Grid actions || !ReferenceEquals(browse.Parent, actions) ||
+                Grid.GetRow(actions) >= Grid.GetRow(scroll) || list.Items.Count != 2 ||
                 (string?)list.Items[0].GetType().GetProperty("Path")!.GetValue(list.Items[0]) != newer)
                 throw new Exception("The startup chooser must be on the right and show Stay before the most recent projects.");
             history.SetEnabled(false);

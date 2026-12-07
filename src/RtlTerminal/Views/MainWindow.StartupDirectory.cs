@@ -132,6 +132,14 @@ public partial class MainWindow
 
     private void StartupHomeDirectory_Click(object sender, RoutedEventArgs e) => DismissStartupDirectoryPicker();
 
+    private void StartupBrowseDirectory_Click(object sender, RoutedEventArgs e)
+    {
+        var path = FolderBrowser.Pick(this, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        if (path is null) return;
+        if (_windowClosed || StartupDirectoryPicker.Visibility != Visibility.Visible) return;
+        StartAtDirectory(path, fromPicker: true);
+    }
+
     private void TerminalArea_PreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (StartupDirectoryPicker.Visibility == Visibility.Visible && !StartupDirectoryPicker.IsMouseOver)

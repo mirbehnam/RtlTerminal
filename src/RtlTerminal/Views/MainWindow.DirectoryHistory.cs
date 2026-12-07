@@ -53,12 +53,40 @@ public partial class MainWindow
     }
 
     private void OpenHistoryDirectory(DirectoryHistoryEntry entry)
-    {
         // Use the recorded shell and distribution. Do not substitute the active pane's profile.
+        => OpenDirectoryAt(GetHistoryProfile(entry), entry.Path, entry.Distribution);
+
+    private void BrowseForDirectory() => BrowseForDirectory(null);
+
+    private void BrowseForDirectory(string? chosen)
+    {
+        var pane = ExplorerTargetPane();
+        var path = chosen ?? FolderBrowser.Pick(this, pane is null ? null : PaneDirectory(pane));
+        if (path is null) return;
+        // A picked folder inherits the active pane's shell so it matches the terminal
+        // in view; otherwise it follows the last chosen profile. The open-mode
+        // preference still decides whether an untouched tab is reused.
+        var (profile, distribution) = BrowseShell(pane);
+        OpenDirectoryAt(profile, path, distribution);
+    }
+
+    private (TerminalProfile Profile, string? Distribution) BrowseShell(TerminalPane? pane)
+    {
+        var profile = pane?.Profile ?? _defaultProfile;
+        var distribution = profile == TerminalProfile.Wsl ? pane?.WslDistribution ?? _defaultWslDistribution : null;
+        return (profile, distribution);
+    }
+
+    private string? PaneDirectory(TerminalPane pane)
+    {
+        lock (pane.DirectoryHistoryGate) return pane.CurrentDirectory;
+    }
+
+    private void OpenDirectoryAt(TerminalProfile profile, string path, string? distribution)
+    {
         try
         {
-            if (!Directory.Exists(entry.Path)) { UiText.Show(this, "This directory is currently unavailable.", "Directory history"); return; }
-            var profile = GetHistoryProfile(entry);
+            if (!Directory.Exists(path)) { UiText.Show(this, "This directory is currently unavailable.", "Directory history"); return; }
             var tab = _activeTab;
             var pane = ActivePane;
             var action = pane is null || tab is null ? DirectoryOpenAction.NewTab :
@@ -71,11 +99,11 @@ public partial class MainWindow
                 if (!ReferenceEquals(tab, _activeTab) || !ReferenceEquals(pane, ActivePane)) return;
             }
             if (action == DirectoryOpenAction.Cancel) return;
-            if (action == DirectoryOpenAction.NewTab) { CreateTerminalTab(profile, entry.Path, entry.Distribution); return; }
+            if (action == DirectoryOpenAction.NewTab) { CreateTerminalTab(profile, path, distribution); return; }
             if (pane is null || tab is null) return;
             if (tab.Panes.Any(p => p == _macroPane) && (_macroRecorder != null || _macroCancellation != null || _macroPreparing))
             { UiText.Show(this, "Stop macro recording or playback before replacing this terminal.", "Directory history"); return; }
-            ReplaceDirectoryPane(tab, pane, profile, entry.Path, entry.Distribution);
+            ReplaceDirectoryPane(tab, pane, profile, path, distribution);
         }
         catch (Exception ex) { UiText.Show(this, ex.Message, "Directory history"); }
     }
@@ -108,6 +136,8 @@ public partial class MainWindow
     private void ShowDirectoryHistory()
     {
         var window = new DirectoryHistoryWindow(_directoryHistory) { Owner = this };
-        if (window.ShowDialog() == true && window.SelectedDirectory is { } entry) OpenHistoryDirectory(entry);
+        if (window.ShowDialog() != true) return;
+        if (window.BrowsedDirectory is { } browsed) BrowseForDirectory(browsed);
+        else if (window.SelectedDirectory is { } entry) OpenHistoryDirectory(entry);
     }
 }
