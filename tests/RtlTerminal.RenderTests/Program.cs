@@ -30,6 +30,7 @@ internal static partial class Program
         if (Environment.GetCommandLineArgs().Contains("--claude-ui-probe")) { ProbeClaudeUi(); return; }
         if (Environment.GetCommandLineArgs().Contains("--claude-layout-tests")) { CheckClaudeLayout(); return; }
         if (Environment.GetCommandLineArgs().Contains("--opentui-probe")) { ProbeOpenTuiPersian(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--tab-color-tests")) { CheckTabMenusAndColors(); return; }
         if (Environment.GetCommandLineArgs().Contains("--tab-history-tests")) { CheckTabHistoryFeatures(); return; }
         if (Environment.GetCommandLineArgs().Contains("--quick-input-fluent-tests")) { CheckQuickInputFluent(); return; }
         if (Environment.GetCommandLineArgs().Contains("--net10-tests")) { CheckNet10Compatibility(); return; }

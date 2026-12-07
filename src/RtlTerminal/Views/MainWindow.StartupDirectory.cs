@@ -93,6 +93,22 @@ public partial class MainWindow
         catch (Exception) { UiText.Show(this, "Unable to update directory history. Please try again.", "Directory history"); }
     }
 
+    private void StartupRecentContextMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ContextMenu menu || menu.PlacementTarget is not FrameworkElement { DataContext: StartupDirectoryChoice choice }) return;
+        while (menu.Items.Count > 1) menu.Items.RemoveAt(1);
+        var current = choice.SelectedColor;
+        menu.Items.Add(ColorPaletteMenu.Create(this, current, color =>
+        {
+            try
+            {
+                _directoryHistory.SetColor(choice.Entry, color is { } value ? $"#{value.R:X2}{value.G:X2}{value.B:X2}" : null);
+                RefreshStartupDirectoryChoices();
+            }
+            catch (Exception) { UiText.Show(this, "Unable to update directory history. Please try again.", "Directory history"); }
+        }));
+    }
+
     private void StartupClearSearch_Click(object sender, RoutedEventArgs e)
     {
         StartupFolderSearch.Clear();
@@ -202,6 +218,19 @@ public partial class MainWindow
 
     private sealed record StartupDirectoryChoice(DirectoryHistoryEntry Entry)
     {
+        public System.Windows.Media.Color? SelectedColor
+        {
+            get
+            {
+                var value = Entry.BackgroundColor;
+                if (value is not { Length: 7 } || value[0] != '#' ||
+                    !uint.TryParse(value.AsSpan(1), System.Globalization.NumberStyles.HexNumber,
+                        System.Globalization.CultureInfo.InvariantCulture, out var rgb)) return null;
+                return System.Windows.Media.Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+            }
+        }
+        public System.Windows.Media.Color Tint => SelectedColor is { } color
+            ? System.Windows.Media.Color.FromArgb(25, color.R, color.G, color.B) : System.Windows.Media.Colors.Transparent;
         public string Path => Entry.Path;
         public string Name => System.IO.Path.GetFileName(Path) is { Length: > 0 } name ? name : Path;
     }

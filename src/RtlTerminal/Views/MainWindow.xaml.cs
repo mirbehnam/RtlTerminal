@@ -1752,48 +1752,8 @@ public partial class MainWindow : Window
         RebuildTabStrip();
     }
 
-    private MenuItem CreateTabColorMenu(TerminalTab tab)
-    {
-        var colorMenu = new MenuItem { Header = UiText.Get("Color...") };
-        var palette = new System.Windows.Controls.Primitives.UniformGrid { Columns = 6, Margin = new Thickness(2) };
-        foreach (var (name, color) in TabColors.Palette)
-        {
-            var swatch = new Button
-            {
-                Width = 28, Height = 28, Margin = new Thickness(3), Padding = new Thickness(0),
-                Background = new SolidColorBrush(color), ToolTip = name, Tag = color,
-                BorderBrush = new SolidColorBrush(tab.BackgroundColor == color ? AppTheme.TabAccent : AppTheme.TabSeparator),
-                BorderThickness = new Thickness(tab.BackgroundColor == color ? 3 : 1),
-                Content = tab.BackgroundColor == color ? "✓" : "",
-                Foreground = new SolidColorBrush(TabColors.TextColor(color))
-            };
-            System.Windows.Automation.AutomationProperties.SetName(swatch, $"{name} tab color");
-            swatch.Click += (_, e) =>
-            {
-                e.Handled = true;
-                if (colorMenu.Parent is ContextMenu context) context.IsOpen = false;
-                SetTabColor(tab, color);
-            };
-            palette.Children.Add(swatch);
-        }
-        colorMenu.Items.Add(new MenuItem { Header = palette, StaysOpenOnClick = true, Focusable = false });
-        colorMenu.Items.Add(new Separator());
-        var custom = new MenuItem { Header = UiText.Get("Custom color...") };
-        custom.Click += (_, _) =>
-        {
-            // Open after the menu finishes closing so focus returns to the terminal cleanly.
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
-            {
-                if (!_tabs.Contains(tab)) return;
-                var color = TabColors.ChooseCustom(this, tab.BackgroundColor ?? AppTheme.ActiveTab);
-                if (color is { } selected) SetTabColor(tab, selected);
-            });
-        };
-        var reset = new MenuItem { Header = UiText.Get("Reset color"), IsEnabled = tab.BackgroundColor is not null };
-        reset.Click += (_, _) => SetTabColor(tab, null);
-        colorMenu.Items.Add(custom); colorMenu.Items.Add(reset);
-        return colorMenu;
-    }
+    private MenuItem CreateTabColorMenu(TerminalTab tab) =>
+        ColorPaletteMenu.Create(this, tab.BackgroundColor, color => SetTabColor(tab, color));
 
     private ContextMenu CreateTabContextMenu(TerminalTab tab)
     {
@@ -1884,9 +1844,11 @@ public partial class MainWindow : Window
         {
             var isActive = ReferenceEquals(tab, _activeTab);
             var chromeColor = ((SolidColorBrush)FindResource("TitleBarBrush")).Color;
-            Color? displayColor = isActive && _autoHideMenu
-                ? ((SolidColorBrush)FindResource(_hideTabsWithMenu ? "ToolbarBrush" : "TerminalBackgroundBrush")).Color
-                : tab.BackgroundColor is { } tabColor ? TabColors.DisplayColor(tabColor, isActive, chromeColor) : null;
+            Color? displayColor = tab.BackgroundColor is { } tabColor
+                ? TabColors.DisplayColor(tabColor, isActive, chromeColor)
+                : isActive && _autoHideMenu
+                    ? ((SolidColorBrush)FindResource(_hideTabsWithMenu ? "ToolbarBrush" : "TerminalBackgroundBrush")).Color
+                    : null;
             var customText = displayColor is { } background ? new SolidColorBrush(TabColors.TextColor(background)) : null;
             var panel = new DockPanel { Height = 28 };
             var closeButton = new Button

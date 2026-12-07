@@ -9,6 +9,7 @@ public sealed record DirectoryHistoryEntry(string Path, string Profile, string? 
     DateTimeOffset? FirstVisitedUtc, DateTimeOffset? LastVisitedUtc)
 {
     public bool IsBookmarked { get; init; }
+    public string? BackgroundColor { get; init; }
     public string LastUsed => LastVisitedUtc?.ToLocalTime().ToString("yyyy/MM/dd  HH:mm:ss", CultureInfo.CurrentCulture) ?? UiText.Get("Time unavailable (imported)");
     public string Source => Distribution is { Length: > 0 } ? "WSL · " + Distribution : Profile == "PowerShell" ? "PowerShell" : "Command Prompt";
     public string Details => Path + "\n" + Source + "\n" + UiText.Get("First visit") + ": " + (FirstVisitedUtc?.ToLocalTime().ToString("G", CultureInfo.CurrentCulture) ?? UiText.Get("Unknown")) + "\n" + UiText.Get("Last visit") + ": " + LastUsed;
@@ -73,7 +74,7 @@ public sealed class DirectoryHistoryStore
             var now = (timestamp ?? DateTimeOffset.UtcNow).ToUniversalTime();
             var next = _entries.ToList();
             if (existing >= 0) next.RemoveAt(existing);
-            next.Insert(0, new(normalized, profile, distribution, previous?.FirstVisitedUtc ?? now, now) { IsBookmarked = previous?.IsBookmarked ?? false });
+            next.Insert(0, new(normalized, profile, distribution, previous?.FirstVisitedUtc ?? now, now) { IsBookmarked = previous?.IsBookmarked ?? false, BackgroundColor = previous?.BackgroundColor });
             next = next.OrderByDescending(e => e.IsBookmarked).Take(Capacity)
                 .OrderByDescending(e => e.LastVisitedUtc).ToList();
             Persist(next); _entries = next; return true;
@@ -88,6 +89,19 @@ public sealed class DirectoryHistoryStore
         lock (_gate)
         {
             var next = _entries.Select(e => SameEntry(e, entry) ? e with { IsBookmarked = bookmarked } : e).ToList();
+            Persist(next);
+            _entries = next;
+        }
+    }
+
+    public void SetColor(DirectoryHistoryEntry entry, string? color)
+    {
+        if (color is not null && (color.Length != 7 || color[0] != '#' ||
+            !uint.TryParse(color.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _)))
+            throw new ArgumentException("Invalid folder color.", nameof(color));
+        lock (_gate)
+        {
+            var next = _entries.Select(e => SameEntry(e, entry) ? e with { BackgroundColor = color } : e).ToList();
             Persist(next);
             _entries = next;
         }

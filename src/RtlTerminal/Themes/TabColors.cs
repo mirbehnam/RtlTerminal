@@ -9,12 +9,14 @@ internal static class TabColors
 {
     public static readonly (string Name, Color Color)[] Palette =
     [
-        ("Red", Color.FromRgb(197, 15, 31)), ("Orange", Color.FromRgb(202, 80, 16)),
-        ("Yellow", Color.FromRgb(249, 241, 165)), ("Green", Color.FromRgb(19, 161, 14)),
-        ("Teal", Color.FromRgb(0, 153, 153)), ("Blue", Color.FromRgb(0, 120, 212)),
-        ("Purple", Color.FromRgb(136, 23, 152)), ("Pink", Color.FromRgb(234, 0, 94)),
-        ("Black", Colors.Black), ("Gray", Color.FromRgb(118, 118, 118)),
-        ("Silver", Color.FromRgb(204, 204, 204)), ("White", Colors.White)
+        ("Red", Color.FromRgb(220, 15, 62)), ("Blue", Color.FromRgb(72, 132, 176)),
+        ("Green", Color.FromRgb(54, 178, 112)), ("Orange", Color.FromRgb(255, 140, 0)),
+        ("Magenta", Color.FromRgb(190, 15, 126)), ("Bright blue", Color.FromRgb(30, 144, 255)),
+        ("Lime green", Color.FromRgb(50, 205, 50)), ("Yellow", Colors.Yellow),
+        ("Purple", Color.FromRgb(138, 43, 226)), ("Violet", Color.FromRgb(106, 90, 205)),
+        ("Lime", Color.FromRgb(0, 240, 0)), ("Tan", Color.FromRgb(210, 180, 140)),
+        ("Pink", Colors.Magenta), ("Cyan", Colors.Cyan),
+        ("Sky blue", Color.FromRgb(135, 206, 235)), ("Gray", Color.FromRgb(169, 169, 169))
     ];
 
     public static Color TextColor(Color background)

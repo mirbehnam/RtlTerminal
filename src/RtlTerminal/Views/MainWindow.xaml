@@ -1046,10 +1046,11 @@
                     <ItemsControl x:Name="StartupRecentDirectories">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Grid Background="Transparent" Margin="0,0,0,5">
+                                <Grid Margin="0,0,0,5">
+                                    <Grid.Background><SolidColorBrush Color="{Binding Tint}" /></Grid.Background>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="30" /></Grid.ColumnDefinitions>
                                     <Grid.ContextMenu>
-                                        <ContextMenu>
+                                        <ContextMenu Style="{StaticResource DarkContextMenuStyle}" Opened="StartupRecentContextMenu_Opened">
                                             <MenuItem Header="{local:UiText Key='Remove from history'}" Click="StartupRemoveHistory_Click"
                                                       Tag="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                         </ContextMenu>

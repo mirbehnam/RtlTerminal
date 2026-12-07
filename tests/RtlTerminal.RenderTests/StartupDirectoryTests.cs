@@ -81,16 +81,33 @@ internal static partial class Program
             search.Clear();
             if (list.Items.Count != 2) throw new Exception("Clearing folder search did not restore recent entries.");
             var olderEntry = history.Snapshot().Single(e => e.Path == older);
+            history.SetColor(olderEntry, "#FF8800");
             history.SetBookmarked(olderEntry, true);
             history.Visit(older, "PowerShell", null);
             var reloaded = new DirectoryHistoryStore(registry);
             if (!reloaded.Snapshot().Single(e => e.Path == older).IsBookmarked)
                 throw new Exception("Bookmarks must persist and survive revisiting a folder.");
+            if (reloaded.Snapshot().Single(e => e.Path == older).BackgroundColor != "#FF8800")
+                throw new Exception("Folder colors must persist and survive revisiting a folder.");
             history.Visit(newer, "CommandPrompt", null);
             show.Invoke(window, [home]);
             var first = list.Items[0];
             if ((string?)first.GetType().GetProperty("Path")!.GetValue(first) != older)
                 throw new Exception("Bookmarked folders must stay ahead of newer visits.");
+            var context = new ContextMenu { PlacementTarget = new Border { DataContext = first } };
+            context.Items.Add(new MenuItem());
+            typeof(MainWindow).GetMethod("StartupRecentContextMenu_Opened", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .Invoke(window, [context, new RoutedEventArgs()]);
+            var colorMenu = (MenuItem)context.Items[1];
+            var colorPanel = (StackPanel)((MenuItem)colorMenu.Items[0]).Header;
+            var swatches = (System.Windows.Controls.Primitives.UniformGrid)colorPanel.Children[0];
+            swatches.Children.OfType<Button>().Single(b => Equals(b.ToolTip, "Cyan"))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (new DirectoryHistoryStore(registry).Snapshot().Single(e => e.Path == older).BackgroundColor != "#00FFFF")
+                throw new Exception("The recent-folder color flyout must update persistent history.");
+            var tinted = list.Items[0].GetType().GetProperty("Tint")!.GetValue(list.Items[0]);
+            if (tinted is not System.Windows.Media.Color { A: 25, G: 255, B: 255 })
+                throw new Exception("Recent-folder colors must be displayed as subtle tints.");
             var remove = typeof(MainWindow).GetMethod("StartupRemoveHistory_Click", BindingFlags.NonPublic | BindingFlags.Instance)!;
             remove.Invoke(window, [new MenuItem { Tag = first }, new RoutedEventArgs()]);
             if (list.Items.Count != 1 || new DirectoryHistoryStore(registry).Snapshot().Any(e => e.Path == older))

@@ -13,6 +13,10 @@ internal static partial class Program
 {
     private static void CheckTabMenusAndColors()
     {
+        if (Application.Current is null) _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        UiText.Select(UiLanguage.English, persist: false);
+        AppTheme.Apply(AppThemeKind.Dark);
+        Directory.CreateDirectory("artifacts/render-checks");
         const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly;
         var window = new MainWindow();
         typeof(MainWindow).GetMethod("ApplyAutoHideMenu", flags)!.Invoke(window, [false, false]);
@@ -41,7 +45,7 @@ internal static partial class Program
         if(window.FindName("SplitPaneButton") is not null || !ReferenceEquals(Item(menu,"Split tab").Tag,first))
             throw new Exception("Split was not moved to the target tab context menu");
         var colors=Item(menu,"Color...");
-        var swatches=(UniformGrid)((MenuItem)colors.Items[0]).Header;
+        var swatches=(UniformGrid)((StackPanel)((MenuItem)colors.Items[0]).Header).Children[0];
         var yellow=swatches.Children.OfType<Button>().Single(b=>Equals(b.ToolTip,"Yellow"));
         var color=(Color)yellow.Tag;
         yellow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Layout();
@@ -64,17 +68,27 @@ internal static partial class Program
         var selectedPath=((Grid)strip.Children[0]).Children.OfType<System.Windows.Shapes.Path>().Single();
         if(((SolidColorBrush)selectedPath.Fill).Color!=color || selectedPath.Stroke is not null)
             throw new Exception("Selected tab must use its original color without an outline");
+        foreach (var hideTabs in new[] { false, true })
+        {
+            Call("ApplyAutoHideMenu", true, hideTabs); Layout();
+            selectedPath = ((Grid)strip.Children[0]).Children.OfType<System.Windows.Shapes.Path>().Single();
+            if (((SolidColorBrush)selectedPath.Fill).Color != color)
+                throw new Exception("Auto-hide must not override the selected tab's custom color.");
+        }
+        Call("ApplyAutoHideMenu", false, false); Layout();
+        if (swatches.Columns != 4 || swatches.Children.Count != 16)
+            throw new Exception("The color palette must contain a compact four-by-four grid.");
         menu=Menu(second); colors=Item(menu,"Color...");
-        swatches=(UniformGrid)((MenuItem)colors.Items[0]).Header;
+        swatches=(UniformGrid)((StackPanel)((MenuItem)colors.Items[0]).Header).Children[0];
         swatches.Children.OfType<Button>().Single(b=>Equals(b.ToolTip,"Blue")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         AppTheme.Apply(AppThemeKind.Dark); Call("RebuildTabStrip"); Layout();
         var bitmap=new RenderTargetBitmap(980,80,96,96,PixelFormats.Pbgra32); bitmap.Render(root);
         var encoder=new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using(var stream=File.Create("artifacts/render-checks/tab-colors.png")) encoder.Save(stream);
         menu=Menu(first); colors=Item(menu,"Color...");
-        var reset=colors.Items.OfType<MenuItem>().Single(m=>Equals(m.Header,"Reset color"));
+        var reset = ((UniformGrid)((StackPanel)((MenuItem)colors.Items[0]).Header).Children[1]).Children.OfType<Button>().Single(b => Equals(b.Content, "Reset"));
         if(!reset.IsEnabled)throw new Exception("Custom tab color cannot be reset");
-        reset.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Layout();
+        reset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Layout();
         if(ColorOf(first) is not null || ColorOf(second) is null)throw new Exception("Reset changed another tab's color");
         typeof(MainWindow).GetField("_paneShortcuts",flags)!.SetValue(window,new PaneShortcutSettings(Split:false));
         if(Item(Menu(second),"Split tab").InputGestureText!="")throw new Exception("Disabled shortcut still advertised in tab menu");

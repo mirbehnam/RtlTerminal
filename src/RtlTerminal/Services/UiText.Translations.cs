@@ -4,6 +4,8 @@ public sealed partial class UiText
 {
     private const string TranslationData = """
 Choose a folder|انتخاب پوشه|اختر مجلداً
+Custom|دلخواه|مخصص
+Reset|بازنشانی|إعادة تعيين
 Browse|انتخاب|استعراض
 Search folders|جست‌وجوی پوشه‌ها|البحث في المجلدات
 Clear search|پاک‌کردن جست‌وجو|مسح البحث
