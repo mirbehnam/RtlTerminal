@@ -80,6 +80,10 @@ public sealed partial class TerminalBuffer
         }
     }
     private bool _quickInputReady;
+    private string? _shellLaunchToken;
+    private bool _shellLaunchUsed;
+    internal string? ShellLaunchToken { get { lock (_syncRoot) return _shellLaunchUsed ? null : _shellLaunchToken; } }
+    internal event Action<string, string>? ShellLaunchReported;
     public (bool BracketedPaste, bool Ready) QuickInputMode { get { lock (_syncRoot) return (_bracketedPaste, _quickInputReady); } }
     public void InvalidateQuickInput() { lock (_syncRoot) _quickInputReady = false; }
     private string? _workingDirectory;
@@ -470,6 +474,14 @@ public sealed partial class TerminalBuffer
         {
             case 133:
             case 633:
+                if (value.StartsWith("P;RtlLaunchUsed=", StringComparison.Ordinal)) { if (value[16..] == _shellLaunchToken) _shellLaunchUsed = true; return; }
+                if (value.StartsWith("P;RtlLaunchReady=", StringComparison.Ordinal)) { _shellLaunchToken = value[17..]; return; }
+                if (value.StartsWith("P;RtlLaunchResult=", StringComparison.Ordinal))
+                {
+                    var launchParts = value[18..].Split(':', 2);
+                    if (launchParts.Length == 2) ShellLaunchReported?.Invoke(launchParts[0], launchParts[1]);
+                    return;
+                }
                 _quickInputReady = value == "B" || value.StartsWith("B;", StringComparison.Ordinal);
                 return;
             case 7:

@@ -34,6 +34,14 @@ public partial class App : Application
             return;
         }
 
+        var doctorRequested = e.Args.Contains(AI.DoctorAccess.Argument);
+        if (doctorRequested && !AI.DoctorRepairCommands.IsAdministrator())
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            _ = RequestDoctorAccessAsync();
+            return;
+        }
+
         var timingArgument = Array.IndexOf(e.Args, "--performance-log");
         PerformanceProbe = e.Args.Contains("--performance-probe");
         StartupPerformance.Start(timingArgument >= 0 && timingArgument + 1 < e.Args.Length ? e.Args[timingArgument + 1] : null);
@@ -58,7 +66,7 @@ public partial class App : Application
 
         using (StartupPerformance.Measure("Startup.ThemeAndSettings"))
             AppTheme.Apply(AppSettings.LoadTheme(), ColorScheme.Find(AppSettings.LoadColorScheme()));
-        using (StartupPerformance.Measure("Startup.MainWindow.Construct")) MainWindow = new MainWindow();
+        using (StartupPerformance.Measure("Startup.MainWindow.Construct")) MainWindow = new MainWindow { OpenDoctorOnFirstRender = doctorRequested };
         using (StartupPerformance.Measure("Startup.MainWindow.Show")) MainWindow.Show();
         if (PerformanceProbe)
         {
@@ -73,6 +81,14 @@ public partial class App : Application
             timer.Start();
         }
     }
+    private async Task RequestDoctorAccessAsync()
+    {
+        var access = await Task.Run(() => AI.DoctorAccess.Request(false));
+        if (access == AI.DoctorAccessResult.Failed)
+            MessageBox.Show("Administrator permission is required to open AI Setup Doctor.", "AI Setup Doctor", MessageBoxButton.OK, MessageBoxImage.Warning);
+        Shutdown(access == AI.DoctorAccessResult.Relaunched ? 0 : 5);
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
         StartupPerformance.Mark("App.Exit");
