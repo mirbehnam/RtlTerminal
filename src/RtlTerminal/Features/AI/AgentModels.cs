@@ -3,7 +3,7 @@ using System.IO;
 namespace RtlTerminal.AI;
 
 internal enum AgentState { Unknown, NotInstalled, Installed, UpdateAvailable, Unavailable }
-internal enum AgentOperation { Idle, Detecting, Installing, Updating, Uninstalling, Verifying, Failed, Cancelled, Diagnosing }
+internal enum AgentOperation { Idle, Detecting, Installing, Updating, Uninstalling, Verifying, Failed, Cancelled, Diagnosing, Unverified }
 internal enum AgentAction { Install, Update, Doctor, Uninstall, Reinstall }
 internal record AgentDefinition(string Id, string Name, string Publisher, string Description,
     string Command, string? Package, string Website, string Docs, string Repository, string Prerequisites);
@@ -30,5 +30,5 @@ internal static class AgentCatalog
 // Read only by tests/diagnostics; no timers, disk access or initialization at application startup.
 internal static class AiActivity
 {
-    internal static int Views, Detections, CacheReads, NetworkRequests, Processes;
+    internal static int Views, Detections, CacheReads, NetworkRequests, Processes, DoctorScans;
 }

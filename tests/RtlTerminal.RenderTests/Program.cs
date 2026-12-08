@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -20,6 +20,7 @@ internal static partial class Program
     private static void Run()
     {
         if (Environment.GetCommandLineArgs().Contains("--ai-agents-tests")) { CheckAiUi(); CheckAiAutoUpdates(); CheckAiCommandHost(); CheckAiCore().GetAwaiter().GetResult(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--ai-doctor-tests")) { CheckDoctorUi(); CheckAgentFailureFeedback(); CheckDoctorWindowMovement(); CheckDoctorDependencyLogic().GetAwaiter().GetResult(); CheckDoctorFaultIsolationAndCache().GetAwaiter().GetResult(); CheckDoctorNetworkConfigPrivacy().GetAwaiter().GetResult(); CheckDoctorRemediationAndConPty(); return; }
         if (Environment.GetCommandLineArgs().Contains("--ai-launch-tests")) { CheckAgentLaunchUi(); if (ShellProfiles.IsPowerShell7Available) CheckAgentLaunchUi("PowerShell7"); CheckAgentLaunchCore().GetAwaiter().GetResult(); return; }
         if (Environment.GetCommandLineArgs().Contains("--ai-shell-benchmark")) { BenchmarkShellLaunch().GetAwaiter().GetResult(); return; }
         if (Environment.GetCommandLineArgs().Contains("--shell-profile-tests")) { if (Application.Current is null) _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; AppTheme.Apply(AppThemeKind.Dark); CheckWslProfiles(); CheckShellProfiles(); return; }

@@ -127,9 +127,12 @@ public static class AppTheme
         Set("AiInstalledBadgeForegroundBrush", 142, 225, 169, 25, 103, 48);
         Set("AiAbsentBadgeBrush", 65, 47, 29, 255, 240, 216);
         Set("AiAbsentBadgeForegroundBrush", 239, 197, 132, 125, 78, 0);
+        Set("AiFailedBadgeBrush", 74, 28, 32, 255, 232, 232);
+        Set("AiFailedBadgeForegroundBrush", 255, 148, 154, 164, 14, 38);
         Set("AiUpdateBadgeBrush", 27, 49, 74, 221, 237, 255);
         Set("AiUpdateBadgeForegroundBrush", 152, 203, 255, 18, 82, 153);
         Set("AccentBrush", 114, 214, 197, 15, 118, 110);
+        Set("PrimaryActionForegroundBrush", 8, 35, 32, 255, 255, 255);
         Set("VoiceRecordingBrush", 255, 115, 115, 176, 32, 37);
         Set("FocusBrush", 168, 199, 250, 11, 87, 208);
         Set("MenuBackgroundBrush", 37, 37, 38, 255, 255, 255);

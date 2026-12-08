@@ -143,9 +143,12 @@ public partial class MainWindow : Window
         ContentRendered += StartInitialTerminalAfterRender;
     }
 
+    internal bool OpenDoctorOnFirstRender { get; init; }
+
     private void StartInitialTerminalAfterRender(object? sender, EventArgs e)
     {
         ContentRendered -= StartInitialTerminalAfterRender;
+        if (OpenDoctorOnFirstRender) { AiDoctor_Click(this, new RoutedEventArgs()); return; }
         if (_receivingDetachedTab) return;
         StartupPerformance.Mark("MainWindow.FirstFrameBeforeTerminal");
         Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
@@ -1535,6 +1538,17 @@ public partial class MainWindow : Window
 
     private void UpdatePaneSizing()
     {
+        // LocationChanged also runs for internal pages. Their terminal scroller
+        // is collapsed (ActualWidth = 0), so treating the entire window width
+        // as terminal chrome would continually increase MinWidth while moving.
+        if (_activeTab?.InternalContent is not null)
+        {
+            MinWidth = 480;
+            return;
+        }
+        // A newly restored terminal has not necessarily completed its first
+        // layout pass yet. Wait for the real viewport before sizing its chrome.
+        if (PaneScroller.ActualWidth <= 0) return;
         var required = _activeTab is null ? new Size(MinimumPaneWidth, MinimumPaneHeight) : MinimumLayoutSize(_activeTab.LayoutRoot);
         var width = PaneScroller.ViewportWidth > 0 ? PaneScroller.ViewportWidth : PaneScroller.ActualWidth;
         var height = PaneScroller.ViewportHeight > 0 ? PaneScroller.ViewportHeight : PaneScroller.ActualHeight;
@@ -1565,7 +1579,11 @@ public partial class MainWindow : Window
         InternalTabContent.Visibility = _activeTab?.InternalContent is null ? Visibility.Collapsed : Visibility.Visible;
         PaneScroller.Visibility = _activeTab?.InternalContent is null ? Visibility.Visible : Visibility.Collapsed;
         _paneLayoutGrids.Clear();
-        if (_activeTab is null || _activeTab.InternalContent is not null) return;
+        if (_activeTab is null || _activeTab.InternalContent is not null)
+        {
+            UpdatePaneSizing();
+            return;
+        }
         PaneHost.Children.Add(BuildPaneLayout(_activeTab.LayoutRoot));
         UpdatePaneSizing();
         UpdatePaneFrames();

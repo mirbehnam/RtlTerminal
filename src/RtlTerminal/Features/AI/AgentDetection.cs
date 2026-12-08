@@ -35,6 +35,8 @@ internal static class AgentProcesses
     }
     internal static async Task<(int Code, string Text)> RunAsync(string executable, string[] arguments, CancellationToken ct)
     {
+        if (NpmShimCommand.Resolve(executable) is { } npm)
+            return await RunAsync(npm.Node, new[] { npm.Entry }.Concat(arguments).ToArray(), ct);
         Interlocked.Increment(ref AiActivity.Processes);
         var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

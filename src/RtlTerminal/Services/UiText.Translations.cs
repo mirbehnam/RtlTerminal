@@ -3,6 +3,28 @@ namespace RtlTerminal;
 public sealed partial class UiText
 {
     private const string TranslationData = """
+Install Git|نصب گیت|تثبيت Git
+Download and install|دانلود و نصب|تنزيل وتثبيت
+Install Node.js LTS and npm on this computer.|نسخهٔ پایدار Node.js و npm روی این رایانه نصب می‌شود|سيتم تثبيت Node.js LTS وnpm على هذا الكمبيوتر
+Install Git for Windows on this computer.|گیت برای ویندوز روی این رایانه نصب می‌شود|سيتم تثبيت Git لويندوز على هذا الكمبيوتر
+Requires internet access. Installation progress opens in a terminal tab.|به اینترنت نیاز دارد روند نصب در تب ترمینال نمایش داده می‌شود|يتطلب الإنترنت ويظهر تقدم التثبيت في علامة تبويب طرفية
+Installation verification pending|تأیید نصب در انتظار بررسی|التحقق من التثبيت معلق
+Unverified|تأییدنشده|غير متحقق منه
+Command completed successfully. Installation verification is pending; refresh the installation.|فرمان با موفقیت پایان یافت تأیید نصب در انتظار بررسی است وضعیت نصب را بازخوانی کنید|اكتمل الأمر بنجاح والتحقق من التثبيت معلق أعد فحص التثبيت
+Priority issues|مشکلات با اولویت بالا|المشكلات ذات الأولوية
+Agent installation failed|نصب ایجنت ناموفق بود|فشل تثبيت الوكيل
+Fix problem|رفع مشکل|إصلاح المشكلة
+Working...|در حال انجام…|جارٍ التنفيذ…
+Install npm|نصب npm|تثبيت npm
+Open AI Setup Doctor to check npm, Git, network access and other prerequisites, fix the reported issues, then retry installation.|برای بررسی npm، گیت، شبکه و سایر پیش‌نیازها به AI Setup Doctor بروید، مشکلات را برطرف کنید و دوباره نصب را انجام دهید.|افتح AI Setup Doctor لفحص npm وGit والشبكة والمتطلبات الأخرى، وأصلح المشكلات ثم أعد محاولة التثبيت.
+Fix|اصلاح|إصلاح
+Fix options|راهکار اصلاح|خيارات الإصلاح
+Installation guide|راهنمای نصب|دليل التثبيت
+Another diagnostic operation is running.|یک عملیات تشخیصی دیگر در حال اجراست|عملية تشخيص أخرى قيد التنفيذ
+Repair command finished. Review the rechecked diagnostic results.|فرمان اصلاحی پایان یافت نتایج بررسی مجدد را مرور کنید|انتهى أمر الإصلاح راجع نتائج إعادة الفحص
+Text copied|متن کپی شد|تم نسخ النص
+Click to copy|برای کپی کلیک کنید|انقر للنسخ
+Could not copy text. Try again.|کپی متن ممکن نشد دوباره تلاش کنید|تعذر نسخ النص حاول مجدداً
 Choose a folder|انتخاب پوشه|اختر مجلداً
 Custom|دلخواه|مخصص
 Reset|بازنشانی|إعادة تعيين
@@ -487,5 +509,65 @@ The selected agent installation is no longer available. Open Agents to refresh i
 Agent launch could not be confirmed. Check the current terminal before trying again.|شروع ایجنت قابل تأیید نبود. پیش از تلاش دوباره ترمینال فعلی را بررسی کنید.|تعذر تأكيد تشغيل الوكيل. تحقق من الطرفية الحالية قبل المحاولة مجدداً.
 The agent terminal could not be started.|ترمینال ایجنت راه‌اندازی نشد.|تعذر بدء طرفية الوكيل.
 The agent could not be launched. Other terminals are unaffected.|ایجنت اجرا نشد. سایر ترمینال‌ها بدون تغییر باقی می‌مانند.|تعذر تشغيل الوكيل. لم تتأثر الطرفيات الأخرى.
+AI Setup Doctor|پزشک تنظیمات هوش مصنوعی|فاحص إعداد الذكاء الاصطناعي
+Diagnose runtimes, PATH, WSL, proxies, configs, and AI agent readiness|عیب‌یابی زمان‌های اجرا، PATH، WSL، پروکسی، پیکربندی و آمادگی ایجنت‌ها|تشخيص بيئات التشغيل وPATH وWSL والوكلاء والإعدادات وجاهزية أدوات الذكاء الاصطناعي
+Quick Scan|اسکن سریع|فحص سريع
+Deep Scan|اسکن عمیق|فحص عميق
+Stop|توقف|إيقاف
+Copy Diagnostic Report|کپی گزارش تشخیصی|نسخ تقرير التشخيص
+Diagnostic Report|گزارش تشخیصی|تقرير التشخيص
+Diagnostic Report Preview|پیش‌نمایش گزارش تشخیصی|معاينة تقرير التشخيص
+Usernames, personal paths, and tokens are automatically redacted before copying.|نام کاربری، مسیرهای شخصی و توکن‌ها پیش از کپی به‌صورت خودکار حذف می‌شوند.|تُزال أسماء المستخدمين والمسارات الشخصية والرموز السرية تلقائياً قبل النسخ.
+Diagnostic report copied to clipboard.|گزارش تشخیصی در کلیپ‌بورد کپی شد.|تم نسخ تقرير التشخيص إلى الحافظة.
+All|همه|الكل
+Issues|مشکلات|المشكلات
+Passed|موفق|ناجح
+Warning|هشدار|تحذير
+Not checked|بررسی‌نشده|لم يُفحص
+Not applicable|غیرمرتبط|غير منطبق
+Checking|در حال بررسی|جارٍ الفحص
+All Categories|همه دسته‌ها|جميع الفئات
+System Environment|محیط سیستم‌عامل|بيئة النظام
+Shell Environment|محیط شل‌ها|بيئة الأوامر
+Development Runtimes|زمان‌های اجرا|بيئات التشغيل
+Development Tools|ابزارهای توسعه|أدوات التطوير
+Package Managers|مدیران بسته|مديرو الحزم
+PATH & Environment|PATH و متغیرهای محیطی|PATH ومتغيرات البيئة
+Dependencies|پیش‌نیازها|المتطلبات
+Network|شبکه|الشبكة
+Permissions|دسترسی‌ها|الأذونات
+Configuration|پیکربندی|الإعدادات
+RTL Terminal Integration|یکپارچگی RTL Terminal|تكامل RTL Terminal
+Run Quick Scan or Deep Scan to inspect your AI environment.|برای بررسی محیط هوش مصنوعی، اسکن سریع یا اسکن عمیق را اجرا کنید.|شغّل الفحص السريع أو الفحص العميق لفحص بيئة الذكاء الاصطناعي.
+Running Quick Scan...|در حال اجرای اسکن سریع…|جارٍ تشغيل الفحص السريع…
+Running Deep Scan...|در حال اجرای اسکن عمیق…|جارٍ تشغيل الفحص العميق…
+Scanning...|در حال اسکن…|جارٍ الفحص…
+Quick Scan complete.|اسکن سریع کامل شد.|اكتمل الفحص السريع.
+Deep Scan complete.|اسکن عمیق کامل شد.|اكتمل الفحص العميق.
+Scan cancelled. Partial results are shown below.|اسکن لغو شد. نتایج جزئی در زیر نمایش داده می‌شوند.|تم إلغاء الفحص. النتائج الجزئية معروضة أدناه.
+Scan cancelled.|اسکن لغو شد.|تم إلغاء الفحص.
+No diagnostic items match the current filter.|هیچ مورد تشخیصی با فیلتر فعلی مطابقت ندارد.|لا توجد عناصر تشخيصية مطابقة للمرشح الحالي.
+cached|از کش|مخزن مؤقتاً
+cached · stale|از کش · قدیمی|مخزن مؤقتاً · قديم
+Cached|کش‌شده|مخزن
+Stale cache|کش قدیمی|تخزين قديم
+Required|ضروری|مطلوب
+Recommended|پیشنهادی|موصى به
+Affected|تحت‌تأثیر|المتأثر
+Impact|تأثیر|الأثر
+Problem|مشکل|المشكلة
+Solution|راهکار|الحل
+Environment|محیط|البيئة
+Recheck|بررسی مجدد|إعادة الفحص
+Rechecked|بررسی مجدد انجام شد|تمت إعادة الفحص
+Running repair command in terminal tab...|در حال اجرای فرمان اصلاحی در تب ترمینال…|جارٍ تشغيل أمر الإصلاح في علامة تبويب طرفية…
+Repair command was cancelled. Diagnostics were rechecked.|فرمان اصلاحی لغو شد. بررسی مجدد انجام گردید.|تم إلغاء أمر الإصلاح وأُعيد التحقق.
+Repair command finished. Diagnostics were rechecked and verified.|فرمان اصلاحی پایان یافت و بررسی مجدد انجام شد.|انتهى أمر الإصلاح وأُعيد الفحص والتحقق.
+Repair command exited with code {0}. Review the terminal tab and diagnostic status.|فرمان اصلاحی با کد خروج {0} پایان یافت. تب ترمینال و وضعیت تشخیصی را بررسی کنید.|انتهى أمر الإصلاح برمز الخروج {0}. راجع علامة التبويب وحالة التشخيص.
+Deep Scan will execute lightweight read-only probes inside WSL distribution '{0}', which starts it if currently stopped. Continue?|اسکن عمیق بررسی‌های سبک و فقط‌خواندنی را در توزیع WSL «{0}» اجرا می‌کند که در صورت خاموش‌بودن آن را روشن خواهد کرد. ادامه می‌دهید؟|سيُنفّذ الفحص العميق فحوصات خفيفة للقراءة فقط داخل توزيعة WSL «{0}» مما سيؤدي إلى تشغيلها إن كانت متوقفة. هل تريد المتابعة؟
+Note: This action may require Administrator privileges if targeting protected system directories.|توجه: اگر مسیر هدف سیستمی و محافظت‌شده باشد، این عملیات ممکن است به دسترسی مدیر نیاز داشته باشد.|ملاحظة: قد يتطلب هذا الإجراء صلاحيات المسؤول إذا كان يستهدف مجلدات نظام محمية.
+AI Setup Doctor could not be opened. Other terminals are unaffected.|بازکردن پزشک تنظیمات هوش مصنوعی ممکن نشد. سایر ترمینال‌ها بدون تغییر باقی می‌مانند.|تعذر فتح فاحص إعداد الذكاء الاصطناعي. لم تتأثر الطرفيات الأخرى.
+AI Setup Doctor encountered an error. Refresh or reopen this tab.|پزشک تنظیمات هوش مصنوعی با خطا مواجه شد. صفحه را بازخوانی یا دوباره باز کنید.|واجه فاحص إعداد الذكاء الاصطناعي خطأً. أعد التحميل أو افتح علامة التبويب مجدداً.
+Search...|جست‌وجو…|بحث…
 """;
 }

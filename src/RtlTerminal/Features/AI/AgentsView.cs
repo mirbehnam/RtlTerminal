@@ -27,6 +27,7 @@ internal sealed class AgentsView : UserControl, IDisposable, System.ComponentMod
     }
     private readonly AgentManager manager;
     private readonly TerminalCommandHost host;
+    private readonly Func<Task>? openDoctor;
     private readonly CancellationTokenSource lifetime = new();
     private CancellationTokenSource? detection;
     private readonly StackPanel cards = new();
@@ -47,14 +48,14 @@ internal sealed class AgentsView : UserControl, IDisposable, System.ComponentMod
     private readonly string workingDirectory;
     private Task? refreshTask;
     private string? refreshingEnvironment;
-    internal AgentsView(TerminalCommandHost host, string workingDirectory, AgentManager? manager = null)
+    internal AgentsView(TerminalCommandHost host, string workingDirectory, AgentManager? manager = null, Func<Task>? openDoctor = null)
     {
         this.manager = manager ?? AgentManager.Shared;
         this.manager.Changed += ManagerChanged;
         Interlocked.Increment(ref AiActivity.Views);
         LanguageChanged();
         UiText.Changed += LanguageChanged;
-        this.host = host; this.workingDirectory = workingDirectory;
+        this.host = host; this.workingDirectory = workingDirectory; this.openDoctor = openDoctor;
         SetResourceReference(BackgroundProperty, "TerminalBackgroundBrush");
         SetResourceReference(ForegroundProperty, "ChromeForegroundBrush");
         var panel = new StackPanel { Margin = new Thickness(12, 24, 12, 24), MaxWidth = 1050, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -196,6 +197,18 @@ internal sealed class AgentsView : UserControl, IDisposable, System.ComponentMod
     }
     private async Task PreviewAsync(AgentDefinition definition, AgentSnapshot snapshot, AgentInstallation? selected, AgentAction action)
     {
+        try { await PreviewCoreAsync(definition, snapshot, selected, action); }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            Report(ex);
+            if (action is AgentAction.Install or AgentAction.Reinstall && !disposed)
+                await ShowOperationFailureAsync(definition.Name, snapshot.Environment, ex.Message);
+        }
+    }
+
+    private async Task PreviewCoreAsync(AgentDefinition definition, AgentSnapshot snapshot, AgentInstallation? selected, AgentAction action)
+    {
         // Explicit refresh before a mutation; cached paths never authorize a destructive action.
         var fresh = await manager.DetectAsync(definition.Id, snapshot.Environment, selected?.Path, lifetime.Token);
         var originalPath = selected?.Path;
@@ -212,7 +225,22 @@ internal sealed class AgentsView : UserControl, IDisposable, System.ComponentMod
             {
                 operations[snapshot.Environment + ":" + definition.Id] = AgentOperation.Verifying;
                 if (!disposed) Draw();
-                verification = await manager.DetectAsync(definition.Id, snapshot.Environment, selected?.Path, ct);
+                var installedPath = selected?.Path;
+                if (plan.Method == "npm" && snapshot.Environment == "Windows" && action is AgentAction.Install or AgentAction.Reinstall)
+                {
+                    try
+                    {
+                        var actualPrefix = await AgentManager.NpmPrefixAsync(ct);
+                        if (actualPrefix is not null)
+                        {
+                            var shim = Path.Combine(actualPrefix, definition.Command + ".cmd");
+                            if (File.Exists(shim)) installedPath = shim;
+                        }
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                    catch (Exception ex) { Trace.TraceWarning("Post-install npm prefix: {0}", ex.GetType().Name); }
+                }
+                verification = await manager.DetectAsync(definition.Id, snapshot.Environment, installedPath, ct);
                 if (action == AgentAction.Uninstall) return AgentRemoval.Verified(selected, verification);
                 if (action == AgentAction.Update)
                 {
@@ -254,19 +282,59 @@ internal sealed class AgentsView : UserControl, IDisposable, System.ComponentMod
             var verified = verification ?? await manager.DetectAsync(definition.Id, target, selected?.Path, lifetime.Token);
             if (!disposed && environment == target) snapshots[definition.Id] = verified;
             var success = result.ExitCode == 0 && result.Verified == true && !result.Cancelled && (action == AgentAction.Uninstall ? AgentRemoval.Verified(selected, verified) : verified.State == AgentState.Installed);
-            operations[key] = success ? AgentOperation.Idle : result.Cancelled ? AgentOperation.Cancelled : AgentOperation.Failed;
-            status.Text = success ? UiText.Get("Operation verified.") : result.Cancelled ? UiText.Get("Cancelled. Installation state was refreshed.") : UiText.Get("Operation failed or could not be verified. Review the terminal output.");
+            operations[key] = success ? AgentOperation.Idle : result.Cancelled ? AgentOperation.Cancelled : result.ExitCode == 0 ? AgentOperation.Unverified : AgentOperation.Failed;
+            status.Text = success ? UiText.Get("Operation verified.") : result.Cancelled ? UiText.Get("Cancelled. Installation state was refreshed.") : result.ExitCode == 0 ? UiText.Get("Command completed successfully. Installation verification is pending; refresh the installation.") : UiText.Get("Operation failed or could not be verified. Review the terminal output.");
+            if (!success && !result.Cancelled && action is AgentAction.Install or AgentAction.Reinstall && !disposed)
+                await ShowOperationFailureAsync(definition.Name, target,
+                    result.Error ?? ("Exit code: " + (result.ExitCode?.ToString() ?? "unknown") + ". Installation could not be verified. Review the live output in the operation terminal tab."), result.ExitCode == 0);
         }
         catch { operations[key] = cancellation.IsCancellationRequested ? AgentOperation.Cancelled : AgentOperation.Failed; throw; }
         finally { running.Remove(key); manager.End(definition.Id, target); if (!disposed) Draw(); }
     }
+    internal async Task ShowOperationFailureAsync(string agent, string targetEnvironment, string error, bool verificationPending = false)
+    {
+        if (disposed) return;
+        var owner = Window.GetWindow(this);
+        var panel = new StackPanel();
+        var heading = verificationPending ? "Installation verification pending" : "Agent installation failed";
+        panel.Children.Add(Text(UiText.Get(heading), 20, true));
+        panel.Children.Add(new TextBlock { Text = agent + " ? " + targetEnvironment, Margin = new Thickness(0, 5, 0, 12), FontSize = 13 });
+        var details = new TextBox { Text = DoctorPrivacy.Sanitize(error), IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
+            MaxHeight = 160, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(10), BorderThickness = new Thickness(1) };
+        details.SetResourceReference(BackgroundProperty, "ToolbarBrush"); details.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush");
+        details.SetResourceReference(BorderBrushProperty, "ToolbarBorderBrush"); panel.Children.Add(details);
+        var help = Text(UiText.Get("Open AI Setup Doctor to check npm, Git, network access and other prerequisites, fix the reported issues, then retry installation."), 13);
+        help.Margin = new Thickness(0, 12, 0, 14); panel.Children.Add(help);
+        var dialog = new Window { Owner = owner?.IsVisible == true ? owner : null, Title = UiText.Get(heading),
+            Width = 530, MaxHeight = 540, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new Border { Child = panel, Padding = new Thickness(20) } };
+        dialog.SetResourceReference(BackgroundProperty, "MenuBackgroundBrush"); dialog.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush");
+        dialog.SourceInitialized += (_, _) => WindowCaptionTheme.Apply(dialog);
+        var buttons = new WrapPanel();
+        var fix = Button("Fix problem", () => { dialog.DialogResult = true; return Task.CompletedTask; });
+        fix.IsEnabled = openDoctor is not null;
+        PrimaryActionButton.Apply(fix, pulse: true);
+        buttons.Children.Add(fix);
+        buttons.Children.Add(Button("Close", () => { dialog.DialogResult = false; return Task.CompletedTask; }));
+        panel.Children.Add(buttons);
+        if (dialog.ShowDialog() == true && openDoctor is not null && !disposed) await openDoctor();
+    }
+
     private Button Button(string text, Func<Task> action)
     {
         var button = new Button { Content = UiText.Get(text), Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 0, 6, 5), MinHeight = 30 };
         Caption(button, ContentControl.ContentProperty, text);
         button.Style = ActionStyle();
         button.SetResourceReference(BackgroundProperty, "ToolbarBrush"); button.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush");
-        button.Click += async (_, _) => { button.IsEnabled = false; try { await Boundary(action); } finally { if (!disposed) { button.IsEnabled = true; Draw(); } } };
+        button.Click += async (_, _) =>
+        {
+            using (new ButtonBusyScope(button))
+            {
+                await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Render);
+                await Boundary(action);
+            }
+            if (!disposed) Draw();
+        };
         return button;
     }
     private TextBlock Text(string text, double size, bool bold = false)

@@ -30,7 +30,7 @@ internal static partial class Program
             throw new Exception("AI performed work before first use.");
         var menu = (Menu)window.FindName("MainMenu");
         var ai = menu.Items.OfType<MenuItem>().Single(m => Equals(m.Header, "AI"));
-        if (ai.Items.Count != 2 || ai.Items[1] is not MenuItem { IsEnabled: false }) throw new Exception("AI must start with Agents and an uninitialized disabled Launch Agent menu.");
+        if (ai.Items.Count != 3 || ai.Items[1] is not MenuItem { IsEnabled: false }) throw new Exception("AI must start with Agents, an uninitialized disabled Launch Agent menu, and AI Setup Doctor.");
         var open = typeof(MainWindow).GetMethod("AiAgents_Click", flags)!;
         open.Invoke(window, [window, new RoutedEventArgs()]);
         open.Invoke(window, [window, new RoutedEventArgs()]);
@@ -93,6 +93,15 @@ internal static partial class Program
             { Verify = _ => Task.FromResult(false), ResultDirectory = Path.GetFullPath("artifacts/ai-test-operations") };
             var unverified = Pump((Task<CommandResult>)run.Invoke(window, [unverifiedPlan, CancellationToken.None])!);
             if (unverified.ExitCode != 0 || unverified.Verified != false) throw new Exception("Exit zero must not override failed verification.");
+            var unverifiedTabs = (IList)typeof(MainWindow).GetField("_tabs", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!;
+            var pendingTab = unverifiedTabs[unverifiedTabs.Count - 1]!;
+            if (!((string)pendingTab.GetType().GetProperty("Title")!.GetValue(pendingTab)!).StartsWith("Verification pending:") ||
+                pendingTab.GetType().GetProperty("CommandVerified")!.GetValue(pendingTab) is not null)
+                throw new Exception("A successful command with inconclusive verification must not show Failed or a red failure icon.");
+            var throwingVerifier = unverifiedPlan with { OperationId = Guid.NewGuid(), Verify = _ => throw new IOException("Probe unavailable") };
+            var probeError = Pump((Task<CommandResult>)run.Invoke(window, [throwingVerifier, CancellationToken.None])!);
+            if (probeError.ExitCode != 0 || probeError.Verified is not null || probeError.Error is null)
+                throw new Exception("Verifier errors must preserve the actual successful installer exit code.");
             foreach (var code in new[] { 0, 2 })
             {
                 var diagnostic = unverifiedPlan with { OperationId = Guid.NewGuid(), Arguments = ["-NoProfile", "-Command", "Write-Output 'diagnostic fixture'; exit " + code],
@@ -327,6 +336,16 @@ internal static partial class Program
             await File.WriteAllTextAsync(shim, "@echo off\r\nrem node_modules/@openai/codex/bin/codex.js\r\necho 2.3.4\r\nexit /b 0\r\n");
             var manifestDirectory = Path.Combine(npm, "node_modules", "@openai", "codex"); Directory.CreateDirectory(manifestDirectory);
             await File.WriteAllTextAsync(Path.Combine(manifestDirectory, "package.json"), "{\"name\":\"@openai/codex\"}");
+            var js = Path.Combine(manifestDirectory, "bin", "codex.js"); Directory.CreateDirectory(Path.GetDirectoryName(js)!);
+            await File.WriteAllTextAsync(js, "console.log('codex-cli 2.3.4');");
+            await File.WriteAllTextAsync(Path.Combine(manifestDirectory, "package.json"), "{\"name\":\"@openai/codex\",\"bin\":{\"codex\":\"bin/codex.js\"}}");
+            if (AgentProcesses.Find("node").Any(p => p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)))
+            {
+                var direct = NpmShimCommand.Resolve(shim);
+                if (direct is null || direct.Value.Entry != js) throw new Exception("Verified npm Codex shim must resolve to its real Node entry point.");
+                var versionResult = await AgentProcesses.RunAsync(shim, ["--version"], default);
+                if (versionResult.Code != 0 || !versionResult.Text.Contains("codex-cli 2.3.4")) throw new Exception("npm Codex verification must work through Node without a secondary PowerShell process.");
+            }
             var detected = await new LocalAgentProvider(AgentCatalog.All[0], [manual, shim]).DetectAsync("Windows", null, default);
             if (detected.State != AgentState.Installed || detected.Installations.Length != 2 ||
                 !detected.Installations.Any(i => i.Method == "Unknown" && i.Version == "1.2.3") ||
