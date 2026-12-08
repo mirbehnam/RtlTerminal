@@ -123,6 +123,12 @@ public static class AppTheme
         Set("ChromeForegroundBrush", 240, 240, 240, 31, 35, 40);
         Set("ChromeStrongForegroundBrush", 255, 255, 255, 0, 0, 0);
         Set("MutedForegroundBrush", 139, 148, 158, 87, 96, 106);
+        Set("AiInstalledBadgeBrush", 28, 61, 44, 222, 243, 228);
+        Set("AiInstalledBadgeForegroundBrush", 142, 225, 169, 25, 103, 48);
+        Set("AiAbsentBadgeBrush", 65, 47, 29, 255, 240, 216);
+        Set("AiAbsentBadgeForegroundBrush", 239, 197, 132, 125, 78, 0);
+        Set("AiUpdateBadgeBrush", 27, 49, 74, 221, 237, 255);
+        Set("AiUpdateBadgeForegroundBrush", 152, 203, 255, 18, 82, 153);
         Set("AccentBrush", 114, 214, 197, 15, 118, 110);
         Set("VoiceRecordingBrush", 255, 115, 115, 176, 32, 37);
         Set("FocusBrush", 168, 199, 250, 11, 87, 208);

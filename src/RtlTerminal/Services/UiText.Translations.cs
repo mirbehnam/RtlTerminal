@@ -73,6 +73,58 @@ No speech was recognized.|گفتاری تشخیص داده نشد.|لم يتم �
 Transcription failed.|تبدیل صدا به متن ناموفق بود.|تعذّر تحويل الصوت إلى نص.
 The transcript is too long for Quick Input.|متن تشخیص‌داده‌شده برای ورودی سریع بیش از حد طولانی است.|النص المستخرج أطول مما يدعمه الإدخال السريع.
 Compatibility profile|پروفایل سازگاری|ملف التوافق
+Agents|ایجنت‌ها|الوكلاء
+Refresh installation|بازخوانی نصب|تحديث معلومات التثبيت
+Read local paths, versions and installation methods again.|مسیرها نسخه‌ها و روش نصب را دوباره از سیستم بخوان|إعادة قراءة المسارات والإصدارات وطرق التثبيت المحلية
+Checked|بررسی شد|تم التحقق
+Copy path|کپی مسیر|نسخ المسار
+More|بیشتر|المزيد
+Automatic updates are not supported in this WSL environment.|آپدیت خودکار در این محیط WSL پشتیبانی نمی‌شود|التحديث غير مدعوم في بيئة WSL هذه
+The new version has not been confirmed in the WinGet channel.|نسخهٔ جدید هنوز در کانال WinGet تأیید نشده است|لم يتم تأكيد الإصدار الجديد في قناة WinGet
+MiMo's upgrade command could not be verified. Refresh installation or follow the official instructions.|فرمان ارتقای MiMo تأیید نشد نصب را بازخوانی کنید یا راهنمای رسمی را ببینید|تعذر التحقق من أمر ترقية MiMo حدّث معلومات التثبيت أو اتبع التعليمات الرسمية
+Update available, but this installation method has no verified updater. See Details.|آپدیت موجود است اما برای این روش نصب آپدیت‌کنندهٔ تأییدشده نداریم جزئیات را ببینید|يتوفر تحديث لكن لا توجد طريقة تحديث موثقة لهذا التثبيت راجع التفاصيل
+Update available|به‌روزرسانی موجود است|يتوفر تحديث
+Already up to date or update information is unavailable.|نسخه به‌روز است یا اطلاعات به‌روزرسانی در دسترس نیست|الإصدار محدث أو معلومات التحديث غير متاحة
+Google's agentic coding terminal|ترمینال کدنویسی ایجنتی گوگل|طرفية البرمجة بالوكلاء من Google
+Installed|نصب‌شده|مثبت
+Installing|در حال نصب|جارٍ التثبيت
+Updating|در حال به‌روزرسانی|جارٍ التحديث
+Uninstalling|در حال حذف نصب|جارٍ إلغاء التثبيت
+Verifying|در حال تأیید|جارٍ التحقق
+Failed|ناموفق|فشلت
+Cancelled|لغوشده|أُلغيت
+Coding assistance in your terminal|دستیار کدنویسی در ترمینال|مساعدة برمجية في الطرفية
+An agent for coding and development workflows|ایجنت کدنویسی و فرایندهای توسعه|وكيل للبرمجة وسير عمل التطوير
+An open source coding agent for multiple models|ایجنت متن‌باز کدنویسی برای مدل‌های مختلف|وكيل برمجة مفتوح المصدر لعدة نماذج
+An open source agent powered by Gemini|ایجنت متن‌باز مبتنی بر Gemini|وكيل مفتوح المصدر يعمل بواسطة Gemini
+A terminal coding agent built on OpenCode|ایجنت کدنویسی ترمینال مبتنی بر OpenCode|وكيل برمجة للطرفية مبني على OpenCode
+AI Agents|ایجنت‌های هوش مصنوعی|وكلاء الذكاء الاصطناعي
+Manage coding agents. Commands run in real terminal tabs; no credentials are read.|مدیریت ایجنت‌های کدنویسی فرمان‌ها در تب واقعی ترمینال اجرا می‌شوند و اطلاعات ورود خوانده نمی‌شود|إدارة وكلاء البرمجة تنفذ الأوامر في علامات تبويب الطرفية دون قراءة بيانات الاعتماد
+Detect in WSL|شناسایی در WSL|اكتشاف في WSL
+Detecting agents...|در حال شناسایی ایجنت‌ها|جارٍ اكتشاف الوكلاء
+Enter a valid WSL distribution name.|نام معتبر توزیع WSL را وارد کنید|أدخل اسم توزيعة WSL صالحاً
+Ready. Green means the executable was verified, not that authentication is configured.|آماده رنگ سبز نشان‌دهندهٔ اجرای تأییدشده است و به معنی تنظیم ورود نیست|جاهز يشير اللون الأخضر إلى التحقق من التنفيذ وليس إعداد المصادقة
+NotInstalled|نصب نشده|غير مثبت
+UpdateAvailable|نسخهٔ جدید موجود است|تحديث متاح
+Unavailable|در دسترس نیست|غير متاح
+Install|نصب|تثبيت
+Update|به‌روزرسانی|تحديث
+Launch|اجرا|تشغيل
+Uninstall|حذف نصب|إلغاء التثبيت
+Reinstall|نصب مجدد|إعادة التثبيت
+Run Command|اجرای فرمان|تنفيذ الأمر
+Check updates|بررسی به‌روزرسانی|التحقق من التحديثات
+Locate executable|انتخاب فایل اجرایی|تحديد الملف التنفيذي
+Version unavailable|نسخه قابل تشخیص نیست|الإصدار غير متاح
+This operation requires a verified installation method and supported environment. See Details.|این عملیات به روش نصب تأییدشده و محیط پشتیبانی‌شده نیاز دارد جزئیات را ببینید|تتطلب العملية طريقة تثبيت موثقة وبيئة مدعومة راجع التفاصيل
+Unknown installation methods are launch-only. WSL detection starts only when explicitly requested.|برای روش‌های نصب نامشخص فقط اجرا مجاز است شناسایی WSL فقط با درخواست شما آغاز می‌شود|طرق التثبيت غير المعروفة تسمح بالتشغيل فقط يبدأ اكتشاف WSL عند الطلب فقط
+Operation verified.|عملیات تأیید شد|تم التحقق من العملية
+Cancelled. Installation state was refreshed.|لغو شد وضعیت نصب دوباره بررسی شد|أُلغيت العملية وتم تحديث حالة التثبيت
+Operation failed or could not be verified. Review the terminal output.|عملیات ناموفق بود یا قابل تأیید نیست خروجی ترمینال را بررسی کنید|فشلت العملية أو تعذر التحقق منها راجع خرج الطرفية
+AI Agents encountered an error. Refresh or reopen this tab.|خطایی در بخش ایجنت‌ها رخ داد این تب را بازخوانی یا دوباره باز کنید|حدث خطأ في صفحة الوكلاء حدّث علامة التبويب أو أعد فتحها
+AI Agents could not be opened. Other terminals are unaffected.|بازکردن ایجنت‌ها ممکن نشد سایر ترمینال‌ها فعال می‌مانند|تعذر فتح الوكلاء ولا تتأثر الطرفيات الأخرى
+Stop the running operation and close this tab?|عملیات در حال اجرا متوقف و این تب بسته شود؟|هل تريد إيقاف العملية وإغلاق علامة التبويب؟
+Update information unavailable. Existing installation state was preserved.|اطلاعات به‌روزرسانی در دسترس نیست وضعیت نصب قبلی حفظ شد|معلومات التحديث غير متاحة تم الاحتفاظ بحالة التثبيت
 Voice mode|حالت صوتی|الوضع الصوتي
 Show the microphone and enable voice typing|نمایش میکروفون و فعال‌کردن تایپ صوتی|إظهار الميكروفون وتفعيل الكتابة الصوتية
 Open recent directories|بازکردن پوشه‌های اخیر|فتح المجلدات الأخيرة
@@ -419,5 +471,21 @@ Zoom out|کوچک‌نمایی|تصغير
 Reset zoom|بازنشانی بزرگ‌نمایی|إعادة تعيين الحجم
 PowerShell 7|پاورشل ۷|PowerShell 7
 Git Bash|گیت بش|Git Bash
+Remove the selected installation? Settings and conversations will be preserved. Close running agent sessions first. Other installations are kept.|نصب انتخاب‌شده حذف شود؟ تنظیمات و گفتگوها حفظ می‌شوند. ابتدا نشست‌های فعال این ابزار را ببندید. نصب‌های دیگر باقی می‌مانند.|هل تريد إزالة التثبيت المحدد؟ سيتم الاحتفاظ بالإعدادات والمحادثات. أغلق جلسات الأداة النشطة أولاً. ستبقى التثبيتات الأخرى.
+Removal requires a verified installation method. Reinstall is supported for npm installations only.|حذف به روش نصب تأییدشده نیاز دارد. نصب مجدد فقط برای نصب‌های npm پشتیبانی می‌شود.|تتطلب الإزالة طريقة تثبيت موثقة. إعادة التثبيت متاحة لتثبيتات npm فقط.
+Doctor|عیب‌یابی|التشخيص
+Diagnosing|در حال عیب‌یابی|جارٍ التشخيص
+Run the agent's own diagnostics in a terminal tab.|اجرای عیب‌یابی خود ابزار در یک تب ترمینال|تشغيل تشخيص الأداة في علامة تبويب طرفية
+Runs the agent's diagnostics. Review its output; completion does not mean all checks passed. No automatic fixes are requested.|عیب‌یابی ابزار اجرا می‌شود. خروجی را بررسی کنید؛ پایان اجرا به معنی موفقیت همه بررسی‌ها نیست. اصلاح خودکار درخواست نمی‌شود.|يُشغّل تشخيص الأداة. راجع المخرجات؛ انتهاء التنفيذ لا يعني نجاح جميع الفحوصات. لن تُطلب إصلاحات تلقائية.
+Diagnostics cancelled. Review the terminal output.|عیب‌یابی لغو شد. خروجی ترمینال را بررسی کنید.|أُلغي التشخيص. راجع مخرجات الطرفية.
+Diagnostics finished with exit code {0}. Review the terminal output for findings.|عیب‌یابی با کد خروج {0} پایان یافت. نتیجه بررسی‌ها را در ترمینال ببینید.|انتهى التشخيص برمز الخروج {0}. راجع نتائج الفحوصات في الطرفية.
+Diagnostics could not complete. Review the terminal output.|عیب‌یابی کامل نشد. خروجی ترمینال را بررسی کنید.|تعذر إكمال التشخيص. راجع مخرجات الطرفية.
+Launch Agent|اجرای ایجنت|تشغيل الوكيل
+Last checked|آخرین بررسی|آخر فحص
+Not installed|نصب نشده|غير مثبت
+The selected agent installation is no longer available. Open Agents to refresh its installation.|نسخه انتخاب‌شده ابزار دیگر در دسترس نیست. برای بررسی دوباره صفحه ایجنت‌ها را باز کنید.|لم يعد تثبيت الوكيل المحدد متاحاً. افتح صفحة الوكلاء لتحديث معلومات التثبيت.
+Agent launch could not be confirmed. Check the current terminal before trying again.|شروع ایجنت قابل تأیید نبود. پیش از تلاش دوباره ترمینال فعلی را بررسی کنید.|تعذر تأكيد تشغيل الوكيل. تحقق من الطرفية الحالية قبل المحاولة مجدداً.
+The agent terminal could not be started.|ترمینال ایجنت راه‌اندازی نشد.|تعذر بدء طرفية الوكيل.
+The agent could not be launched. Other terminals are unaffected.|ایجنت اجرا نشد. سایر ترمینال‌ها بدون تغییر باقی می‌مانند.|تعذر تشغيل الوكيل. لم تتأثر الطرفيات الأخرى.
 """;
 }

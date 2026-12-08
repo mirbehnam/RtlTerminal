@@ -47,6 +47,7 @@ Download `RtlTerminal-Setup-…-x64.exe` from the [latest release](https://githu
 
 ### Features
 
+- **AI Agents.** Manage coding CLIs under **AI → Agents**, or use **AI → Launch Agent** to start an installed agent in a suitable terminal. Cached results appear first; discovery stays off the startup path. [Details and supported methods](docs/ai-agents.md).
 - **Quick Input.** Write multiline text with image/file tokens in a native editor using `Ctrl+Shift+Space`; Insert or Send to the captured pane, with in-memory drafts and safe-paste checks. [Guide](docs/quick-input.md).
 - **Voice input.** Use the microphone beside Quick Input to record on your device. By default, a 1.5-second pause sends completed speech for transcription while recording continues. Use Nava Q5 for Persian or Phonon 2.5 ONNX for multilingual dictation.
 - **Readable mixed text.** Smart RTL displays Persian, Arabic and English together, with word wrapping and ANSI, 256-color and true-color support.

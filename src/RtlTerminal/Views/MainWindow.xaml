@@ -760,6 +760,10 @@
                           IsCheckable="True"
                           Click="ContextMenuIntegrationMenuItem_Click" />
             </MenuItem>
+            <MenuItem Header="AI">
+                <MenuItem Header="{local:UiText Key='Agents'}" Click="AiAgents_Click" />
+                <MenuItem x:Name="LaunchAgentMenu" Header="{local:UiText Key='Launch Agent'}" IsEnabled="False" />
+            </MenuItem>
             <MenuItem Header="{local:UiText Key='_Help'}">
                 <MenuItem x:Name="LanguageMenuItem" Header="{local:UiText Key='LANGUAGE'}">
                     <MenuItem x:Name="EnglishLanguageItem" Header="English" Tag="English" IsCheckable="True" Click="Language_Click"/>
@@ -907,6 +911,7 @@
                 </Button>
             </StackPanel>
         </Border>
+        <ContentControl x:Name="InternalTabContent" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
         <Grid x:Name="StartupDirectoryPicker" HorizontalAlignment="Right" Width="390" MaxHeight="550"
               Margin="20,10,26,10" Visibility="Collapsed" PreviewKeyDown="StartupDirectoryPicker_KeyDown">
             <Border Background="{DynamicResource MenuBackgroundBrush}" BorderBrush="{DynamicResource ToolbarBorderBrush}"
