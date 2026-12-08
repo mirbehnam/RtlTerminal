@@ -225,4 +225,4 @@ Bug reports, translations and pull requests are welcome.
 
 ## License
 
-Created by **Behnam Tajadini · behnamapps**. Licensed under the [GNU General Public License v3](LICENSE).
+Created by **Behnam Tajadini · behnamapps**. Licensed exclusively under the [GNU General Public License v3.0 only (GPL-3.0-only)](LICENSE).
