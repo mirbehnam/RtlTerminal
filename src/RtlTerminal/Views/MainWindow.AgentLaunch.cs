@@ -110,8 +110,9 @@ public partial class MainWindow
         {
             var installed = targets.Where(t => t.Definition.Id == definition.Id).ToArray();
             if (installed.Length == 0) continue;
-            if (installed.Length == 1) { LaunchAgentMenu.Items.Add(Item(definition.Name, installed[0])); continue; }
-            var agent = new MenuItem { Header = definition.Name };
+            var menuName = definition.Id == "codex" ? "Codex" : definition.Name;
+            if (installed.Length == 1) { LaunchAgentMenu.Items.Add(Item(menuName, installed[0])); continue; }
+            var agent = new MenuItem { Header = menuName };
             if (installed.Select(t => t.Environment).Distinct(StringComparer.Ordinal).Count() == 1)
             {
                 foreach (var target in installed) agent.Items.Add(Item(target.Installation.Method + " · " + (target.Installation.Version ?? "?") + " · " + target.Installation.Path, target));
@@ -153,12 +154,12 @@ public partial class MainWindow
             bool StillValid() => !_windowClosed && pane is not null && ReferenceEquals(_activeTab, tab) && ReferenceEquals(ActivePane, pane) &&
                 pane.Session == session && !pane.SessionEnded && tab?.InternalContent is null;
             var busy = pane?.Playback is not null || pane?.Recorder is not null || tab?.CommandCancellation is not null || _macroPane == pane && (_macroPreparing || _macroCancellation is not null);
-            // Explicit CMD behavior: append and submit exactly as manually typed.
+            // Explicit Windows shell behavior: append and submit exactly as manually typed.
             // Do not clear pending input, infer shell state, or change its environment.
-            if (pane?.Profile == TerminalProfile.CommandPrompt && session is not null &&
+            if (pane?.Profile is TerminalProfile.CommandPrompt or TerminalProfile.PowerShell or TerminalProfile.PowerShell7 && session is not null &&
                 AgentLaunch.CanReuseCommandPrompt(tab?.InternalContent is null, StillValid(), busy, target.Environment))
             {
-                var input = AgentLaunch.CommandPromptInput(target) + "\r";
+                var input = (pane.Profile == TerminalProfile.CommandPrompt ? AgentLaunch.CommandPromptInput(target) : AgentLaunch.PowerShellInput(target)) + "\r";
                 pane.Buffer?.InvalidateQuickInput();
                 var sent = await session.WriteInputAsync(input, false, ct);
                 if (sent.Success || sent.MayHaveWritten) pane.HasUserInput = true;
@@ -167,23 +168,6 @@ public partial class MainWindow
                 return;
             }
             var launchPath = await Task.Run(() => TerminalCommandEnvironment.EffectivePath, ct);
-            var currentPath = TerminalCommandEnvironment.PathIdentity(launchPath);
-            var shellOnly = pane?.Buffer?.ShellLaunchToken is not null && await Task.Run(() => session?.CanUseShellLaunchBridge() == true, ct);
-            var reusable = AgentLaunch.CanReuse(tab?.InternalContent is null && pane is not null, StillValid(),
-                shellOnly && pane?.Buffer?.ShellLaunchToken == pane?.ShellLaunchToken && pane?.Profile is TerminalProfile.PowerShell or TerminalProfile.PowerShell7,
-                pane?.EnvironmentPathAtStart == currentPath, busy,
-                environment, target.Environment);
-            if (reusable && pane?.Buffer is { } buffer && session is not null)
-            {
-                var outcome = await ShellLaunchBridge.RequestAsync(pane.ShellLaunchToken, buffer, session, AgentLaunch.PowerShellInput(target), StillValid, ct);
-                if (outcome == "accepted")
-                {
-                    if (_windowClosed) return;
-                    pane.HasUserInput = true;
-                    tab!.CustomTitle = target.Definition.Name; RebuildTabStrip(); pane.View.Focus(); return;
-                }
-                if (outcome != "refused") throw new IOException("Agent launch could not be confirmed. Check the current terminal before trying again.");
-            }
             if (_windowClosed) return;
             var directory = pane?.CurrentDirectory;
             if (target.Environment == "Windows")

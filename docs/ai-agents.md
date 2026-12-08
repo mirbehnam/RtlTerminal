@@ -432,3 +432,18 @@ registration cost, but the shell bridge still has a measurable first-input cost.
 Raw timings are in `artifacts/ai-smart-benchmark/`; reproduction uses
 `--performance-probe`, `--ai-shell-benchmark`, `--ai-launch-tests` and
 `--ai-agents-tests`. Preview: `artifacts/ai-smart-launch-preview/win-x64/RtlTerminal.exe`.
+
+
+## Windows shell manual launch update
+
+Launch Agent now appends the quoted executable command and Enter directly to the
+active CMD, Windows PowerShell or PowerShell 7 pane for Windows agents. Existing
+input is preserved; prior command execution no longer forces a new tab. This is
+manual input delivery: the foreground application receives it, and existing text
+can affect the command. Managed operation and destination identity guards remain.
+Normal shell startup no longer installs the PSReadLine launch bridge or reserves
+a key binding. No PSReadLine dependency is required for agent launch. Cross-environment
+launches and nonterminal pages still create an appropriate terminal tab.
+The launch submenu uses the short label Codex.
+This behavior supersedes the earlier PowerShell atomic handoff description above;
+the historical benchmark measurements describe that earlier implementation.

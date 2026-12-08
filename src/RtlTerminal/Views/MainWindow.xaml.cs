@@ -256,7 +256,7 @@ public partial class MainWindow : Window
             pane.CancellationTokenSource = new CancellationTokenSource();
             pane.SessionEnded = false;
             string shellCommand;
-            using (StartupPerformance.Measure("Terminal.BuildCommand")) shellCommand = commandOverride ?? GetProfileCommandWithLaunch(pane.Profile, showIntroduction, pane.WslDistribution, wslDirectory, pane.ShellLaunchToken);
+            using (StartupPerformance.Measure("Terminal.BuildCommand")) shellCommand = commandOverride ?? GetProfileCommand(pane.Profile, showIntroduction, pane.WslDistribution, wslDirectory);
             var directory = pane.Profile == TerminalProfile.Wsl ? wslDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : startupDirectory;
             ConPtySession Launch()
             {

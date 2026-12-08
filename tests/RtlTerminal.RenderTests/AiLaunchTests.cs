@@ -106,13 +106,10 @@ internal static partial class Program
             Console.WriteLine("PASS cache-first persistence, one-shot offline warmup, unknown-method launch, stale-target invalidation and smart-launch policy matrix");
         }
         finally { Directory.Delete(directory, true); }
-        foreach (var scenario in new[] { "pristine", "erased", "dirty", "executed", "raced" }) await CheckShellLaunchBridge(scenario, "PowerShell");
-        if (ShellProfiles.IsPowerShell7Available)
-            foreach (var scenario in new[] { "pristine", "erased", "dirty", "executed", "raced" }) await CheckShellLaunchBridge(scenario, "PowerShell7");
-        else Console.WriteLine("SKIP live PowerShell 7 shell bridge: not installed");
+
     }
 
-    private static void CheckAgentLaunchUi()
+    private static void CheckAgentLaunchUi(string shellProfile = "PowerShell")
     {
         if (Application.Current is null) _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         UiText.Select(UiLanguage.English, false); AppTheme.Apply(AppThemeKind.Dark);
@@ -165,30 +162,37 @@ internal static partial class Program
                 }
             }
             var create = typeof(MainWindow).GetMethod("CreateTerminalTabCore", flags)!;
-            create.Invoke(window, [Enum.Parse(create.GetParameters()[0].ParameterType, "PowerShell"), directory, null, true]);
+            create.Invoke(window, [Enum.Parse(create.GetParameters()[0].ParameterType, shellProfile), directory, null, true]);
             var tabs = (System.Collections.IList)typeof(MainWindow).GetField("_tabs", flags)!.GetValue(window)!;
             var pane = tabs[0]!.GetType().GetProperty("ActivePane")!.GetValue(tabs[0])!;
             async Task Ready()
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
-                while (pane.GetType().GetProperty("Buffer")!.GetValue(pane) is not TerminalBuffer { ShellLaunchToken: not null }) await Task.Delay(25, timeout.Token);
+                while (pane.GetType().GetProperty("Buffer")!.GetValue(pane) is not TerminalBuffer { QuickInputMode.Ready: true }) await Task.Delay(25, timeout.Token);
             }
             Pump(Ready());
             pane.GetType().GetProperty("EnvironmentPathAtStart")!.SetValue(pane, TerminalCommandEnvironment.PathIdentity(TerminalCommandEnvironment.EffectivePath));
             var launch = typeof(MainWindow).GetMethod("LaunchAgentAsync", flags)!;
             var target = AgentLaunch.Targets(manager.MemorySnapshot).Single();
             Pump((Task)launch.Invoke(window, [target])!);
-            if (tabs.Count != 1) throw new Exception("Pristine PowerShell pane should be reused after an atomic shell check.");
+            if (tabs.Count != 1) throw new Exception("PowerShell launch must reuse the current pane.");
             Pump((Task)launch.Invoke(window, [target])!);
-            if (tabs.Count != 2) throw new Exception("A previously launched pane must cause a new tab.");
+            if (tabs.Count != 1) throw new Exception("A previously used PowerShell pane must be reused.");
             async Task WaitInvocations(int count)
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                 while (!File.Exists(invocations) || File.ReadAllLines(invocations).Length < count) await Task.Delay(20, timeout.Token);
             }
             Pump(WaitInvocations(2));
+            var psSession = (ConPtySession)pane.GetType().GetProperty("Session")!.GetValue(pane)!;
+            psSession.Write("# keep ");
+            Pump((Task)launch.Invoke(window, [target])!); Pump(Ready());
+            if (tabs.Count != 1 || File.ReadAllLines(invocations).Length != 2)
+                throw new Exception("PowerShell must preserve pending input, including a comment prefix.");
+            if (((TerminalBuffer)pane.GetType().GetProperty("Buffer")!.GetValue(pane)!).ShellLaunchToken is not null)
+                throw new Exception("Normal PowerShell startup must not install a PSReadLine launch hook.");
             create.Invoke(window, [Enum.Parse(create.GetParameters()[0].ParameterType, "CommandPrompt"), directory, null, true]);
-            var cmdPane = tabs[2]!.GetType().GetProperty("ActivePane")!.GetValue(tabs[2])!;
+            var cmdPane = tabs[1]!.GetType().GetProperty("ActivePane")!.GetValue(tabs[1])!;
             async Task CmdReady()
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -200,12 +204,12 @@ internal static partial class Program
             Pump((Task)launch.Invoke(window, [target])!); Pump(CmdReady());
             // REM must keep the launch command commented out. Clearing the input
             // would incorrectly execute the fixture and increment this file.
-            if (tabs.Count != 3 || File.ReadAllLines(invocations).Length != 2)
+            if (tabs.Count != 2 || File.ReadAllLines(invocations).Length != 2)
                 throw new Exception("CMD launch must append to existing input without clearing it or creating a tab.");
             Pump((Task)launch.Invoke(window, [target])!); Pump(WaitInvocations(3));
-            if (tabs.Count != 3 || !ReferenceEquals(cmdPane.GetType().GetProperty("Session")!.GetValue(cmdPane), cmdSession))
+            if (tabs.Count != 2 || !ReferenceEquals(cmdPane.GetType().GetProperty("Session")!.GetValue(cmdPane), cmdSession))
                 throw new Exception("Previously used CMD must launch in the same existing session.");
-            Console.WriteLine("PASS live CMD launch appends pending text, submits Enter and reuses previously used sessions");
+            Console.WriteLine("PASS live PowerShell and CMD launch appends pending text, submits Enter and reuses previously used sessions");
             Pump(manager.DetectAsync("codex", "Ubuntu", null, default));
             var agentMenu = (MenuItem)menu.Items[0];
             if (agentMenu.Items.Count != 2) throw new Exception("Windows and WSL installations must be selectable independently.");
@@ -230,53 +234,4 @@ internal static partial class Program
         }
     }
 
-    private static async Task CheckShellLaunchBridge(string scenario, string profile)
-    {
-        var token = Guid.NewGuid().ToString("N");
-        var factory = typeof(MainWindow).GetMethod("GetProfileCommandWithLaunch", BindingFlags.NonPublic | BindingFlags.Static)!;
-        var command = (string)factory.Invoke(null, [Enum.Parse(factory.GetParameters()[0].ParameterType, profile), false, null, null, token])!;
-        var buffer = new TerminalBuffer(100, 30);
-        var session = new ConPtySession(100, 30);
-        var raw = new StringBuilder(); var readyCount = 0;
-        session.Start(command, Path.GetTempPath());
-        var reader = Task.Run(() =>
-        {
-            try
-            {
-                var decoder = Encoding.UTF8.GetDecoder(); var bytes = new byte[8192]; var chars = new char[8192]; int read;
-                while ((read = session.Read(bytes)) > 0)
-                {
-                    var text = new string(chars, 0, decoder.GetChars(bytes, 0, read, chars, 0));
-                    buffer.Process(text);
-                    lock (raw)
-                    {
-                        raw.Append(text);
-                        Volatile.Write(ref readyCount, System.Text.RegularExpressions.Regex.Matches(raw.ToString(), "RtlLaunchReady=" + token).Count);
-                    }
-                }
-            }
-            catch (Exception ex) when (ex is IOException or ObjectDisposedException) { }
-        });
-        async Task WaitReady(int count)
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
-            try { while (Volatile.Read(ref readyCount) < count) await Task.Delay(25, timeout.Token); }
-            catch (OperationCanceledException) { lock (raw) throw new Exception("Shell bridge not ready: " + raw); }
-        }
-        try
-        {
-            await WaitReady(1);
-            if (buffer.ShellLaunchToken != token) throw new Exception("Shell readiness must match the exact pane token.");
-            if (scenario == "erased") session.Write("hello\b\b\b\b\b");
-            if (scenario == "dirty") session.Write("hello");
-            if (scenario == "executed") { session.Write("Write-Output 'previous-user-command'; Clear-Host\r"); await WaitReady(2); }
-            if (scenario == "executed" && buffer.ShellLaunchToken is not null) throw new Exception("A used shell must stop advertising eligibility even after Clear-Host.");
-            var outcome = await ShellLaunchBridge.RequestAsync(token, buffer, session, "Write-Output 'LAUNCH-FIXTURE'", () => scenario != "raced", default);
-            if (File.Exists(ShellLaunchBridge.RequestPath(token))) throw new Exception("Launch handoff files must be cleaned after completion/refusal.");
-            if (outcome != (scenario is "pristine" or "erased" ? "accepted" : "refused"))
-                lock (raw) throw new Exception("Atomic shell launch " + scenario + ": " + outcome + "\n" + raw);
-            Console.WriteLine("PASS real PSReadLine atomic launch: " + profile + " / " + scenario);
-        }
-        finally { await Task.Run(session.Dispose); await reader.WaitAsync(TimeSpan.FromSeconds(10)); }
-    }
 }
