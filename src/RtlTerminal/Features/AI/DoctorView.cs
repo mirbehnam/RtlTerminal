@@ -31,10 +31,7 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
 
     private readonly StackPanel resultsHost = new();
     private readonly ToastPresenter toast = new();
-    private readonly TextBlock summaryBadgeText = new() { FontWeight = FontWeights.SemiBold, FontSize = 13 };
-    private readonly Border summaryBadge = new() { CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 4, 10, 4), VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock summaryCounts = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
-    private readonly TextBlock lastCheckedText = new() { FontSize = 12, Margin = new Thickness(0, 4, 0, 0) };
+    private readonly TextBlock passedCount = new(), warningCount = new(), issueCount = new(), suggestedCount = new();
     private readonly TextBlock statusBanner = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
     private readonly ProgressBar scanProgress = new() { Height = 5, Minimum = 0, Maximum = 100, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0) };
     private readonly TextBox searchBox = new() { MinWidth = 170, MaxWidth = 260, Padding = new Thickness(8, 4, 8, 4), FontSize = 12.5, VerticalContentAlignment = VerticalAlignment.Center };
@@ -138,39 +135,55 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
 
     private UIElement BuildSummaryCard()
     {
-        var card = new Border
-        {
-            CornerRadius = new CornerRadius(10),
-            BorderThickness = new Thickness(1),
-            Padding = new Thickness(14, 12, 14, 12),
-            Margin = new Thickness(0, 0, 0, 10)
-        };
-        card.SetResourceReference(BackgroundProperty, "MenuBackgroundBrush");
-        card.SetResourceReference(BorderBrushProperty, "ToolbarBorderBrush");
-
-        var stack = new StackPanel();
-        var topRow = new DockPanel();
-        summaryBadge.Child = summaryBadgeText;
-        summaryBadge.SetResourceReference(BackgroundProperty, "ToolbarBrush");
-        summaryBadgeText.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush");
-        DockPanel.SetDock(summaryBadge, Dock.Left);
-        topRow.Children.Add(summaryBadge);
-
-        lastCheckedText.SetResourceReference(ForegroundProperty, "MutedForegroundBrush");
-        lastCheckedText.HorizontalAlignment = HorizontalAlignment.Right;
-        lastCheckedText.VerticalAlignment = VerticalAlignment.Center;
-        topRow.Children.Add(lastCheckedText);
-        stack.Children.Add(topRow);
-
-        stack.Children.Add(summaryCounts);
+        var stack = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
+        var row = new System.Windows.Controls.Primitives.UniformGrid { Columns = 4, Margin = new Thickness(-4, 0, -4, 0) };
+        row.Children.Add(BuildMetricCard("Passed", passedCount, "AiInstalledBadge", "DoctorPassedBorderBrush", "M3,7 L6,10 L12,3", circle: true));
+        row.Children.Add(BuildMetricCard("Warnings", warningCount, "AiAbsentBadge", "DoctorWarningBorderBrush", "M12,2 L23,22 L1,22 Z M12,8 L12,14 M12,18 L12,19", circle: false));
+        row.Children.Add(BuildMetricCard("Issues", issueCount, "AiFailedBadge", "DoctorIssueBorderBrush", "M3,3 L11,11 M11,3 L3,11", circle: true));
+        var suggested = BuildMetricCard("Suggested", suggestedCount, "AiUpdateBadge", "DoctorSuggestedBorderBrush", "M8,18 L16,18 M9,22 L15,22 M8,15 C8,12 4,11 4,7 C4,-3 20,-3 20,7 C20,11 16,12 16,15 Z", circle: false);
+        suggested.ToolTip = UiText.Get("Optional media tools for AI workflows");
+        var suggestedAction = new Button { Content = suggested, Cursor = Cursors.Hand, Padding = new Thickness(0) };
+        var template = new ControlTemplate(typeof(Button)) { VisualTree = new FrameworkElementFactory(typeof(ContentPresenter)) };
+        suggestedAction.Template = template;
+        AutomationProperties.SetName(suggestedAction, UiText.Get("Suggested tools"));
+        suggestedAction.Click += (_, _) => { selectedCategory = DiagnosticCategory.SuggestedTools; currentFilter = StatusFilter.All; UpdateCategoryButtonLabel(); UpdateFilterStyles(); RenderResults(); };
+        row.Children.Add(suggestedAction); stack.Children.Add(row);
         statusBanner.SetResourceReference(ForegroundProperty, "MutedForegroundBrush");
         stack.Children.Add(statusBanner);
-
         scanProgress.SetResourceReference(ForegroundProperty, "AccentBrush");
         scanProgress.SetResourceReference(BackgroundProperty, "ToolbarBrush");
         stack.Children.Add(scanProgress);
+        return stack;
+    }
 
-        card.Child = stack;
+    private Border BuildMetricCard(string title, TextBlock count, string palette, string borderKey, string geometry, bool circle)
+    {
+        var card = new Border { Tag = "DoctorMetric:" + title, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
+            Padding = new Thickness(11, 10, 11, 10), Margin = new Thickness(4, 0, 4, 0), MinHeight = 72 };
+        card.SetResourceReference(BackgroundProperty, palette + "Brush");
+        card.SetResourceReference(BorderBrushProperty, borderKey);
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(23) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var icon = new Grid { Width = 20, Height = 20, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
+        if (circle)
+        {
+            var ring = new System.Windows.Shapes.Ellipse { StrokeThickness = 1.4 };
+            ring.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, palette + "ForegroundBrush"); icon.Children.Add(ring);
+        }
+        var mark = new System.Windows.Shapes.Path { Data = Geometry.Parse(geometry), StrokeThickness = 1.7, Stretch = Stretch.Uniform,
+            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+            Width = circle ? 10 : 20, Height = circle ? 9 : 20, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        mark.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, palette + "ForegroundBrush"); icon.Children.Add(mark);
+        grid.Children.Add(icon);
+        var text = new StackPanel { Margin = new Thickness(8, 0, 0, 0) }; Grid.SetColumn(text, 1);
+        var label = MakeText(title, 12, bold: true); label.TextWrapping = TextWrapping.NoWrap; label.TextTrimming = TextTrimming.CharacterEllipsis;
+        text.Children.Add(label);
+        count.Text = "\u2014"; count.FontSize = 25; count.FontWeight = FontWeights.Normal;
+        count.Margin = new Thickness(0, 2, 0, 0); count.FlowDirection = FlowDirection.LeftToRight;
+        count.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush"); text.Children.Add(count);
+        grid.Children.Add(text); card.Child = grid;
+        AutomationProperties.SetName(card, UiText.Get(title));
         return card;
     }
 
@@ -419,26 +432,15 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
 
         if (snapshot is null)
         {
-            summaryBadgeText.Text = DiagnosticMetadata.StatusIcon(DiagnosticStatus.NotChecked) + " " + UiText.Get("Not checked");
-            summaryCounts.Text = UiText.Get("Run Quick Scan or Deep Scan to inspect your AI environment.");
-            lastCheckedText.Text = "";
-            if (!isScanning) statusBanner.Text = environment + " · " + UiText.Get("Ready.");
+            passedCount.Text = warningCount.Text = issueCount.Text = suggestedCount.Text = "\u2014";
+            if (!isScanning) statusBanner.Text = UiText.Get("Run Quick Scan or Deep Scan to inspect your AI environment.");
             return;
         }
 
         var sum = snapshot.Summary;
-        var (badgeBg, badgeFg) = BadgeResources(sum.OverallStatus);
-        summaryBadge.SetResourceReference(BackgroundProperty, badgeBg);
-        summaryBadgeText.SetResourceReference(ForegroundProperty, badgeFg);
-        summaryBadgeText.Text = DiagnosticMetadata.StatusIcon(sum.OverallStatus) + " " + UiText.Get(DiagnosticMetadata.StatusLabel(sum.OverallStatus));
-
-        summaryCounts.Text = $"{UiText.Get("Passed")}: {sum.Passed}   ·   {UiText.Get("Warning")}: {sum.Warning}   ·   {UiText.Get("Failed")}: {sum.Failed}   ·   {UiText.Get("Optional")}: {sum.Optional + sum.Other}";
-        var anyStale = snapshot.Results.Any(r => r.FromCache && r.IsStale);
-        var anyCached = snapshot.Results.Any(r => r.FromCache);
-        var cacheNote = anyStale ? " (" + UiText.Get("cached · stale") + ")" : anyCached ? " (" + UiText.Get("cached") + ")" : "";
-        lastCheckedText.Text = snapshot.CompletedAt != default
-            ? $"{UiText.Get("Last checked")}: {snapshot.CompletedAt.ToLocalTime():g}{cacheNote}"
-            : "";
+        passedCount.Text = sum.Passed.ToString(); warningCount.Text = sum.Warning.ToString();
+        issueCount.Text = sum.Failed.ToString(); suggestedCount.Text = snapshot.Results.Count(r => r.Category == DiagnosticCategory.SuggestedTools && r.Status == DiagnosticStatus.Optional).ToString();
+        if (!isScanning && (string.IsNullOrEmpty(statusBanner.Text) || statusBanner.Text == UiText.Get("Run Quick Scan or Deep Scan to inspect your AI environment."))) statusBanner.Text = environment + " ? " + UiText.Get("Ready.");
 
         var filtered = snapshot.Results.Where(MatchesFilter).ToArray();
         if (filtered.Length == 0)
@@ -554,7 +556,7 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
         topRow.Children.Add(titleText);
         body.Children.Add(topRow);
 
-        var summaryBlock = new TextBlock { Text = item.Summary, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 2), FontSize = 13 };
+        var summaryBlock = new TextBlock { Text = UiText.Get(item.Summary), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 2), FontSize = 13 };
         if (!compact) body.Children.Add(summaryBlock);
         else titleText.ToolTip = item.Summary;
 
@@ -595,7 +597,7 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
 
         foreach (var rem in item.SafeRemediations)
         {
-            if (item.Id is "pkg.npm" or "tools.git" && rem.Kind == DiagnosticRemediationKind.Command) continue;
+            if ((item.Id is "pkg.npm" or "tools.git" || item.Category == DiagnosticCategory.SuggestedTools) && rem.Kind == DiagnosticRemediationKind.Command) continue;
             if (rem.Kind == DiagnosticRemediationKind.EnvironmentRefresh)
                 actionRow.Children.Add(MakeButton(rem.Title, () => RunRepairGuardedAsync(() => ExecuteInternalRemediationAsync(rem)), rem.Summary));
             else if (rem.Kind == DiagnosticRemediationKind.InternalRepair && rem.Apply is not null)
@@ -611,7 +613,7 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
         {
             Header = UiText.Get("Details"),
             Content = detailsPanel,
-            IsExpanded = expandedResultIds.Contains(item.Id) || !compact && item.Id is not ("pkg.npm" or "tools.git") && item.Status is DiagnosticStatus.Failed or DiagnosticStatus.Warning,
+            IsExpanded = expandedResultIds.Contains(item.Id) || !compact && item.Category != DiagnosticCategory.SuggestedTools && item.Id is not ("pkg.npm" or "tools.git") && item.Status is DiagnosticStatus.Failed or DiagnosticStatus.Warning,
             Margin = new Thickness(0, 2, 0, 0)
         };
         expander.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush");
@@ -633,12 +635,19 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
             }, primary?.Summary ?? "Review safe repair options for this issue");
             fix.Tag = item.Id;
             fix.MinHeight = 24; fix.Padding = new Thickness(9, 2, 9, 2); fix.Margin = new Thickness(6, 0, 0, 0);
-            if (item.Id is "pkg.npm" or "tools.git" && primary?.HasExecutableAction == true)
+            if (((item.Id is "pkg.npm" or "tools.git") && primary?.HasExecutableAction == true) || item.Category == DiagnosticCategory.SuggestedTools)
             {
-                PrimaryActionButton.Apply(fix, pulse: true);
-                fix.SetCurrentValue(ContentControl.ContentProperty, UiText.Get(item.Id == "pkg.npm" ? "Install npm" : "Install Git"));
+                PrimaryActionButton.Apply(fix, pulse: item.Category != DiagnosticCategory.SuggestedTools);
+                if (item.Category == DiagnosticCategory.SuggestedTools && primary?.HasExecutableAction != true)
+                {
+                    fix.IsEnabled = false;
+                    fix.ToolTip = UiText.Get("Install Windows App Installer (WinGet) to enable one-click downloads.");
+                    ToolTipService.SetShowOnDisabled(fix, true);
+                }
+                var actionLabel = item.Category == DiagnosticCategory.SuggestedTools ? "Download and install" : item.Id == "pkg.npm" ? "Install npm" : "Install Git";
+                fix.SetCurrentValue(ContentControl.ContentProperty, UiText.Get(actionLabel));
                 // Replace the small-label binding so language changes keep the dedicated title.
-                Caption(fix, ContentControl.ContentProperty, item.Id == "pkg.npm" ? "Install npm" : "Install Git");
+                Caption(fix, ContentControl.ContentProperty, actionLabel);
                 fix.HorizontalAlignment = HorizontalAlignment.Left;
                 fix.Margin = new Thickness(0, 10, 0, 6);
                 body.Children.Add(fix);
@@ -752,6 +761,12 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
     {
         if (rem.BuildPlan is null) return;
         var plan = await rem.BuildPlan(workingDirectory, agentManager, lifetime.Token);
+        if (item.Category == DiagnosticCategory.SuggestedTools)
+        {
+            // The explicit Download and install action is the confirmation for
+            // optional, locally registered tools; do not add a second click.
+            await ExecuteConfirmedCommandAsync(item, rem, plan); return;
+        }
         if (item.Id is "pkg.npm" or "tools.git" && rem.TargetEnvironment == "Windows")
         {
             if (!ConfirmQuickInstall(item.Id == "pkg.npm")) return;

@@ -30,7 +30,8 @@ internal enum DiagnosticCategory
     Network,
     Permissions,
     Configuration,
-    TerminalIntegration
+    TerminalIntegration,
+    SuggestedTools
 }
 
 internal enum DiagnosticScanMode { Quick, Deep }
@@ -156,6 +157,7 @@ internal static class DiagnosticMetadata
 {
     internal static string CategoryLabel(DiagnosticCategory category) => category switch
     {
+        DiagnosticCategory.SuggestedTools => "Suggested tools",
         DiagnosticCategory.SystemEnvironment => "System Environment",
         DiagnosticCategory.ShellEnvironment => "Shell Environment",
         DiagnosticCategory.Wsl => "WSL",

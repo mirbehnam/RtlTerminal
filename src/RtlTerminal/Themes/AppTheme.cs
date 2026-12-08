@@ -131,6 +131,10 @@ public static class AppTheme
         Set("AiFailedBadgeForegroundBrush", 255, 148, 154, 164, 14, 38);
         Set("AiUpdateBadgeBrush", 27, 49, 74, 221, 237, 255);
         Set("AiUpdateBadgeForegroundBrush", 152, 203, 255, 18, 82, 153);
+        Set("DoctorPassedBorderBrush", 43, 99, 76, 158, 205, 176);
+        Set("DoctorWarningBorderBrush", 107, 86, 35, 223, 195, 139);
+        Set("DoctorIssueBorderBrush", 109, 57, 63, 225, 170, 172);
+        Set("DoctorSuggestedBorderBrush", 53, 87, 113, 159, 192, 219);
         Set("AccentBrush", 114, 214, 197, 15, 118, 110);
         Set("PrimaryActionForegroundBrush", 8, 35, 32, 255, 255, 255);
         Set("VoiceRecordingBrush", 255, 115, 115, 176, 32, 37);

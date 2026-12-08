@@ -204,3 +204,40 @@ version, and handles four-part PowerShell versions and Git's Windows suffix.
 Tests cover modern/old Node probes with minimum-version comparisons, other tool
 output formats and partial-number rejection. Doctor cache uses doctor-v2.json so
 previous misparsed versions are not loaded from the old cache before rescanning.
+
+
+## Status dashboard and Suggested tools
+
+The summary uses four equal-width compact tinted cards: Passed, Warnings, Issues,
+and Suggested, with small vector icons and real diagnostic counts. There is no
+Last Scan card or Scan as Administrator button. Dark/light palettes share the app
+resources and all four cards stay in a single responsive row. Counters start at a
+dash until results exist. Unknown/unchecked states are never counted as passed.
+
+Suggested is a curated tools category rather than every Optional diagnostic.
+Its counter includes only missing suggested tools; clicking the blue card selects
+that category. Initial tools are FFmpeg (media conversion/frame extraction) and
+ImageMagick (resize/crop/format conversion for agent workflows). They are CLI media
+utilities, not bundled AI models. A local registry makes additional tools easy to
+add without changing the view or terminal engine.
+
+SuggestedToolsCheck is registered lazily with Doctor and performs no startup work.
+Windows Quick Scan checks executable paths without spawning version commands;
+Deep Scan verifies -version. Installed tools show Passed and no install action.
+Missing tools are Optional, never errors. An unknown/access-denied installation
+cannot authorize a redundant installation.
+
+Download and install directly executes the registered exact WinGet package after
+the user's explicit click, in the existing operation terminal with live output and
+independent executable/version verification. It does not show a second confirmation
+dialog or automatically install anything during scanning. Packages: Gyan.FFmpeg
+(the Gyan Windows provider linked by ffmpeg.org) and ImageMagick.Q16-HDRI (documented
+by ImageMagick). If WinGet is unavailable, the one-click button is visibly disabled
+with an explanatory tooltip; official download links remain available. WSL is not
+started to detect or install these Windows suggestions.
+
+Sources: https://ffmpeg.org/download.html and https://imagemagick.org/download/.
+Tests mock installed/missing tools, validate exact package plans and verifiers,
+confirm no version child processes in Quick Scan, exclude unrelated optional items
+from Suggested counts, and cover the missing-WinGet state. They do not install
+these tools on the user's system.

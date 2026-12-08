@@ -3,6 +3,14 @@ namespace RtlTerminal;
 public sealed partial class UiText
 {
     private const string TranslationData = """
+Suggested tools|ابزارهای پیشنهادی|الأدوات المقترحة
+Optional media tools for AI workflows|ابزارهای اختیاری چندرسانه‌ای برای کار با هوش مصنوعی|أدوات وسائط اختيارية للعمل مع الذكاء الاصطناعي
+Install Windows App Installer (WinGet) to enable one-click downloads.|برای فعال‌شدن دانلود و نصب مستقیم Windows App Installer را نصب کنید|ثبّت Windows App Installer لتفعيل التنزيل والتثبيت المباشر
+Convert audio and video, extract frames and prepare media for AI workflows.|تبدیل صدا و ویدئو، استخراج فریم و آماده‌سازی رسانه برای کار با هوش مصنوعی|تحويل الصوت والفيديو واستخراج الإطارات وتجهيز الوسائط للعمل مع الذكاء الاصطناعي
+Resize, crop, convert and prepare images from agent commands.|تغییر اندازه، برش، تبدیل و آماده‌سازی تصویر با فرمان‌های ایجنت|تغيير حجم الصور وقصها وتحويلها وتجهيزها بأوامر الوكيل
+Warnings|هشدارها|التحذيرات
+Suggested|پیشنهادها|المقترحات
+Optional improvements, not errors.|بهبودهای اختیاری، نه خطاها|تحسينات اختيارية وليست أخطاء
 Install Git|نصب گیت|تثبيت Git
 Download and install|دانلود و نصب|تنزيل وتثبيت
 Install Node.js LTS and npm on this computer.|نسخهٔ پایدار Node.js و npm روی این رایانه نصب می‌شود|سيتم تثبيت Node.js LTS وnpm على هذا الكمبيوتر

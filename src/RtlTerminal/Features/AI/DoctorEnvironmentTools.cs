@@ -253,6 +253,8 @@ internal sealed class DoctorToolProbe
             "node" => [Path.Combine(prog, "nodejs"), Path.Combine(prog86, "nodejs"), Path.Combine(local, "Programs", "nodejs"), Path.Combine(home, "scoop", "shims")],
             "npm" => [Path.Combine(prog, "nodejs"), Path.Combine(appData, "npm"), Path.Combine(home, "scoop", "shims")],
             "bun" => BunDirectories(home, local, appData),
+            "ffmpeg" => [Path.Combine(local, "Microsoft", "WinGet", "Links"), Path.Combine(prog, "WinGet", "Links"), Path.Combine(prog, "ffmpeg", "bin"), Path.Combine(home, "scoop", "shims")],
+            "magick" => includeStandardDirectories ? ImageMagickDirectories(prog, local, home) : [],
             "python" => [Path.Combine(local, "Programs", "Python", "Python313"), Path.Combine(local, "Programs", "Python", "Python312"), Path.Combine(local, "Programs", "Python", "Python311"), Path.Combine(home, "scoop", "shims")],
             "git" => [Path.Combine(prog, "Git", "cmd"), Path.Combine(prog, "Git", "bin"), Path.Combine(local, "Programs", "Git", "cmd"), Path.Combine(home, "scoop", "shims")],
             "winget" => [Path.Combine(local, "Microsoft", "WindowsApps")],
@@ -313,6 +315,8 @@ internal sealed class DoctorToolProbe
             "scoop" => ("Scoop", "scoop", new[] { ".cmd", ".ps1", ".exe" }, new[] { "--version" }),
             "choco" => ("Chocolatey", "choco", new[] { ".exe", ".cmd" }, new[] { "--version" }),
             "curl" => ("curl", "curl", new[] { ".exe" }, new[] { "--version" }),
+            "ffmpeg" => ("FFmpeg", "ffmpeg", new[] { ".exe" }, new[] { "-version" }),
+            "magick" => ("ImageMagick", "magick", new[] { ".exe" }, new[] { "-version" }),
             _ => (DisplayNameFor(toolId), toolId, new[] { ".exe", ".cmd", ".bat" }, new[] { "--version" })
         };
 
@@ -320,6 +324,14 @@ internal sealed class DoctorToolProbe
         if (toolId == "scoop")
             found = found.Where(p => !p.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase) || File.Exists(p)).ToArray();
         return (name, found, args, foundDenied);
+    }
+
+    private static string[] ImageMagickDirectories(string programFiles, string local, string home)
+    {
+        var paths = new List<string> { Path.Combine(local, "Microsoft", "WinGet", "Links"), Path.Combine(programFiles, "WinGet", "Links"), Path.Combine(home, "scoop", "shims") };
+        try { paths.AddRange(Directory.EnumerateDirectories(programFiles, "ImageMagick-*", SearchOption.TopDirectoryOnly).Take(16)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { System.Diagnostics.Trace.TraceWarning("ImageMagick installation paths: {0}", ex.GetType().Name); }
+        return paths.ToArray();
     }
 
     private static string[] BunDirectories(string home, string local, string appData)

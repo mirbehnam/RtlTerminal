@@ -43,7 +43,8 @@ internal sealed class DiagnosticService
         new NetworkDiagnosticCheck(),
         new PermissionsCheck(),
         new ConfigurationCheck(),
-        new TerminalIntegrationCheck()
+        new TerminalIntegrationCheck(),
+        new SuggestedToolsCheck()
     ];
 
     internal async Task<DiagnosticReportSnapshot?> LoadCachedAsync(string environment, CancellationToken ct) =>

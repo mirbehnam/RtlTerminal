@@ -101,6 +101,8 @@ internal static partial class Program
             DateTimeOffset.UtcNow,
             false,
             [
+                new("suggested.ffmpeg", "suggested-tools", DiagnosticCategory.SuggestedTools, "Windows", DiagnosticStatus.Optional, "FFmpeg", "Optional audio/video tool", CheckedAt: DateTimeOffset.UtcNow),
+                new("suggested.imagemagick", "suggested-tools", DiagnosticCategory.SuggestedTools, "Windows", DiagnosticStatus.Optional, "ImageMagick", "Optional image processing", CheckedAt: DateTimeOffset.UtcNow),
                 new("pkg.npm", "package-managers", DiagnosticCategory.PackageManagers, "Windows", DiagnosticStatus.Failed, "npm", "Missing", CheckedAt: DateTimeOffset.UtcNow,
                     Remediations: [new("install-npm-node-lts", DiagnosticRemediationKind.Command, "Install npm", "Install npm", "Windows", "Install Node.js LTS and npm",
                         BuildPlan: (wd, _, _) => Task.FromResult(DoctorNpmInstaller.Plan(null, wd)))]),
@@ -118,6 +120,13 @@ internal static partial class Program
         typeof(DoctorView).GetField("snapshot", flags)!.SetValue(view, sampleSnap);
         view.RenderResults();
 
+        var metrics = Descendants(view).OfType<Border>().Where(b => b.Tag is string tag && tag.StartsWith("DoctorMetric:")).ToArray();
+        if (metrics.Length != 4 || metrics.Any(m => m.MinHeight > 76) ||
+            !metrics.Select(m => (string)m.Tag).SequenceEqual(new[] { "DoctorMetric:Passed", "DoctorMetric:Warnings", "DoctorMetric:Issues", "DoctorMetric:Suggested" }))
+            throw new Exception("Doctor summary must contain four compact Passed/Warnings/Issues/Suggested cards, without Last Scan.");
+        foreach (var (tag, count) in new[] { ("Passed", "3"), ("Warnings", "2"), ("Issues", "2"), ("Suggested", "2") })
+            if (!Descendants(metrics.Single(m => Equals(m.Tag, "DoctorMetric:" + tag))).OfType<TextBlock>().Any(t => t.Text == count))
+                throw new Exception("Metric count must use its actual diagnostic status: " + tag);
         var resultHost = (StackPanel)typeof(DoctorView).GetField("resultsHost", flags)!.GetValue(view)!;
         var promoted = resultHost.Children.OfType<Border>().Take(2).ToArray();
         if (promoted.Length != 2 || !Descendants(promoted[0]).OfType<TextBlock>().Any(t => t.Text == "npm") ||
@@ -324,6 +333,33 @@ internal static partial class Program
             if (!missingGit.SafeRemediations.Any(r => r.BuildPlan is not null) || DoctorGitInstaller.Plan(null, dir).Verify is null)
                 throw new Exception("Missing Git must offer quick installation and real version verification even without WinGet.");
 
+            var suggestionsDir = Path.Combine(dir, "suggestions"); Directory.CreateDirectory(suggestionsDir);
+            await File.WriteAllTextAsync(Path.Combine(suggestionsDir, "winget.exe"), "not executed");
+            var suggestionProcesses = 0;
+            var suggestionProbe = new DoctorToolProbe((_, _, _, _) => { suggestionProcesses++; return Task.FromResult((0, "1.0.0", false)); },
+                () => suggestionsDir, () => suggestionsDir, includeStandardDirectories: false);
+            var suggestionsService = new DiagnosticService(mgr1, new DoctorCache(Path.Combine(dir, "suggestions-cache")), [new SuggestedToolsCheck()], toolProbe: suggestionProbe);
+            var suggestions = await suggestionsService.ScanAsync("Windows", DiagnosticScanMode.Quick, dir);
+            if (suggestionProcesses != 0 || suggestions.Summary.Failed != 0 || suggestions.Results.Count(r => r.Category == DiagnosticCategory.SuggestedTools && r.Status == DiagnosticStatus.Optional) != 2)
+                throw new Exception("Suggested tools must be optional, positively detected, and not spawn version processes during Quick Scan.");
+            foreach (var item in suggestions.Results)
+            {
+                var action = item.SafeRemediations.Single(r => r.Kind == DiagnosticRemediationKind.Command);
+                var command = await action.BuildPlan!(dir, mgr1, default);
+                if (!command.Arguments.Contains("--exact") || !command.Arguments.Contains("winget") || command.Verify is null ||
+                    !SuggestedToolsCheck.Tools.Any(t => command.Arguments.Contains(t.Package)))
+                    throw new Exception("Suggested installers must use exact locally registered package IDs with independent verification.");
+            }
+            await File.WriteAllTextAsync(Path.Combine(suggestionsDir, "ffmpeg.exe"), "not executed");
+            var installedSuggestion = await suggestionsService.ScanAsync("Windows", DiagnosticScanMode.Quick, dir);
+            if (installedSuggestion.Results.Single(r => r.Id == "suggested.ffmpeg").Status != DiagnosticStatus.Passed ||
+                installedSuggestion.Results.Single(r => r.Id == "suggested.ffmpeg").SafeRemediations.Any(r => r.Kind == DiagnosticRemediationKind.Command))
+                throw new Exception("Installed suggested tools must not offer a redundant installation.");
+            var missingWingetProbe = new DoctorToolProbe((_, _, _, _) => throw new Exception("Unexpected process"), () => "", () => "", includeStandardDirectories: false);
+            var noManagerService = new DiagnosticService(mgr1, new DoctorCache(Path.Combine(dir, "suggestions-no-winget")), [new SuggestedToolsCheck()], toolProbe: missingWingetProbe);
+            var noManager = await noManagerService.ScanAsync("Windows", DiagnosticScanMode.Quick, dir);
+            if (noManager.Results.Any(r => r.SafeRemediations.Any(a => a.Kind == DiagnosticRemediationKind.Command)))
+                throw new Exception("No one-click installer can be advertised when WinGet is unavailable.");
             // Case 2: npm-installed Codex CLI with missing Node.js/npm -> MUST report Failed for Node.js and npm.
             var codexCmd = Path.Combine(fakeBin, "codex.cmd");
             await File.WriteAllTextAsync(codexCmd, "@echo off");
