@@ -36,6 +36,16 @@ internal static partial class Program
         // The browse entries exist in all three entry points, in the documented positions.
         var registry = @"Software\RtlTerminal.Tests\Browse-" + Guid.NewGuid().ToString("N");
         var window = new MainWindow(new DirectoryHistoryStore(registry));
+        var ownedProcesses = new List<System.Diagnostics.Process>();
+        void TrackProcess(object pane)
+        {
+            if (Get(pane, "Session") is not ConPtySession session) return;
+            var info = typeof(ConPtySession).GetField("_processInfo", flags)!.GetValue(session)!;
+            var id = (int)info.GetType().GetField("dwProcessId")!.GetValue(info)!;
+            var process = System.Diagnostics.Process.GetProcessById(id);
+            _ = process.Handle; // Retain this exact process, even if its PID is later reused.
+            ownedProcesses.Add(process);
+        }
         try
         {
             Check(window.FindName("StartupBrowseButton") is Button { IsEnabled: true }, "The startup chooser must offer a browse action.");
@@ -61,13 +71,16 @@ internal static partial class Program
             typeof(MainWindow).GetField("_receivingDetachedTab", flags)!.SetValue(window, true);
             Call(window, "CreateTerminalTab", profile, current, null); window.Show();
             var untouched = ActivePane();
+            TrackProcess(untouched);
             Call(window, "OpenDirectoryAtCore", profile, destination, null, DirectoryOpenMode.Smart, reportError);
             Check(directoryError is null, "Smart mode must not report an error for an existing directory.");
             Check(tabs.Count == 1 && !ReferenceEquals(untouched, ActivePane()), "Smart mode must reuse an untouched tab.");
             Check((string?)Get(ActivePane(), "CurrentDirectory") == destination, "The picked folder must start the session.");
+            TrackProcess(ActivePane());
             Call(window, "OpenDirectoryAtCore", profile, destination, null, DirectoryOpenMode.AlwaysNewTab, reportError);
             Check(directoryError is null, "New-tab mode must not report an error for an existing directory.");
             Check(tabs.Count == 2, "Always new must open a separate tab for a picked folder.");
+            TrackProcess(ActivePane());
             // Capture the error through the same production operation without
             // opening a native modal MessageBox that waits forever on CI.
             var beforeUnavailable = ActivePane();
@@ -91,6 +104,19 @@ internal static partial class Program
         }
         finally
         {
+            // These are exclusively the CMD fixtures created above. End and
+            // await them explicitly: closing a pseudoconsole does not promise
+            // that its client has released its working-directory handle yet.
+            // Do not enumerate or terminate any unrelated user processes.
+            foreach (var process in ownedProcesses)
+            {
+                try
+                {
+                    if (!process.HasExited) process.Kill(entireProcessTree: true);
+                    process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+                }
+                finally { process.Dispose(); }
+            }
             window.Hide(); window.Close();
             Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(registry, false);
             // Window close disposes ConPTY sessions asynchronously. CMD may
