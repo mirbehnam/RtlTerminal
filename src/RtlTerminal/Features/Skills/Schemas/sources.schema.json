@@ -1,0 +1,404 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/mirbehnam/RtlTerminal-Skills/main/schemas/sources.schema.json",
+  "title": "RTL Terminal Skills External Sources",
+  "description": "Declarative registry of external catalog sources. A source entry grants discovery access only; it never authorizes code execution, dependency installation or trust in listed skills.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "updatedAt",
+    "sources"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 2
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date"
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/source"
+      }
+    }
+  },
+  "$defs": {
+    "slug": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "httpsUrl": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://"
+    },
+    "nullableHttpsUrl": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uri",
+      "pattern": "^https://"
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "sha40": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "license": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "spdx",
+        "status",
+        "url",
+        "notes"
+      ],
+      "properties": {
+        "spdx": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Za-z0-9.+-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "declared",
+            "not-declared",
+            "unknown"
+          ]
+        },
+        "url": {
+          "$ref": "#/$defs/nullableHttpsUrl"
+        },
+        "notes": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "description",
+        "publisher",
+        "repository",
+        "catalogUrl",
+        "catalogFormat",
+        "providerType",
+        "documentationUrl",
+        "license",
+        "defaultEnabled",
+        "schemaCompatibility",
+        "refreshPolicy",
+        "priority",
+        "status",
+        "reportedCatalogVersion",
+        "verification",
+        "securityConstraints",
+        "notes"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/slug"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "publisher": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "url"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "url": {
+              "$ref": "#/$defs/httpsUrl"
+            }
+          }
+        },
+        "repository": {
+          "$ref": "#/$defs/httpsUrl"
+        },
+        "catalogUrl": {
+          "$ref": "#/$defs/nullableHttpsUrl"
+        },
+        "catalogFormat": {
+          "type": "string",
+          "enum": [
+            "rtl-terminal-catalog-v2",
+            "rtl-terminal-catalog-v1",
+            "custom-json",
+            "markdown-awesome-list",
+            "claude-plugin-marketplace",
+            "unknown"
+          ]
+        },
+        "providerType": {
+          "type": "string",
+          "enum": [
+            "native",
+            "json-adapter",
+            "markdown-adapter",
+            "plugin-marketplace-adapter",
+            "unknown"
+          ]
+        },
+        "documentationUrl": {
+          "$ref": "#/$defs/httpsUrl"
+        },
+        "license": {
+          "$ref": "#/$defs/license"
+        },
+        "defaultEnabled": {
+          "type": "boolean"
+        },
+        "schemaCompatibility": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "schemaVersion",
+            "notes"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "native",
+                "adapter-required",
+                "unknown"
+              ]
+            },
+            "schemaVersion": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 64
+            },
+            "notes": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 500
+            }
+          }
+        },
+        "refreshPolicy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode",
+            "maxAgeHours",
+            "timeoutMs",
+            "maxBytes"
+          ],
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "manual",
+                "daily",
+                "weekly"
+              ]
+            },
+            "maxAgeHours": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8760
+            },
+            "timeoutMs": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 60000
+            },
+            "maxBytes": {
+              "type": "integer",
+              "minimum": 1024,
+              "maximum": 52428800
+            }
+          }
+        },
+        "usableAs": {
+          "type": "string",
+          "enum": [
+            "native",
+            "adapter-ready",
+            "discovery-only",
+            "reference-only",
+            "unsupported"
+          ]
+        },
+        "capabilities": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "hasSkillContent",
+            "hasPinnedRevisions",
+            "hasLicenseMetadata",
+            "hasDependencyMetadata",
+            "canResolveInstall"
+          ],
+          "properties": {
+            "hasSkillContent": {
+              "type": "boolean"
+            },
+            "hasPinnedRevisions": {
+              "type": "boolean"
+            },
+            "hasLicenseMetadata": {
+              "type": "boolean"
+            },
+            "hasDependencyMetadata": {
+              "type": "boolean"
+            },
+            "canResolveInstall": {
+              "type": "boolean"
+            }
+          }
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "deprecated",
+            "unknown"
+          ]
+        },
+        "reportedCatalogVersion": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        },
+        "verification": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "checkedAt",
+            "httpStatus",
+            "commit",
+            "notes"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "self",
+                "verified",
+                "unverified"
+              ]
+            },
+            "checkedAt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/date"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "httpStatus": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 100,
+              "maximum": 599
+            },
+            "commit": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/sha40"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "notes": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 500
+            }
+          }
+        },
+        "securityConstraints": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "catalogMetadataOnly",
+            "mayExecuteCode",
+            "mayEnableOtherSources",
+            "enablingIsNotTrust"
+          ],
+          "properties": {
+            "catalogMetadataOnly": {
+              "const": true
+            },
+            "mayExecuteCode": {
+              "const": false
+            },
+            "mayEnableOtherSources": {
+              "const": false
+            },
+            "enablingIsNotTrust": {
+              "const": true
+            }
+          }
+        },
+        "notes": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 800
+        }
+      }
+    }
+  }
+}

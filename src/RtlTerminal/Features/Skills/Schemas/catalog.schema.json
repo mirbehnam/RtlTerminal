@@ -1,0 +1,1370 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/mirbehnam/RtlTerminal-Skills/main/schemas/catalog.schema.json",
+  "title": "RTL Terminal Skills Catalog",
+  "description": "Static catalog of Agent Skills. Fields describe catalog metadata and source resolution only; skill content remains governed by the Agent Skills specification.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "catalogVersion",
+    "id",
+    "name",
+    "description",
+    "maintainer",
+    "homepage",
+    "repository",
+    "license",
+    "updatedAt",
+    "skills"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 2
+    },
+    "catalogVersion": {
+      "$ref": "#/$defs/semver"
+    },
+    "id": {
+      "$ref": "#/$defs/slug"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "maintainer": {
+      "$ref": "#/$defs/maintainer"
+    },
+    "homepage": {
+      "$ref": "#/$defs/httpsUrl"
+    },
+    "repository": {
+      "$ref": "#/$defs/httpsUrl"
+    },
+    "license": {
+      "$ref": "#/$defs/spdx"
+    },
+    "updatedAt": {
+      "$ref": "#/$defs/date"
+    },
+    "skills": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/skill"
+      }
+    }
+  },
+  "$defs": {
+    "semver": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+    },
+    "slug": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "sha40": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "httpsUrl": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://"
+    },
+    "nullableHttpsUrl": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uri",
+      "pattern": "^https://"
+    },
+    "spdx": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9.+-]+$"
+    },
+    "relativePath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*\\\\)[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$"
+    },
+    "toolId": {
+      "type": "string",
+      "maxLength": 150,
+      "pattern": "^(?:runtime|system-tool|cli|python-package|node-package|external-service|local-model|skill)/[A-Za-z0-9@._+/-]+$"
+    },
+    "maintainer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "url"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "url": {
+          "$ref": "#/$defs/httpsUrl"
+        }
+      }
+    },
+    "publisher": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "url"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/slug"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "url": {
+          "$ref": "#/$defs/httpsUrl"
+        }
+      }
+    },
+    "license": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "spdx",
+        "status",
+        "path",
+        "url",
+        "notes"
+      ],
+      "properties": {
+        "spdx": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Za-z0-9.+-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "declared",
+            "not-declared",
+            "unknown"
+          ]
+        },
+        "path": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/relativePath"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "url": {
+          "$ref": "#/$defs/nullableHttpsUrl"
+        },
+        "notes": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        },
+        "verificationStatus": {
+          "type": "string",
+          "enum": [
+            "not-checked",
+            "matched",
+            "mismatch",
+            "unknown"
+          ]
+        },
+        "detectedSpdx": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Za-z0-9.+-]+$"
+        },
+        "evidenceHash": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "verifiedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/date"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "verifiedCommit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/sha40"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "manifestEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "type",
+        "mode",
+        "size",
+        "sha256",
+        "target"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "file",
+            "symlink",
+            "submodule"
+          ]
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "100644",
+            "100755",
+            "120000",
+            "160000"
+          ]
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "target": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1000
+        }
+      }
+    },
+    "integrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "scope",
+        "entryPointHash",
+        "contentId",
+        "fileCount",
+        "totalBytes",
+        "symlinkCount",
+        "submoduleCount",
+        "manifest",
+        "externalPathReferences"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "sha256-tree-v1"
+        },
+        "scope": {
+          "const": "skill-root"
+        },
+        "entryPointHash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "contentId": {
+          "$ref": "#/$defs/sha256"
+        },
+        "fileCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "totalBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "symlinkCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "submoduleCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "manifest": {
+          "type": "array",
+          "maxItems": 5000,
+          "items": {
+            "$ref": "#/$defs/manifestEntry"
+          }
+        },
+        "externalPathReferences": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "logicalId",
+        "catalogEntryId",
+        "sourceId",
+        "sourcePath",
+        "aliases"
+      ],
+      "properties": {
+        "logicalId": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "catalogEntryId": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "sourceId": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^(?:github|git):[A-Za-z0-9._/-]+$"
+        },
+        "sourcePath": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "revisionId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/sha40"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "contentId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "previousLocation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "path",
+        "commit"
+      ],
+      "properties": {
+        "repository": {
+          "$ref": "#/$defs/httpsUrl"
+        },
+        "path": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/sha40"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "scanFinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rule",
+        "severity",
+        "file",
+        "line",
+        "message"
+      ],
+      "properties": {
+        "rule": {
+          "$ref": "#/$defs/slug"
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        "file": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "line": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      }
+    },
+    "scanSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "info",
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "properties": {
+        "info": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "low": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "medium": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "high": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "critical": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "provider",
+        "repository",
+        "ref",
+        "commit",
+        "tag",
+        "path",
+        "entryPoint",
+        "contentHash",
+        "contentHashScope",
+        "licensePath"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "git",
+            "github-release",
+            "https-archive",
+            "rtl-terminal-native"
+          ]
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "github",
+            "gitlab",
+            "generic-https",
+            "rtl-terminal"
+          ]
+        },
+        "repository": {
+          "$ref": "#/$defs/httpsUrl"
+        },
+        "ref": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 250
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/sha40"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tag": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100
+        },
+        "path": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "entryPoint": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "contentHash": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "contentHashScope": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "entryPoint",
+            "tree",
+            null
+          ]
+        },
+        "licensePath": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/relativePath"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "integrity": {
+          "$ref": "#/$defs/integrity"
+        }
+      }
+    },
+    "agentCompatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "status",
+        "agentVersion",
+        "environment",
+        "verifiedAt",
+        "evidenceUrl",
+        "notes"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/slug"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "compatible",
+            "verified",
+            "incompatible",
+            "unknown"
+          ]
+        },
+        "agentVersion": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100
+        },
+        "environment": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "windows",
+            "wsl",
+            "linux",
+            "macos",
+            null
+          ]
+        },
+        "verifiedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/date"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evidenceUrl": {
+          "$ref": "#/$defs/nullableHttpsUrl"
+        },
+        "notes": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        }
+      }
+    },
+    "environmentCompatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "status",
+        "verifiedAt",
+        "evidenceUrl",
+        "notes"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": [
+            "windows",
+            "wsl",
+            "linux",
+            "macos"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "compatible",
+            "verified",
+            "incompatible",
+            "unknown"
+          ]
+        },
+        "verifiedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/date"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evidenceUrl": {
+          "$ref": "#/$defs/nullableHttpsUrl"
+        },
+        "notes": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        }
+      }
+    },
+    "compatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "standard",
+        "specificationUrl",
+        "frontmatterValid",
+        "agents",
+        "environments",
+        "notes"
+      ],
+      "properties": {
+        "standard": {
+          "const": "agent-skills"
+        },
+        "specificationUrl": {
+          "const": "https://agentskills.io/specification"
+        },
+        "frontmatterValid": {
+          "type": "boolean"
+        },
+        "agents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/agentCompatibility"
+          }
+        },
+        "environments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/environmentCompatibility"
+          }
+        },
+        "notes": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        }
+      }
+    },
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "registryId",
+        "name",
+        "versionConstraint",
+        "environments",
+        "notes"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/toolId"
+        },
+        "registryId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 150
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "versionConstraint": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100
+        },
+        "environments": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "windows",
+              "wsl",
+              "linux",
+              "macos"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "notes": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        }
+      }
+    },
+    "dependencies": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "evidence",
+        "required",
+        "optional"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "unverified",
+            "documented",
+            "audited"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "uniqueItems": true
+        },
+        "required": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/dependency"
+          }
+        },
+        "optional": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/dependency"
+          }
+        },
+        "registryMapping": {
+          "type": "string",
+          "enum": [
+            "unmapped",
+            "partial",
+            "mapped"
+          ]
+        }
+      }
+    },
+    "security": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reviewStatus",
+        "publisherVerification",
+        "structuralValidation",
+        "manualReview",
+        "automatedScan",
+        "reviewedCommit",
+        "reviewedAt",
+        "containsScripts",
+        "scriptCount",
+        "networkRequirements",
+        "elevatedPrivileges",
+        "externalServices",
+        "knownConcerns"
+      ],
+      "properties": {
+        "reviewStatus": {
+          "type": "string",
+          "enum": [
+            "not-reviewed",
+            "metadata-checked",
+            "reviewed",
+            "flagged"
+          ]
+        },
+        "publisherVerification": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "evidenceUrl",
+            "notes"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "not-verified",
+                "verified"
+              ]
+            },
+            "evidenceUrl": {
+              "$ref": "#/$defs/nullableHttpsUrl"
+            },
+            "notes": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 500
+            }
+          }
+        },
+        "structuralValidation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "commit",
+            "checkedAt"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "not-run",
+                "passed",
+                "failed"
+              ]
+            },
+            "commit": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/sha40"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "checkedAt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/date"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "manualReview": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "reviewer",
+            "reviewedAt",
+            "scope"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "not-reviewed",
+                "reviewed"
+              ]
+            },
+            "reviewer": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 100
+            },
+            "reviewedAt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/date"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "scope": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 500
+            }
+          }
+        },
+        "automatedScan": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "tool",
+            "checkedAt",
+            "reportUrl"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "not-run",
+                "completed",
+                "partial",
+                "passed",
+                "failed"
+              ]
+            },
+            "tool": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 100
+            },
+            "checkedAt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/date"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "reportUrl": {
+              "$ref": "#/$defs/nullableHttpsUrl"
+            },
+            "commit": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/sha40"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "scope": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/relativePath"
+              },
+              "uniqueItems": true
+            },
+            "scannedFiles": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "scannedBytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "findings": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/scanFinding"
+              }
+            },
+            "summary": {
+              "$ref": "#/$defs/scanSummary"
+            },
+            "rulesVersion": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 50
+            },
+            "rulesHash": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 100
+            },
+            "coverage": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "totalFiles",
+                "eligibleFiles",
+                "scannedFiles",
+                "skippedFiles",
+                "binaryFiles",
+                "unsupportedFiles",
+                "oversizedFiles",
+                "findingsTruncated",
+                "incomplete",
+                "complete"
+              ],
+              "properties": {
+                "totalFiles": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "eligibleFiles": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "scannedFiles": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "skippedFiles": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "binaryFiles": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "unsupportedFiles": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "oversizedFiles": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "findingsTruncated": {
+                  "type": "boolean"
+                },
+                "incomplete": {
+                  "type": "boolean"
+                },
+                "complete": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "reviewedCommit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/sha40"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reviewedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/date"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "containsScripts": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "scriptCount": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "networkRequirements": {
+          "type": "string",
+          "enum": [
+            "none",
+            "optional",
+            "required",
+            "unknown"
+          ]
+        },
+        "elevatedPrivileges": {
+          "type": "string",
+          "enum": [
+            "none",
+            "optional",
+            "required",
+            "unknown"
+          ]
+        },
+        "externalServices": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "uniqueItems": true
+        },
+        "knownConcerns": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      }
+    },
+    "skill": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "displayName",
+        "description",
+        "publisher",
+        "category",
+        "tags",
+        "source",
+        "version",
+        "license",
+        "compatibility",
+        "dependencies",
+        "security",
+        "status",
+        "statusNotes",
+        "featured",
+        "documentationUrl",
+        "addedAt",
+        "updatedAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 160,
+          "pattern": "^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*/[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "publisher": {
+          "$ref": "#/$defs/publisher"
+        },
+        "category": {
+          "$ref": "#/$defs/slug"
+        },
+        "tags": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "maxLength": 40,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          }
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        },
+        "license": {
+          "$ref": "#/$defs/license"
+        },
+        "compatibility": {
+          "$ref": "#/$defs/compatibility"
+        },
+        "dependencies": {
+          "$ref": "#/$defs/dependencies"
+        },
+        "security": {
+          "$ref": "#/$defs/security"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "deprecated",
+            "archived",
+            "moved",
+            "temporarily-unavailable",
+            "needs-review"
+          ]
+        },
+        "statusNotes": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        },
+        "replacementUrl": {
+          "$ref": "#/$defs/nullableHttpsUrl"
+        },
+        "previousLocations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/previousLocation"
+          }
+        },
+        "identity": {
+          "$ref": "#/$defs/identity"
+        },
+        "featured": {
+          "type": "boolean"
+        },
+        "documentationUrl": {
+          "$ref": "#/$defs/httpsUrl"
+        },
+        "addedAt": {
+          "$ref": "#/$defs/date"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/date"
+        }
+      }
+    }
+  }
+}

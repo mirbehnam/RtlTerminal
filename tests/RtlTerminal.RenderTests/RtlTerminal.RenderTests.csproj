@@ -9,4 +9,5 @@
     <DefineConstants Condition="'$(EnableCliTestLab)' == 'true'">$(DefineConstants);CLI_TEST_LAB</DefineConstants>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../../src/RtlTerminal/RtlTerminal.csproj" /></ItemGroup>
+  <ItemGroup><None Update="Fixtures/Skills/*.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
 </Project>

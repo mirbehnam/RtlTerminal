@@ -1,0 +1,192 @@
+using System.IO;
+using System.Text.Json;
+using RtlTerminal.AI;
+
+namespace RtlTerminal.Skills;
+
+internal sealed record SkillTarget(string AgentId, string AgentName, string Root, string Environment = "Windows", string Scope = "User");
+internal sealed record SkillInstallRecord(string InstallationId, string SkillId, string Name, string Publisher, string SourceIdentity,
+    string Revision, string ContentId, string CatalogVersion, string AgentId, string Environment, string Scope, string Destination,
+    DateTimeOffset InstalledAt, JsonElement Manifest, string State = "Installed", string Verification = "Bytes and paths verified; POSIX modes not verified");
+
+internal sealed class SkillInstallService
+{
+    private readonly string recordsPath;
+    private readonly string home;
+    private readonly ISkillTransport transport;
+    private static readonly SemaphoreSlim mutations = new(1, 1);
+    internal SkillInstallService(ISkillTransport transport, string? dataDirectory = null, string? home = null)
+    {
+        this.transport = transport; this.home = Path.GetFullPath(home ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        recordsPath = Path.Combine(dataDirectory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RtlTerminal", "AI", "Skills"), "installed.json");
+    }
+    internal SkillTarget? Target(string agent) => agent switch
+    {
+        "codex" when string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CODEX_HOME")) => new(agent, "Codex", Path.Combine(home, ".agents", "skills")),
+        "claude" when string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR")) => new(agent, "Claude Code", Path.Combine(home, ".claude", "skills")),
+        "opencode" when string.IsNullOrEmpty(Environment.GetEnvironmentVariable("XDG_CONFIG_HOME")) => new(agent, "OpenCode", Path.Combine(home, ".config", "opencode", "skills")),
+        _ => null
+    };
+    internal static string? BlockReason(SkillEntry skill)
+    {
+        try
+        {
+            SkillIntegrity.Require(skill.Status == "active" && skill.Source.Text("type") == "git" && skill.Source.Text("provider") == "github", "This source or lifecycle cannot be installed.");
+            SkillIntegrity.Require(Uri.TryCreate(skill.Source.Text("repository"), UriKind.Absolute, out var uri) && uri.Scheme == "https" && uri.Host == "github.com" && uri.UserInfo == "" && uri.IsDefaultPort && uri.Query == "" && uri.Fragment == "" &&
+                uri.AbsolutePath.Trim('/').Split('/').Length == 2, "Only pinned GitHub repositories are supported.");
+            SkillIntegrity.SafePath(skill.Source.Text("path")); SkillIntegrity.SafePath(skill.Name);
+            SkillIntegrity.Manifest(skill, true);
+            var license = skill.Data.GetProperty("license");
+            SkillIntegrity.Require(license.Text("status") == "declared" && license.Text("spdx") != "" && license.Text("verificationStatus") != "mismatch", "A declared license is required.");
+            var security = skill.Data.GetProperty("security");
+            SkillIntegrity.Require(security.Text("reviewStatus") != "flagged", "Flagged skills require manual review.");
+            SkillIntegrity.Require(skill.Data.GetProperty("compatibility").GetProperty("frontmatterValid").GetBoolean(), "Invalid skill entry point.");
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or InvalidOperationException) { return ex.Message; }
+    }
+    internal async Task<SkillInstallRecord[]> ReadAsync(CancellationToken ct)
+    {
+        Interlocked.Increment(ref SkillActivity.DiskReads);
+        if (!File.Exists(recordsPath)) return [];
+        SkillIntegrity.Require(new FileInfo(recordsPath).Length <= 16 * 1024 * 1024, "Managed inventory exceeds size limit.");
+        var records = JsonSerializer.Deserialize<SkillInstallRecord[]>(await File.ReadAllBytesAsync(recordsPath, ct).ConfigureAwait(false), SkillJson.Options)
+            ?? throw new InvalidDataException("Managed inventory could not be read. It has not been overwritten.");
+        SkillIntegrity.Require(records.Length <= 2000 && records.Select(r => r.InstallationId).Distinct().Count() == records.Length, "Invalid managed inventory.");
+        return records;
+    }
+    private Task SaveAsync(IEnumerable<SkillInstallRecord> records, CancellationToken ct) => SkillStorage.AtomicWriteAsync(recordsPath, JsonSerializer.SerializeToUtf8Bytes(records, SkillJson.Options), ct);
+    private FileStream LockInventory()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(recordsPath)!);
+        return new FileStream(recordsPath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+    }
+    internal async Task<SkillInstallRecord> InstallAsync(SkillEntry skill, SkillTarget target, string catalogVersion, CancellationToken ct, IProgress<string>? progress = null)
+    {
+        await mutations.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            using var owned = LockInventory();
+            var records = await ReadAsync(ct).ConfigureAwait(false);
+            if (BlockReason(skill) is { } blocked) throw new InvalidDataException(blocked);
+            var approved = Target(target.AgentId);
+            SkillIntegrity.Require(approved == target && target.Environment == "Windows" && skill.Compatibility(target.AgentId) != "incompatible", "Unsupported installation target.");
+            var root = Path.GetFullPath(target.Root); NoLinks(root);
+            Directory.CreateDirectory(root); NoLinks(root);
+            var destination = Path.Combine(root, skill.Name);
+            SkillIntegrity.Require(!Directory.Exists(destination) && !File.Exists(destination), "Destination already exists. Existing skills are never adopted or overwritten.");
+            var id = Guid.NewGuid().ToString("N"); var staging = Path.Combine(root, ".rtl-stage-" + id);
+            var record = new SkillInstallRecord(id, skill.Id, skill.DisplayName, skill.Publisher, skill.SourceIdentity, skill.Revision, skill.ContentId,
+                catalogVersion, target.AgentId, "Windows", "User", destination, DateTimeOffset.UtcNow, skill.Integrity.Clone(), "Pending");
+            Directory.CreateDirectory(staging);
+            var moved = false; var journaled = false;
+            try
+            {
+                foreach (var file in skill.Integrity.Array("manifest"))
+                {
+                    ct.ThrowIfCancellationRequested(); progress?.Report(file.Text("path"));
+                    var uri = new Uri(skill.Source.Text("repository"));
+                    var rawPath = uri.AbsolutePath.Trim('/') + "/" + skill.Revision + "/" + skill.Source.Text("path") + "/" + file.Text("path");
+                    var response = await transport.GetAsync(new Uri("https://raw.githubusercontent.com/" + string.Join('/', rawPath.Split('/').Select(Uri.EscapeDataString))), SkillIntegrity.MaxFileBytes, null, null, ct).ConfigureAwait(false);
+                    SkillIntegrity.Require(response.Bytes.LongLength == file.GetProperty("size").GetInt64() && SkillIntegrity.Hash(response.Bytes) == file.Text("sha256"), "Downloaded skill file does not match the pinned manifest.");
+                    var path = Child(staging, file.Text("path")); Directory.CreateDirectory(Path.GetDirectoryName(path)!); NoLinks(path);
+                    await File.WriteAllBytesAsync(path, response.Bytes, ct).ConfigureAwait(false);
+                }
+                await File.WriteAllTextAsync(Path.Combine(staging, ".rtl-terminal-managed"), id, ct).ConfigureAwait(false);
+                await VerifyAsync(record with { Destination = staging }, ct, validateDestination: false).ConfigureAwait(false);
+                // Durable intent precedes publish. Interrupted intents remain visible
+                // in Installed and are never silently adopted or removed.
+                await SaveAsync(records.Append(record), ct).ConfigureAwait(false); journaled = true;
+                ct.ThrowIfCancellationRequested(); NoLinks(root); NoLinks(destination);
+                Directory.Move(staging, destination); moved = true;
+                await VerifyAsync(record, ct).ConfigureAwait(false);
+                record = record with { State = "Installed" };
+                await SaveAsync(records.Append(record), CancellationToken.None).ConfigureAwait(false);
+                return record;
+            }
+            catch
+            {
+                // Compensating rollback is restricted to this operation's new tree.
+                if (moved) { NoLinks(destination); Directory.Move(destination, staging); }
+                if (journaled) await SaveAsync(records, CancellationToken.None).ConfigureAwait(false);
+                throw;
+            }
+            finally { if (Directory.Exists(staging)) DeleteTree(staging, root); }
+        }
+        finally { mutations.Release(); }
+    }
+    private string ValidateDestination(SkillInstallRecord record)
+    {
+        SkillIntegrity.Require(Guid.TryParseExact(record.InstallationId, "N", out _) && record.Environment == "Windows" && record.Scope == "User", "Invalid installation ownership.");
+        var target = Target(record.AgentId) ?? throw new InvalidDataException("This agent path is no longer supported; manual inspection is required.");
+        var destination = Path.GetFullPath(record.Destination);
+        SkillIntegrity.Require(string.Equals(Path.GetDirectoryName(destination), Path.GetFullPath(target.Root), StringComparison.OrdinalIgnoreCase), "Installation destination is outside its managed root.");
+        SkillIntegrity.SafePath(Path.GetFileName(destination)); NoLinks(destination); return destination;
+    }
+    internal async Task VerifyAsync(SkillInstallRecord record, CancellationToken ct, bool validateDestination = true)
+    {
+        var destination = validateDestination ? ValidateDestination(record) : record.Destination; NoLinks(destination);
+        SkillIntegrity.Require(Directory.Exists(destination) && await File.ReadAllTextAsync(Path.Combine(destination, ".rtl-terminal-managed"), ct).ConfigureAwait(false) == record.InstallationId, "Managed ownership marker is missing or changed.");
+        var entries = record.Manifest.Array("manifest");
+        var expected = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".rtl-terminal-managed" };
+        foreach (var file in entries)
+        {
+            ct.ThrowIfCancellationRequested(); var relative = SkillIntegrity.SafePath(file.Text("path"));
+            SkillIntegrity.Require(expected.Add(relative) && file.Text("type") == "file", "Invalid installed file inventory.");
+            var path = Child(destination, relative); NoLinks(path);
+            SkillIntegrity.Require(File.Exists(path) && new FileInfo(path).Length == file.GetProperty("size").GetInt64() && new FileInfo(path).Length <= SkillIntegrity.MaxFileBytes &&
+                SkillIntegrity.Hash(await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false)) == file.Text("sha256"), "Local skill content changed. Removal is blocked to protect your edits.");
+        }
+        foreach (var path in EnumerateSafe(destination))
+            if (!Directory.Exists(path)) SkillIntegrity.Require(expected.Remove(Path.GetRelativePath(destination, path).Replace('\\', '/')), "Additional local files were found. Removal is blocked.");
+        SkillIntegrity.Require(expected.Count == 0, "Installed file set is incomplete.");
+    }
+    internal async Task RemoveAsync(SkillInstallRecord selected, CancellationToken ct)
+    {
+        await mutations.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            using var owned = LockInventory(); var records = await ReadAsync(ct).ConfigureAwait(false);
+            var record = records.SingleOrDefault(r => r.InstallationId == selected.InstallationId) ?? throw new InvalidDataException("Managed record no longer exists.");
+            var destination = ValidateDestination(record); await VerifyAsync(record, ct).ConfigureAwait(false);
+            var root = Path.GetDirectoryName(destination)!; var quarantine = Path.Combine(root, ".rtl-remove-" + record.InstallationId);
+            SkillIntegrity.Require(!Directory.Exists(quarantine), "A previous removal requires manual review.");
+            ct.ThrowIfCancellationRequested(); Directory.Move(destination, quarantine);
+            try
+            {
+                await VerifyAsync(record with { Destination = quarantine }, CancellationToken.None, false).ConfigureAwait(false);
+                await SaveAsync(records.Select(r => r.InstallationId == record.InstallationId ? r with { State = "Removing" } : r), CancellationToken.None).ConfigureAwait(false);
+            }
+            catch { Directory.Move(quarantine, destination); throw; }
+            DeleteTree(quarantine, root);
+            await SaveAsync(records.Where(r => r.InstallationId != record.InstallationId), CancellationToken.None).ConfigureAwait(false);
+        }
+        finally { mutations.Release(); }
+    }
+    internal static string RevisionState(SkillInstallRecord record, SkillCatalog catalog)
+    {
+        var entry = catalog.Skills.FirstOrDefault(s => s.Id == record.SkillId && s.SourceIdentity == record.SourceIdentity);
+        return entry is null ? "Catalog entry unavailable" : entry.ContentId == record.ContentId && entry.Revision == record.Revision ? "Current catalog revision" : "Revision changed — review required";
+    }
+    internal static string Child(string root, string relative)
+    {
+        SkillIntegrity.SafePath(relative); var path = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
+        SkillIntegrity.Require(path.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase), "Path escaped its root."); return path;
+    }
+    internal static void NoLinks(string path)
+    {
+        for (var item = Path.GetFullPath(path); !string.IsNullOrEmpty(item); item = Path.GetDirectoryName(item))
+            if (Directory.Exists(item) || File.Exists(item)) SkillIntegrity.Require((File.GetAttributes(item) & FileAttributes.ReparsePoint) == 0, "Linked installation paths are not supported.");
+    }
+    private static IEnumerable<string> EnumerateSafe(string root)
+    {
+        foreach (var path in Directory.EnumerateFileSystemEntries(root))
+        { NoLinks(path); yield return path; if (Directory.Exists(path)) foreach (var child in EnumerateSafe(path)) yield return child; }
+    }
+    private static void DeleteTree(string path, string parent)
+    {
+        SkillIntegrity.Require(string.Equals(Path.GetDirectoryName(Path.GetFullPath(path)), Path.GetFullPath(parent), StringComparison.OrdinalIgnoreCase) &&
+            Path.GetFileName(path).StartsWith(".rtl-", StringComparison.Ordinal), "Cleanup escaped its staging root.");
+        NoLinks(path); _ = EnumerateSafe(path).ToArray(); Directory.Delete(path, true);
+    }
+}

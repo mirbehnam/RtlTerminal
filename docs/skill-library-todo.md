@@ -2,10 +2,10 @@
 
 Scope: native schema-v2 consumer in RTL Terminal. No changes to the catalog repository, terminal engine, automatic dependency installation, external adapters or releases.
 
-- [ ] Architecture review and baseline measurements
-- [ ] Read current catalog contracts and confirm official agent installation paths
-- [ ] Bounded native HTTP, immutable snapshot resolution, local contract validation and integrity
-- [ ] Atomic persistent cache, backup recovery, memory reuse and shared refresh lifecycle
+- [x] Architecture review and baseline measurements
+- [x] Read current catalog contracts and confirm official agent installation paths
+- [x] Bounded native HTTP, immutable snapshot resolution, local contract validation and integrity
+- [ ] Atomic persistent cache, backup recovery, memory reuse and shared refresh lifecycle (basic offline/single-flight tests passed; lifecycle edge tests pending)
 - [ ] Lazy internal tab and zero-startup boundary tests
 - [ ] Discover: local search, filters, featured skills and bounded card rendering
 - [ ] In-tab readable details and honest compatibility/security metadata
@@ -24,3 +24,5 @@ Decisions / findings:
 - Native v2 snapshot currently contains eleven distribution files, including maintenance schemas. Verify them all, but never consume discovery/candidate data.
 - Catalog checksums provide integrity, not authenticity. Windows byte/path verification does not establish POSIX executable mode or runtime compatibility.
 - External adapters, WSL installation, automatic updates and external-install adoption remain explicitly unsupported in this phase.
+- First backend build and deterministic tests pass against immutable native fixture 135eac85f2e79dd1fdfb669f00a265c858343c1f. Isolated installation tests verify byte-exact writes, inventory, existing-folder conflict, edited-file refusal, removal and rollback.
+- Baseline process-to-window / first-output (ms): 10689.91/10821.14, 813.37/936.44, 854.59/1012.33. First run is an OS/JIT/cache outlier, not a controlled cold-start measurement.

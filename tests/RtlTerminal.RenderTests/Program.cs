@@ -96,6 +96,7 @@ internal static partial class Program
         }
         if (Environment.GetCommandLineArgs().Contains("--conpty-child")) { ConPtyPersianProbe.Child(); return; }
         if (Environment.GetCommandLineArgs().Contains("--conpty-persian")) { ConPtyPersianProbe.Run(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--skill-library-tests")) { CheckSkillLibrary().GetAwaiter().GetResult(); return; }
         UiText.Select(UiLanguage.English, persist: false);
         CheckNet10Compatibility();
         CheckTerminalBell();
