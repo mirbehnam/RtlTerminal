@@ -297,7 +297,7 @@ public partial class MainWindow : Window
             if (pane.Profile != TerminalProfile.Wsl && startupDirectory is not null)
                 ObserveDirectory(pane, startupDirectory);
 
-            _ = Task.Run(() => ReadOutputLoop(pane));
+            StartOutputLoop(pane);
             UpdateSelectedDirectory();
         }
         catch (Exception exception)
@@ -2329,26 +2329,33 @@ public partial class MainWindow : Window
         DeferredClipboardFiles.Clear();
     }
 
-    private void ReadOutputLoop(TerminalPane pane)
+    private void StartOutputLoop(TerminalPane pane)
+    {
+        if (CaptureOutputLoop(pane) is { } read) _ = Task.Run(read);
+    }
+
+    private Action? CaptureOutputLoop(TerminalPane pane)
     {
         var session = pane.Session;
         var buffer = pane.Buffer;
         var cancellationTokenSource = pane.CancellationTokenSource;
+        if (session is null || buffer is null || cancellationTokenSource is null) return null;
+        // Capture before queuing: DisposeAsync clears pane.Session immediately,
+        // but ClosePseudoConsole still needs this reader to drain final output.
+        var cancellationToken = cancellationTokenSource.Token;
+        return () => ReadCapturedOutputLoop(pane, session, buffer, cancellationToken);
+    }
 
-        if (session is null ||
-            buffer is null ||
-            cancellationTokenSource is null)
-        {
-            return;
-        }
+    // Keep the synchronous reader entry point used by terminal integration tests.
+    private void ReadOutputLoop(TerminalPane pane) => CaptureOutputLoop(pane)?.Invoke();
 
+    private void ReadCapturedOutputLoop(TerminalPane pane, ConPtySession session, TerminalBuffer buffer, CancellationToken cancellationToken)
+    {
         var bytes = new byte[8192];
         var characters = new char[Encoding.UTF8.GetMaxCharCount(bytes.Length)];
         var decoder = Encoding.UTF8.GetDecoder();
         var firstOutput = true;
         long nextCompatibilityCheck = 0;
-        var cancellationToken = cancellationTokenSource.Token;
-
         while (!cancellationToken.IsCancellationRequested)
         {
             int byteCount;

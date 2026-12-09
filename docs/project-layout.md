@@ -44,6 +44,14 @@ and the installer to `artifacts/release`. Render tests write their output to
 `artifacts/render-checks`. Normal SDK `bin` and `obj` folders stay inside each
 project and are ignored by Git.
 
+Windows validation runs the complete render suite unattended. Directory-opening
+tests capture error notifications instead of waiting for a native message box,
+and supply the open-mode policy without changing the user's settings. A live
+ConPTY regression also delays the output reader until pane disposal has started:
+the reader must retain its captured session and drain output during shutdown.
+Temporary browse folders use bounded cleanup retries for native process teardown;
+persistent cleanup failures still fail the test.
+
 Existing root-level build output was moved intact into `artifacts/legacy/`.
 The root `RtlTerminal.png` retains its public URL used by the README and website.
 Local `.vs` and `.mimocode` folders retain their original locations because they

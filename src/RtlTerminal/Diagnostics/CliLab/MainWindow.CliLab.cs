@@ -37,7 +37,7 @@ public partial class MainWindow
         pane.CompatibilityOverride = installation.Tool == CliLabTool.Claude ? TuiCompatibilityProfile.Claude : TuiCompatibilityProfile.OpenTui;
         pane.GridSize = (columns, rows); pane.CancellationTokenSource = new CancellationTokenSource();
         var tab = new TerminalTab(pane) { CustomTitle = $"LOCAL TEST · {installation.Tool} {installation.Version}" };
-        _tabs.Add(tab); ShowTab(tab); _ = Task.Run(() => ReadOutputLoop(pane)); QueueViewportResize();
+        _tabs.Add(tab); ShowTab(tab); StartOutputLoop(pane); QueueViewportResize();
         _ = Dispatcher.BeginInvoke(() => pane.View.Focus(), System.Windows.Threading.DispatcherPriority.Input);
     }
 }

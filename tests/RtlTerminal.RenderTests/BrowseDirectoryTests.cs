@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.IO;
 using System.Reflection;
 using System.Windows;
@@ -31,6 +31,7 @@ internal static partial class Program
         if (Application.Current is null) _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         UiText.Select(UiLanguage.English, persist: false);
         AppTheme.Apply(AppThemeKind.Dark);
+        CheckDelayedOutputReader();
 
         // The browse entries exist in all three entry points, in the documented positions.
         var registry = @"Software\RtlTerminal.Tests\Browse-" + Guid.NewGuid().ToString("N");
@@ -123,4 +124,30 @@ internal static partial class Program
         UiText.Select(UiLanguage.English, persist: false);
         Console.WriteLine("PASS browse entry points, selection normalization, smart/new-tab reuse and translated labels");
     }
+    private static void CheckDelayedOutputReader()
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var window = new MainWindow();
+        var profile = Enum.Parse(typeof(MainWindow).GetNestedType("TerminalProfile", BindingFlags.NonPublic)!, "CommandPrompt");
+        var pane = typeof(MainWindow).GetMethod("CreatePane", flags)!.Invoke(window, [profile])!;
+        var session = new ConPtySession(100, 30);
+        var cancellation = new CancellationTokenSource();
+        try
+        {
+            session.Start(ShellPath.WindowsArgument(Path.Combine(Environment.SystemDirectory, "cmd.exe")) +
+                " /d /c \"for /l %i in (1,1,2000) do @echo output-drain-fixture\"", Path.GetTempPath());
+            pane.GetType().GetProperty("Session")!.SetValue(pane, session);
+            pane.GetType().GetProperty("Buffer")!.SetValue(pane, new TerminalBuffer(100, 30));
+            pane.GetType().GetProperty("CancellationTokenSource")!.SetValue(pane, cancellation);
+            var read = (Action)typeof(MainWindow).GetMethod("CaptureOutputLoop", flags)!.Invoke(window, [pane])!;
+            // Deliberately clear the pane/session before the reader is scheduled.
+            var closing = (Task)pane.GetType().GetMethod("DisposeAsync")!.Invoke(pane, null)!;
+            if (pane.GetType().GetProperty("Session")!.GetValue(pane) is not null)
+                throw new Exception("Delayed reader fixture did not clear its pane session.");
+            Task.WhenAll(closing, Task.Run(read)).WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+            Console.WriteLine("PASS delayed output reader drains its captured ConPTY session after pane disposal starts");
+        }
+        finally { session.Dispose(); cancellation.Dispose(); window.Close(); }
+    }
+
 }
