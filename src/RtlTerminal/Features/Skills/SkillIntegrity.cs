@@ -13,8 +13,8 @@ internal static class SkillIntegrity
         "schemas/catalog.schema.json", "schemas/categories.schema.json", "schemas/packs.schema.json", "schemas/sources.schema.json",
         "schemas/snapshot.schema.json", "schemas/candidates.schema.json", "schemas/discovery-sources.schema.json"];
     internal static string Hash(byte[] bytes) => "sha256:" + Convert.ToHexStringLower(SHA256.HashData(bytes));
-    internal static bool Commit(string value) => Regex.IsMatch(value, "^[0-9a-f]{40}$", RegexOptions.CultureInvariant);
-    internal static void Require(bool condition, string message) { if (!condition) throw new InvalidDataException(message); }
+    internal static bool Commit(string value) => value is not null && Regex.IsMatch(value, "^[0-9a-f]{40}$", RegexOptions.CultureInvariant);
+    internal static void Require([System.Diagnostics.CodeAnalysis.DoesNotReturnIf(false)] bool condition, string message) { if (!condition) throw new InvalidDataException(message); }
     internal static string SafePath(string path)
     {
         Require(path.Length is > 0 and <= 240 && !path.Contains('\\') && !path.StartsWith('/'), "Unsafe relative path.");
@@ -48,6 +48,7 @@ internal static class SkillIntegrity
         }
         Require(total == integrity.GetProperty("totalBytes").GetInt64() && (!forWindowsInstall || total <= 64 * 1024 * 1024), "Skill size mismatch or size limit.");
         Require(TreeHash(entries) == skill.ContentId, "Skill manifest content ID mismatch.");
+        Require(entries.Count(m => m.Text("type") == "symlink") == integrity.GetProperty("symlinkCount").GetInt32() && entries.Count(m => m.Text("type") == "submodule") == integrity.GetProperty("submoduleCount").GetInt32(), "Special-file inventory mismatch.");
         var entry = entries.SingleOrDefault(m => m.Text("path") == source.Text("entryPoint"));
         Require(entry.ValueKind == JsonValueKind.Object && entry.Text("type") == "file" && entry.Text("sha256") == source.Text("contentHash") &&
             source.Text("contentHash") == integrity.Text("entryPointHash"), "Entry-point integrity mismatch.");
@@ -55,7 +56,7 @@ internal static class SkillIntegrity
     }
     internal static SkillCatalog Validate(SkillBundle bundle)
     {
-        Require(Commit(bundle.Commit) && bundle.Snapshot.Length <= 128 * 1024, "Invalid snapshot locator.");
+        Require(Commit(bundle.Commit) && bundle.Snapshot is { Length: > 0 and <= 128 * 1024 } && bundle.Files is not null && bundle.Files.Values.All(v => v is not null), "Invalid snapshot locator.");
         var snapshot = SkillJson.Parse(bundle.Snapshot); SkillSchema.Validate(snapshot, "snapshot");
         Require(snapshot.GetProperty("schemaVersion").GetInt32() == 2 && snapshot.Text("catalogId") == "rtl-terminal-skills" &&
             snapshot.Text("algorithm") == "sha256-files-v1" && snapshot.Text("snapshotVersion") == snapshot.Text("catalogVersion"), "Unsupported native snapshot.");
@@ -85,7 +86,7 @@ internal static class SkillIntegrity
         foreach (var skill in skills)
         {
             Require(categories.Any(c => c.Text("id") == skill.Category), "Unknown category."); Manifest(skill, false);
-            if (skill.Data.TryGetProperty("identity", out var identity)) Require(identity.Text("catalogEntryId") == skill.Id && identity.Text("revisionId") == skill.Revision && identity.Text("contentId") == skill.ContentId && identity.Text("sourcePath") == skill.Source.Text("path"), "Skill identity mismatch.");
+            if (skill.Data.TryGetProperty("identity", out var identity)) Require(identity.Text("logicalId") == skill.Id && identity.Text("catalogEntryId") == skill.Id && identity.Text("revisionId") == skill.Revision && identity.Text("contentId") == skill.ContentId && identity.Text("sourcePath") == skill.Source.Text("path"), "Skill identity mismatch.");
             foreach (var a in skill.Data.GetProperty("compatibility").Array("agents"))
                 if (a.Text("status") == "verified") Require(a.Text("verifiedAt") != "" && a.Text("evidenceUrl") != "" && a.Text("environment") != "", "Unsupported verification claim.");
             foreach (var environment in skill.Data.GetProperty("compatibility").Array("environments"))
@@ -101,7 +102,7 @@ internal static class SkillIntegrity
     {
         var source = skill.Source; var security = skill.Data.GetProperty("security"); var license = skill.Data.GetProperty("license");
         var review = security.Text("reviewStatus"); var manual = security.GetProperty("manualReview");
-        if (review == "reviewed") Require(security.Text("reviewedCommit") == skill.Revision && security.Text("reviewedAt") != "" && manual.Text("status") == "completed", "Stale manual review claim.");
+        if (review == "reviewed") Require(security.Text("reviewedCommit") == skill.Revision && security.Text("reviewedAt") != "" && manual.Text("status") == "reviewed" && manual.Text("reviewer") != "" && manual.Text("reviewedAt") != "", "Stale manual review claim.");
         if (review == "not-reviewed") Require(security.Text("reviewedCommit") == "" && security.Text("reviewedAt") == "", "Unexpected review evidence.");
         if (review == "flagged") Require(security.Array("knownConcerns").Length > 0, "Flagged skill lacks explanation.");
         var structural = security.GetProperty("structuralValidation");

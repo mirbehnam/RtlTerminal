@@ -53,6 +53,7 @@ View source|مشاهدهٔ منبع|عرض المصدر
 Add Custom Source|افزودن منبع دلخواه|إضافة مصدر مخصص
 External source adapters are not available in Phase 1|رابط منابع خارجی در مرحلهٔ اول در دسترس نیست|محولات المصادر الخارجية غير متاحة في المرحلة الأولى
 Revision changes|تغییرات نسخهٔ منبع|تغييرات المراجعة
+Available catalog revision|نسخهٔ موجود در کاتالوگ|مراجعة الفهرس المتاحة
 Managed Skills|مهارت‌های مدیریت‌شده|المهارات المدارة
 Windows user installations managed by RTL Terminal · WSL installation is not supported|نصب‌های کاربر ویندوز تحت مدیریت RTL Terminal؛ نصب در WSL پشتیبانی نمی‌شود|تثبيتات مستخدم Windows المدارة بواسطة RTL Terminal؛ تثبيت WSL غير مدعوم
 All agents|همهٔ ایجنت‌ها|جميع الوكلاء

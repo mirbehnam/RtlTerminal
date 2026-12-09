@@ -74,6 +74,7 @@ internal sealed class SkillCatalog(SkillBundle bundle, JsonElement snapshot, Ski
     internal JsonElement[] Sources { get; } = sources;
     internal string Version => Snapshot.Text("catalogVersion");
     internal string ContentId => Snapshot.Text("contentId");
+    internal bool NeedsAutomaticRefresh => Sources.First(s => s.Text("id") == "rtl-terminal-skills").GetProperty("refreshPolicy").Text("mode") != "manual" && DateTimeOffset.UtcNow - Bundle.LastChecked > Freshness;
     internal TimeSpan Freshness
     {
         get

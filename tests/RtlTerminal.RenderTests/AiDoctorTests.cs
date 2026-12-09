@@ -78,7 +78,7 @@ internal static partial class Program
 
         var menu = (Menu)window.FindName("MainMenu");
         var ai = menu.Items.OfType<MenuItem>().Single(m => Equals(m.Header, "AI"));
-        if (ai.Items.Count != 3 || !Equals(((MenuItem)ai.Items[2]).Header, "AI Setup Doctor"))
+        if (ai.Items.Count != 4 || !Equals(((MenuItem)ai.Items[3]).Header, "AI Setup Doctor"))
             throw new Exception("AI Setup Doctor menu item is missing or out of order.");
 
         var openDoctor = typeof(MainWindow).GetMethod("OpenDoctorCore", flags)!;

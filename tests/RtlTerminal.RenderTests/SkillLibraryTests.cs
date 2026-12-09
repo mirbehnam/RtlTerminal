@@ -93,6 +93,9 @@ internal static partial class Program
             await File.WriteAllBytesAsync(Path.Combine(directory, "catalog-cache.backup.json"), JsonSerializer.SerializeToUtf8Bytes(fixture, SkillJson.Options));
             using (var recovered = new SkillCatalogService(directory, new SkillFixtureTransport(fixture) { Fail = true }))
                 if ((await recovered.CachedAsync(CancellationToken.None))?.Bundle.Commit != fixture.Commit) throw new Exception("Backup recovery failed.");
+            await File.WriteAllTextAsync(Path.Combine(directory, "catalog-cache.json"), "{\"snapshot\":null,\"files\":null,\"commit\":null}");
+            using (var recovered = new SkillCatalogService(directory, new SkillFixtureTransport(fixture) { Fail = true }))
+                if ((await recovered.CachedAsync(CancellationToken.None))?.Bundle.Commit != fixture.Commit) throw new Exception("Malformed cache envelope prevented backup recovery.");
             var transport = new SkillFixtureTransport(fixture) { Delay = 100 };
             using var shared = new SkillCatalogService(Path.Combine(directory, "shared"), transport);
             var firstLease = shared.Acquire(); using var secondLease = shared.Acquire();
@@ -142,15 +145,30 @@ internal static partial class Program
             transport.Corrupt = true;
             try { await service.InstallAsync(skill, target, "test", CancellationToken.None); throw new Exception("Corrupt content installed."); } catch (InvalidDataException) { }
             if (Directory.Exists(installed.Destination) || (await service.ReadAsync(CancellationToken.None)).Length != 0) throw new Exception("Failed install left published content.");
+            transport.Corrupt = false; transport.Delay = 100;
+            using (var cancel = new CancellationTokenSource(10))
+                try { await service.InstallAsync(skill, target, "test", cancel.Token); throw new Exception("Cancelled installation completed."); } catch (OperationCanceledException) { }
+            if (Directory.EnumerateDirectories(target.Root).Any()) throw new Exception("Cancelled installation left staging content.");
+            transport.Delay = 0;
+            var concurrent = new[] { service.InstallAsync(skill, target, "test", CancellationToken.None), service.InstallAsync(skill, target, "test", CancellationToken.None) };
+            try { await Task.WhenAll(concurrent); throw new Exception("Concurrent destination conflict was ignored."); } catch (InvalidDataException) { }
+            if (concurrent.Count(t => t.IsCompletedSuccessfully) != 1 || (await service.ReadAsync(CancellationToken.None)).Length != 1) throw new Exception("Concurrent mutation corrupted records.");
+            await service.RemoveAsync(concurrent.Single(t => t.IsCompletedSuccessfully).GetAwaiter().GetResult(), CancellationToken.None);
+            using (var locked = new FileStream(Path.Combine(root, "data", "installed.json.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+                try { await service.InstallAsync(skill, target, "test", CancellationToken.None); throw new Exception("Locked inventory was ignored."); } catch (IOException) { }
+            if (Directory.Exists(installed.Destination)) throw new Exception("Permission/lock failure changed destination.");
+            if (service.Target("mimo") is not null || service.Target("antigravity") is not null) throw new Exception("Unsupported target enabled.");
+            if (SkillInstallService.RevisionState(installed with { SkillId = catalog.Skills[0].Id, SourceIdentity = catalog.Skills[0].SourceIdentity, Revision = new string('0', 40) }, catalog) != "Revision changed — review required") throw new Exception("Revision differences were not reported honestly.");
             Console.WriteLine("PASS pinned byte-exact staging, independent inventory, ownership, existing-destination conflict, edited-file refusal, scoped removal and failed-install rollback");
+            Console.WriteLine("PASS cancellation rollback, concurrent destination serialization, exclusive inventory lock refusal, unsupported agents and non-ordered revision-change detection");
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
     private sealed class ContentTransport(byte[] bytes) : ISkillTransport
     {
-        internal bool Corrupt;
-        public Task<SkillResponse> GetAsync(Uri uri, int maximumBytes, string? etag, string? modified, CancellationToken ct)
-        { ct.ThrowIfCancellationRequested(); return Task.FromResult(new SkillResponse(Corrupt ? [0] : bytes)); }
+        internal bool Corrupt; internal int Delay;
+        public async Task<SkillResponse> GetAsync(Uri uri, int maximumBytes, string? etag, string? modified, CancellationToken ct)
+        { if (Delay > 0) await Task.Delay(Delay, ct); ct.ThrowIfCancellationRequested(); return new SkillResponse(Corrupt ? [0] : bytes); }
     }
     private sealed class SkillFixtureTransport(SkillBundle fixture) : ISkillTransport
     {

@@ -178,7 +178,11 @@ internal sealed class SkillCatalogService : IDisposable
         await io.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            await SkillStorage.AtomicWriteAsync(Path.Combine(directory, "catalog-cache.json"), JsonSerializer.SerializeToUtf8Bytes(catalog.Bundle, SkillJson.Options), ct, backup: true).ConfigureAwait(false);
+            // Backup validated memory, not a possibly damaged primary file from
+            // which recovery has just fallen back. Never promote corrupt bytes.
+            if (memory is { } previous)
+                await SkillStorage.AtomicWriteAsync(Path.Combine(directory, "catalog-cache.backup.json"), JsonSerializer.SerializeToUtf8Bytes(previous.Bundle, SkillJson.Options), ct).ConfigureAwait(false);
+            await SkillStorage.AtomicWriteAsync(Path.Combine(directory, "catalog-cache.json"), JsonSerializer.SerializeToUtf8Bytes(catalog.Bundle, SkillJson.Options), ct).ConfigureAwait(false);
             Volatile.Write(ref memory, catalog);
         }
         finally { io.Release(); }
@@ -205,7 +209,7 @@ internal sealed class SkillCatalogService : IDisposable
 
 internal static class SkillStorage
 {
-    internal static async Task AtomicWriteAsync(string path, byte[] bytes, CancellationToken ct, bool backup = false)
+    internal static async Task AtomicWriteAsync(string path, byte[] bytes, CancellationToken ct)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = path + ".tmp-" + Guid.NewGuid().ToString("N");
@@ -214,8 +218,7 @@ internal static class SkillStorage
             await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 16384, FileOptions.Asynchronous | FileOptions.WriteThrough))
             { await stream.WriteAsync(bytes, ct).ConfigureAwait(false); await stream.FlushAsync(ct).ConfigureAwait(false); stream.Flush(true); }
             ct.ThrowIfCancellationRequested();
-            if (backup && File.Exists(path)) File.Replace(temporary, path, Path.Combine(Path.GetDirectoryName(path)!, "catalog-cache.backup.json"), true);
-            else File.Move(temporary, path, true);
+            File.Move(temporary, path, true);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }

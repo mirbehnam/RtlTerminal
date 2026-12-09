@@ -37,6 +37,7 @@ internal static partial class Program
         var transport = new SkillFixtureTransport(fixture);
         using var service = new SkillCatalogService(directory, transport);
         var controller = new SkillLibraryController(service, new SkillInstallService(transport, Path.Combine(directory, "data"), Path.Combine(directory, "home")));
+        var timings = new Dictionary<string, double>();
         SkillLibraryView? view = null;
         try
         {
@@ -44,12 +45,14 @@ internal static partial class Program
             var open = typeof(MainWindow).GetMethod("OpenSkillLibrary", flags)!;
             var count = 0;
             Func<SkillLibraryView> factory = () => { count++; return view = new SkillLibraryView(controller); };
+            var opening = System.Diagnostics.Stopwatch.StartNew();
             open.Invoke(window, [factory]); open.Invoke(window, [factory]);
             var tabs = (IList)typeof(MainWindow).GetField("_tabs", flags)!.GetValue(window)!;
             if (count != 1 || tabs.Count != 1 || view is null) throw new Exception("Duplicate internal skill tabs.");
             var pane = tabs[0]!.GetType().GetProperty("ActivePane")!.GetValue(tabs[0])!;
             if (pane.GetType().GetProperty("Session")!.GetValue(pane) is not null) throw new Exception("Skills created a ConPTY session.");
             window.Show(); SkillsPump(() => controller.Catalog is not null && !controller.Busy);
+            timings["MainWindowAndUncachedLibraryMs"] = opening.Elapsed.TotalMilliseconds;
             if (controller.Error is not null) throw new Exception("Skill UI failed: " + controller.Error);
             var output = Path.GetFullPath("artifacts/skill-library-screenshots"); Directory.CreateDirectory(output);
             void Capture(string name)
@@ -61,7 +64,8 @@ internal static partial class Program
             }
             Capture("discover-dark");
             var requests = transport.Requests;
-            var input = FindVisuals<TextBox>(view).First(); input.Text = "pdf";
+            var input = FindVisuals<TextBox>(view).First(); var search = System.Diagnostics.Stopwatch.StartNew(); input.Text = "pdf";
+            timings["SearchAndCardConstructionMs"] = search.Elapsed.TotalMilliseconds;
             if (transport.Requests != requests) throw new Exception("Search used network.");
             Capture("search-dark"); input.Text = "";
             var detail = controller.Catalog!.Skills.First(s => s.Featured);
@@ -78,6 +82,24 @@ internal static partial class Program
             UiText.Select(UiLanguage.Arabic, false); Capture("discover-arabic-narrow");
             if (view.FlowDirection != FlowDirection.RightToLeft || UiText.Get("Skill Library") == "Skill Library") throw new Exception("Missing Skills localization.");
             var beforeClose = transport.Requests;
+            transport.Fail = true;
+            var failed = controller.RefreshAsync(); SkillsPump(() => failed.IsCompleted);
+            if (controller.Catalog is null || controller.Error is null) throw new Exception("Offline UI lost cached content or hid error.");
+            Capture("offline-cached"); transport.Fail = false;
+            using (var cold = new SkillCatalogService(directory, transport))
+            {
+                var elapsed = System.Diagnostics.Stopwatch.StartNew(); var read = cold.CachedAsync(CancellationToken.None); SkillsPump(() => read.IsCompleted);
+                timings["ValidatedPersistentCacheReadMs"] = elapsed.Elapsed.TotalMilliseconds;
+                if (read.GetAwaiter().GetResult() is null) throw new Exception("Reopening valid cache failed.");
+            }
+            var memoryOpen = System.Diagnostics.Stopwatch.StartNew();
+            using (var reopened = new SkillLibraryView(new SkillLibraryController(service, new SkillInstallService(transport, Path.Combine(directory, "data"), Path.Combine(directory, "home")))))
+            { reopened.Measure(new Size(1080, 700)); reopened.Arrange(new Rect(0, 0, 1080, 700)); }
+            timings["ReopenShellConstructionMs"] = memoryOpen.Elapsed.TotalMilliseconds;
+            var memoryRead = System.Diagnostics.Stopwatch.StartNew(); service.CachedAsync(CancellationToken.None).GetAwaiter().GetResult();
+            timings["InMemoryCatalogReadMs"] = memoryRead.Elapsed.TotalMilliseconds;
+            File.WriteAllText(Path.Combine(output, "timings.json"), System.Text.Json.JsonSerializer.Serialize(timings));
+            beforeClose = transport.Requests;
             view.Dispose();
             if (beforeClose != transport.Requests) throw new Exception("Disposal triggered network.");
             Console.WriteLine("PASS MainWindow zero-Skills-startup counters, single internal tab, no ConPTY, native offline catalog, local search, five navigation views, themes, RTL and actual WPF screenshots: " + output);

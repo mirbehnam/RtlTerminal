@@ -22,6 +22,7 @@ internal sealed class SkillLibraryController : IDisposable
     internal event Action? Changed;
     private bool disposed;
     private CancellationTokenSource? refreshWait;
+    internal bool CanCancelRefresh => refreshWait is not null;
     internal DateTimeOffset? LastErrorAt { get; private set; }
     internal SkillLibraryController(SkillCatalogService? service = null, SkillInstallService? installs = null)
     {
@@ -44,7 +45,7 @@ internal sealed class SkillLibraryController : IDisposable
             if (disposed) return;
             if (Catalog is not null) { Status = "Cached catalog"; Notify(); }
             await ReadInstalledAsync();
-            if (Catalog is null || DateTimeOffset.UtcNow - Catalog.Bundle.LastChecked > Catalog.Freshness) await RefreshAsync();
+            if (Catalog is null || Catalog.NeedsAutomaticRefresh) await RefreshAsync();
             else Notify();
         }
         catch (OperationCanceledException) { }
@@ -52,8 +53,8 @@ internal sealed class SkillLibraryController : IDisposable
     }
     internal async Task RefreshAsync()
     {
-        if (Busy || disposed) return; Busy = true; Error = null; Notify();
-        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(Token); refreshWait = waiting;
+        if (Busy || disposed) return; Busy = true; Error = null;
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(Token); refreshWait = waiting; Notify();
         try { var result = await catalog.RefreshAsync(waiting.Token); if (!disposed) { Catalog = result; Status = "Catalog verified"; } }
         catch (OperationCanceledException) { if (!disposed) Status = "Cancelled"; }
         catch (Exception ex) { Fail(ex); Status = Catalog is null ? "Catalog unavailable" : "Showing the cached catalog"; }

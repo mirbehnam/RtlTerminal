@@ -30,7 +30,7 @@ internal static partial class Program
             throw new Exception("AI performed work before first use.");
         var menu = (Menu)window.FindName("MainMenu");
         var ai = menu.Items.OfType<MenuItem>().Single(m => Equals(m.Header, "AI"));
-        if (ai.Items.Count != 3 || ai.Items[1] is not MenuItem { IsEnabled: false }) throw new Exception("AI must start with Agents, an uninitialized disabled Launch Agent menu, and AI Setup Doctor.");
+        if (ai.Items.Count != 4 || ai.Items[2] is not MenuItem { IsEnabled: false } || !Equals(((MenuItem)ai.Items[1]).Header, "Skill Library")) throw new Exception("AI must start with Agents, Skill Library, an uninitialized disabled Launch Agent menu, and AI Setup Doctor.");
         var open = typeof(MainWindow).GetMethod("AiAgents_Click", flags)!;
         open.Invoke(window, [window, new RoutedEventArgs()]);
         open.Invoke(window, [window, new RoutedEventArgs()]);

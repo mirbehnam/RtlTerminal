@@ -33,6 +33,8 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         Interlocked.Increment(ref SkillActivity.Views);
         this.controller = controller ?? new(); this.openDoctor = openDoctor;
         InitializeComponent(); Grid.SetRowSpan(toast, 4); Root.Children.Add(toast);
+        AutomationProperties.SetLiveSetting(StatusText, AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(ErrorText, AutomationLiveSetting.Polite);
         this.controller.Changed += Changed; UiText.Changed += LanguageChanged;
         LanguageChanged(); Loaded += FirstLoaded;
     }
@@ -72,12 +74,12 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         ErrorBanner.Visibility = controller.Error is null ? Visibility.Collapsed : Visibility.Visible;
         ErrorText.Text = UiText.Get(controller.Error ?? "");
         ErrorBanner.ToolTip = controller.LastErrorAt?.ToLocalTime().ToString("g");
-        CancelLoadingButton.Visibility = controller.Busy ? Visibility.Visible : Visibility.Collapsed;
+        CancelLoadingButton.Visibility = controller.CanCancelRefresh ? Visibility.Visible : Visibility.Collapsed;
         var catalog = controller.Catalog;
         StatusText.Text = UiText.Get(controller.Status) + (catalog is null ? "" : "  ·  " + catalog.Version + "  ·  " + UiText.Get("Last checked") + " " + catalog.Bundle.LastChecked.ToLocalTime().ToString("g")) +
             (controller.Progress is null ? "" : "  ·  " + controller.Progress);
         foreach (var button in mutationButtons) button.IsEnabled = !controller.Mutating && !controller.Busy;
-        if (!ReferenceEquals(renderedCatalog, catalog) || !ReferenceEquals(renderedInstalled, controller.Installed) || !ReferenceEquals(renderedTargets, controller.Targets)) Render();
+        if (catalog is null || !ReferenceEquals(renderedCatalog, catalog) || !ReferenceEquals(renderedInstalled, controller.Installed) || !ReferenceEquals(renderedTargets, controller.Targets)) Render();
     }
     private void Render()
     {
@@ -92,8 +94,8 @@ internal partial class SkillLibraryView : UserControl, IDisposable
             if (section is "Installed" or "Updates") { RenderInstalled(); return; }
             if (controller.Catalog is null)
             {
-                Body.Children.Add(Text(controller.Error is null ? "Loading skill catalog..." : "Catalog unavailable", 18, true));
-                if (controller.Error is null)
+                Body.Children.Add(Text(controller.Status == "Cancelled" ? "Cancelled" : controller.Error is null ? "Loading skill catalog..." : "Catalog unavailable", 18, true));
+                if (controller.Error is null && controller.Status != "Cancelled")
                 {
                     var skeleton = new AdaptiveSkillPanel();
                     for (var i = 0; i < 6; i++) skeleton.Children.Add(Card(new Border { Height = 140, Opacity = .3 }));
@@ -258,6 +260,10 @@ internal partial class SkillLibraryView : UserControl, IDisposable
             panel.Children.Add(CopyableText.Create(record.Destination, toast, true));
             panel.Children.Add(Text(UiText.Get("Installed at") + " " + record.InstalledAt.ToLocalTime().ToString("g"), 11, literal: true));
             panel.Children.Add(CopyableText.Create(record.Revision, toast, true));
+            if (section == "Updates" && controller.Catalog?.Skills.FirstOrDefault(s => s.Id == record.SkillId && s.SourceIdentity == record.SourceIdentity) is { } available)
+            {
+                panel.Children.Add(Text("Available catalog revision", 12)); panel.Children.Add(CopyableText.Create(available.Revision, toast, true));
+            }
             panel.Children.Add(Text(controller.Catalog is { } c ? SkillInstallService.RevisionState(record, c) : "Catalog unavailable", 12));
             if (controller.Catalog?.Skills.FirstOrDefault(s => s.Id == record.SkillId) is { } entry)
                 panel.Children.Add(Action("Details", () => { detail = entry; Render(); return Task.CompletedTask; }));
