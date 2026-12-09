@@ -41,6 +41,7 @@ public partial class FontSettingsWindow : Window
     private bool _synchronizingSelection;
 
     internal bool SelectedAutoHideMenu => AutoHideMenuCheckBox.IsChecked == true;
+    internal bool SelectedVoiceMode => VoiceModeCheckBox.IsChecked == true;
     internal bool SelectedHideTabsWithMenu => HideTabsWithMenuCheckBox.IsChecked == true;
 
     public FontSettingsWindow(
@@ -53,6 +54,7 @@ public partial class FontSettingsWindow : Window
         PaneShortcutSettings? shortcuts = null)
     {
         InitializeComponent();
+        VoiceModeCheckBox.IsChecked = AppSettings.LoadVoiceMode();
         AutoHideMenuCheckBox.IsChecked = AppSettings.LoadAutoHideMenu();
         HideTabsWithMenuCheckBox.IsChecked = AppSettings.LoadHideTabsWithMenu();
         InitializeBellSettings();

@@ -60,6 +60,7 @@
         <DockPanel Grid.Row="3" Margin="0,18,0,0">
             <Button x:Name="ClearButton" Content="{local:UiText Key='Clear history'}" Click="Clear_Click" DockPanel.Dock="Left" Margin="0"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="BrowseButton" Content="{local:UiText Key='Browse...'}" Click="Browse_Click"/>
                 <Button x:Name="OpenButton" Content="{local:UiText Key='Open terminal'}" Click="Open_Click" IsEnabled="False"/>
                 <Button Content="{local:UiText Key='Close'}" IsCancel="True"/>
             </StackPanel>

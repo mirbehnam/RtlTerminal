@@ -15,6 +15,12 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args.Length == 2 && e.Args[0] == "--voice-worker")
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            _ = RunVoiceWorkerAsync(e.Args[1]);
+            return;
+        }
         if (e.Args.Length == 3 && e.Args[0] == "--proxy-machine-helper" && int.TryParse(e.Args[2], out var parentPid))
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -25,6 +31,14 @@ public partial class App : Application
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             _ = ProbeMachineHelperAsync(e.Args[1]);
+            return;
+        }
+
+        var doctorRequested = e.Args.Contains(AI.DoctorAccess.Argument);
+        if (doctorRequested && !AI.DoctorRepairCommands.IsAdministrator())
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            _ = RequestDoctorAccessAsync();
             return;
         }
 
@@ -52,7 +66,7 @@ public partial class App : Application
 
         using (StartupPerformance.Measure("Startup.ThemeAndSettings"))
             AppTheme.Apply(AppSettings.LoadTheme(), ColorScheme.Find(AppSettings.LoadColorScheme()));
-        using (StartupPerformance.Measure("Startup.MainWindow.Construct")) MainWindow = new MainWindow();
+        using (StartupPerformance.Measure("Startup.MainWindow.Construct")) MainWindow = new MainWindow { OpenDoctorOnFirstRender = doctorRequested };
         using (StartupPerformance.Measure("Startup.MainWindow.Show")) MainWindow.Show();
         if (PerformanceProbe)
         {
@@ -67,6 +81,14 @@ public partial class App : Application
             timer.Start();
         }
     }
+    private async Task RequestDoctorAccessAsync()
+    {
+        var access = await Task.Run(() => AI.DoctorAccess.Request(false));
+        if (access == AI.DoctorAccessResult.Failed)
+            MessageBox.Show("Administrator permission is required to open AI Setup Doctor.", "AI Setup Doctor", MessageBoxButton.OK, MessageBoxImage.Warning);
+        Shutdown(access == AI.DoctorAccessResult.Relaunched ? 0 : 5);
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
         StartupPerformance.Mark("App.Exit");
@@ -78,6 +100,12 @@ public partial class App : Application
         base.OnSessionEnding(e);
         SystemSessionEnding = !e.Cancel;
     }
+    private async Task RunVoiceWorkerAsync(string modelId)
+    {
+        try { Shutdown(await Task.Run(() => VoiceWorker.Run(modelId))); }
+        catch { Shutdown(2); }
+    }
+
     private async Task RunMachineHelperAsync(string pipe, int parentPid)
     {
         try { Shutdown(await Proxy.MachineProxyElevation.RunHelperAsync(pipe, parentPid)); }

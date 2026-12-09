@@ -31,6 +31,7 @@ public partial class MainWindow
 
     private void WireTabDrag(Button button, TerminalTab tab)
     {
+        if (tab.InternalContent is not null || tab.CommandCancellation is not null) return;
         button.PreviewMouseLeftButtonDown += (_, e) =>
         {
             if (e.ClickCount != 1 || _renamingTab != null) return;

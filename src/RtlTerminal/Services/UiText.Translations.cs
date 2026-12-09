@@ -3,7 +3,160 @@ namespace RtlTerminal;
 public sealed partial class UiText
 {
     private const string TranslationData = """
+Suggested tools|ابزارهای پیشنهادی|الأدوات المقترحة
+Optional media tools for AI workflows|ابزارهای اختیاری چندرسانه‌ای برای کار با هوش مصنوعی|أدوات وسائط اختيارية للعمل مع الذكاء الاصطناعي
+Install Windows App Installer (WinGet) to enable one-click downloads.|برای فعال‌شدن دانلود و نصب مستقیم Windows App Installer را نصب کنید|ثبّت Windows App Installer لتفعيل التنزيل والتثبيت المباشر
+Convert audio and video, extract frames and prepare media for AI workflows.|تبدیل صدا و ویدئو، استخراج فریم و آماده‌سازی رسانه برای کار با هوش مصنوعی|تحويل الصوت والفيديو واستخراج الإطارات وتجهيز الوسائط للعمل مع الذكاء الاصطناعي
+Resize, crop, convert and prepare images from agent commands.|تغییر اندازه، برش، تبدیل و آماده‌سازی تصویر با فرمان‌های ایجنت|تغيير حجم الصور وقصها وتحويلها وتجهيزها بأوامر الوكيل
+Warnings|هشدارها|التحذيرات
+Suggested|پیشنهادها|المقترحات
+Optional improvements, not errors.|بهبودهای اختیاری، نه خطاها|تحسينات اختيارية وليست أخطاء
+Install Git|نصب گیت|تثبيت Git
+Download and install|دانلود و نصب|تنزيل وتثبيت
+Install Node.js LTS and npm on this computer.|نسخهٔ پایدار Node.js و npm روی این رایانه نصب می‌شود|سيتم تثبيت Node.js LTS وnpm على هذا الكمبيوتر
+Install Git for Windows on this computer.|گیت برای ویندوز روی این رایانه نصب می‌شود|سيتم تثبيت Git لويندوز على هذا الكمبيوتر
+Requires internet access. Installation progress opens in a terminal tab.|به اینترنت نیاز دارد روند نصب در تب ترمینال نمایش داده می‌شود|يتطلب الإنترنت ويظهر تقدم التثبيت في علامة تبويب طرفية
+Installation verification pending|تأیید نصب در انتظار بررسی|التحقق من التثبيت معلق
+Unverified|تأییدنشده|غير متحقق منه
+Command completed successfully. Installation verification is pending; refresh the installation.|فرمان با موفقیت پایان یافت تأیید نصب در انتظار بررسی است وضعیت نصب را بازخوانی کنید|اكتمل الأمر بنجاح والتحقق من التثبيت معلق أعد فحص التثبيت
+Priority issues|مشکلات با اولویت بالا|المشكلات ذات الأولوية
+Agent installation failed|نصب ایجنت ناموفق بود|فشل تثبيت الوكيل
+Fix problem|رفع مشکل|إصلاح المشكلة
+Working...|در حال انجام…|جارٍ التنفيذ…
+Install npm|نصب npm|تثبيت npm
+Open AI Setup Doctor to check npm, Git, network access and other prerequisites, fix the reported issues, then retry installation.|برای بررسی npm، گیت، شبکه و سایر پیش‌نیازها به AI Setup Doctor بروید، مشکلات را برطرف کنید و دوباره نصب را انجام دهید.|افتح AI Setup Doctor لفحص npm وGit والشبكة والمتطلبات الأخرى، وأصلح المشكلات ثم أعد محاولة التثبيت.
+Fix|اصلاح|إصلاح
+Fix options|راهکار اصلاح|خيارات الإصلاح
+Installation guide|راهنمای نصب|دليل التثبيت
+Another diagnostic operation is running.|یک عملیات تشخیصی دیگر در حال اجراست|عملية تشخيص أخرى قيد التنفيذ
+Repair command finished. Review the rechecked diagnostic results.|فرمان اصلاحی پایان یافت نتایج بررسی مجدد را مرور کنید|انتهى أمر الإصلاح راجع نتائج إعادة الفحص
+Text copied|متن کپی شد|تم نسخ النص
+Click to copy|برای کپی کلیک کنید|انقر للنسخ
+Could not copy text. Try again.|کپی متن ممکن نشد دوباره تلاش کنید|تعذر نسخ النص حاول مجدداً
+Choose a folder|انتخاب پوشه|اختر مجلداً
+Custom|دلخواه|مخصص
+Reset|بازنشانی|إعادة تعيين
+Browse|انتخاب|استعراض
+Search folders|جست‌وجوی پوشه‌ها|البحث في المجلدات
+Clear search|پاک‌کردن جست‌وجو|مسح البحث
+Bookmark folder|نشان‌گذاری پوشه|وضع إشارة للمجلد
+Remove from history|حذف از تاریخچه|إزالة من السجل
+Unable to update directory history. Please try again.|به‌روزرسانی تاریخچه ممکن نشد دوباره تلاش کنید|تعذر تحديث سجل المجلدات يرجى المحاولة مرة أخرى
+Browse folders|انتخاب پوشه‌ها|استعراض المجلدات
+Choose another folder|انتخاب یک پوشهٔ دیگر|اختر مجلداً آخر
+Home folder|پوشهٔ کاربر|المجلد الرئيسي
+Recent folders|پوشه‌های اخیر|المجلدات الأخيرة
+Voice input|ورودی صوتی|إدخال صوتي
+Recording voice input|در حال ضبط ورودی صوتی|جارٍ تسجيل الإدخال الصوتي
+Pause before transcribing|مدت مکث پیش از تبدیل به متن|مدة التوقف قبل التحويل إلى نص
+Minimum speech level|حداقل سطح صدا|الحد الأدنى لمستوى الكلام
+Lower the level for a quiet microphone.|اگر صدای میکروفون ضعیف است، آستانه را پایین‌تر بگذارید.|اخفض الحد إذا كانت إشارة الميكروفون ضعيفة.
+Voice typing shortcut|میانبر تایپ صوتی|اختصار الكتابة الصوتية
+Choose a model in Voice input first.|ابتدا یک مدل در پنجرهٔ ورودی صوتی انتخاب کنید.|اختر نموذجًا من نافذة الإدخال الصوتي أولًا.
+sec|ثانیه|ث
+Done|انجام شد|تم
+Speech models|مدل‌های گفتار|نماذج الكلام
+Search by language|جست‌وجوی زبان|البحث حسب اللغة
+Clear language search|پاک کردن جست‌وجوی زبان|مسح البحث عن اللغة
+No matching models. Try Persian or English.|مدل منطبقی پیدا نشد. فارسی یا انگلیسی را امتحان کنید.|لا توجد نماذج مطابقة. جرّب الفارسية أو الإنجليزية.
+Advanced settings|تنظیمات پیشرفته|إعدادات متقدمة
+Use a model already on this computer.|از مدل موجود روی این دستگاه استفاده کنید.|استخدم نموذجًا موجودًا على هذا الجهاز.
+CPU runtime packages|بسته‌های اجراگر CPU|حزم مشغّل المعالج
+Optional|اختیاری|اختياري
+Browse file|انتخاب فایل|استعراض ملف
+Browse folder|انتخاب پوشه|استعراض مجلد
+Runtime packages are downloaded when needed.|بسته‌های اجراگر در صورت نیاز دانلود می‌شوند.|تُنزّل حزم المشغّل عند الحاجة.
+Download a model or choose a local file in Advanced settings.|یک مدل دانلود کنید یا از تنظیمات پیشرفته فایل محلی انتخاب کنید.|نزّل نموذجًا أو اختر ملفًا محليًا من الإعدادات المتقدمة.
+Required model file is missing.|یکی از فایل‌های لازم مدل پیدا نشد.|أحد ملفات النموذج المطلوبة مفقود.
+The file does not match this model version.|فایل با این نسخهٔ مدل مطابقت ندارد.|الملف لا يطابق إصدار هذا النموذج.
+Preparing local model|در حال آماده‌سازی مدل محلی|جارٍ إعداد النموذج المحلي
+Finishing model setup|در حال تکمیل آماده‌سازی مدل|جارٍ إكمال إعداد النموذج
+Setup paused. Select the model to resume.|آماده‌سازی متوقف شد. برای ادامه مدل را دوباره انتخاب کنید.|توقف الإعداد مؤقتًا. اختر النموذج للمتابعة.
+Model setup failed.|آماده‌سازی مدل ناموفق بود.|تعذّر إعداد النموذج.
+Set up runtime|آماده‌سازی اجراگر|إعداد المشغّل
+Local model|مدل محلی|نموذج محلي
+Downloaded|دانلودشده|تم تنزيله
+Record and transcribe on this computer.|صدا را ضبط کنید و روی همین دستگاه به متن تبدیل کنید.|سجّل الصوت وحوّله إلى نص على هذا الجهاز.
+Persian|فارسی|الفارسية
+25 languages including English|۲۵ زبان از جمله انگلیسی|٢٥ لغة منها الإنجليزية
+Pause download|توقف دانلود|إيقاف التنزيل مؤقتًا
+Open in Quick Input|باز کردن در ورودی سریع|فتح في الإدخال السريع
+Use model|انتخاب مدل|استخدام النموذج
+Selected|انتخاب شده|مُحدد
+Transcript|متن تشخیص‌داده‌شده|النص المستخرج
+Recording|در حال ضبط|جارٍ التسجيل
+Recording and transcribing|در حال ضبط و تبدیل به متن|جارٍ التسجيل والتحويل إلى نص
+Microphone level|سطح صدای میکروفون|مستوى الميكروفون
+No microphone signal received. Check the input device and microphone access in Windows.|صدایی از میکروفون دریافت نشد. دستگاه ورودی و دسترسی میکروفون را در تنظیمات ویندوز بررسی کنید.|لم تصل إشارة من الميكروفون. تحقّق من جهاز الإدخال وإذن الميكروفون في إعدادات ويندوز.
+Start recording|شروع ضبط|بدء التسجيل
+Stop and transcribe|پایان ضبط و تبدیل به متن|إنهاء التسجيل وتحويله إلى نص
+Choose a model to download.|یک مدل برای دانلود انتخاب کنید.|اختر نموذجًا لتنزيله.
+Voice input requires the x64 version of RTL Terminal.|ورودی صوتی به نسخهٔ x64 ترمینال نیاز دارد.|يتطلب الإدخال الصوتي إصدار x64 من الطرفية.
+Downloading model and CPU runtime|در حال دانلود مدل و اجراگر CPU|جارٍ تنزيل النموذج ومشغّل المعالج
+Verifying download|در حال بررسی فایل‌های دانلودشده|جارٍ التحقق من التنزيل
+Model is ready to record.|مدل برای ضبط آماده است.|النموذج جاهز للتسجيل.
+Download paused. Select Download to resume.|دانلود متوقف شد. برای ادامه، دانلود را دوباره انتخاب کنید.|تم إيقاف التنزيل مؤقتًا. اختر تنزيل للمتابعة.
+Download failed.|دانلود ناموفق بود.|تعذّر التنزيل.
+The recording was too short.|مدت ضبط خیلی کوتاه بود.|مدة التسجيل قصيرة جدًا.
+Transcribing on CPU|در حال تبدیل صدا به متن روی CPU|جارٍ تحويل الصوت إلى نص على المعالج
+No speech was recognized.|گفتاری تشخیص داده نشد.|لم يتم التعرف على كلام.
+Transcription failed.|تبدیل صدا به متن ناموفق بود.|تعذّر تحويل الصوت إلى نص.
+The transcript is too long for Quick Input.|متن تشخیص‌داده‌شده برای ورودی سریع بیش از حد طولانی است.|النص المستخرج أطول مما يدعمه الإدخال السريع.
 Compatibility profile|پروفایل سازگاری|ملف التوافق
+Agents|ایجنت‌ها|الوكلاء
+Refresh installation|بازخوانی نصب|تحديث معلومات التثبيت
+Read local paths, versions and installation methods again.|مسیرها نسخه‌ها و روش نصب را دوباره از سیستم بخوان|إعادة قراءة المسارات والإصدارات وطرق التثبيت المحلية
+Checked|بررسی شد|تم التحقق
+Copy path|کپی مسیر|نسخ المسار
+More|بیشتر|المزيد
+Automatic updates are not supported in this WSL environment.|آپدیت خودکار در این محیط WSL پشتیبانی نمی‌شود|التحديث غير مدعوم في بيئة WSL هذه
+The new version has not been confirmed in the WinGet channel.|نسخهٔ جدید هنوز در کانال WinGet تأیید نشده است|لم يتم تأكيد الإصدار الجديد في قناة WinGet
+MiMo's upgrade command could not be verified. Refresh installation or follow the official instructions.|فرمان ارتقای MiMo تأیید نشد نصب را بازخوانی کنید یا راهنمای رسمی را ببینید|تعذر التحقق من أمر ترقية MiMo حدّث معلومات التثبيت أو اتبع التعليمات الرسمية
+Update available, but this installation method has no verified updater. See Details.|آپدیت موجود است اما برای این روش نصب آپدیت‌کنندهٔ تأییدشده نداریم جزئیات را ببینید|يتوفر تحديث لكن لا توجد طريقة تحديث موثقة لهذا التثبيت راجع التفاصيل
+Update available|به‌روزرسانی موجود است|يتوفر تحديث
+Already up to date or update information is unavailable.|نسخه به‌روز است یا اطلاعات به‌روزرسانی در دسترس نیست|الإصدار محدث أو معلومات التحديث غير متاحة
+Google's agentic coding terminal|ترمینال کدنویسی ایجنتی گوگل|طرفية البرمجة بالوكلاء من Google
+Installed|نصب‌شده|مثبت
+Installing|در حال نصب|جارٍ التثبيت
+Updating|در حال به‌روزرسانی|جارٍ التحديث
+Uninstalling|در حال حذف نصب|جارٍ إلغاء التثبيت
+Verifying|در حال تأیید|جارٍ التحقق
+Failed|ناموفق|فشلت
+Cancelled|لغوشده|أُلغيت
+Coding assistance in your terminal|دستیار کدنویسی در ترمینال|مساعدة برمجية في الطرفية
+An agent for coding and development workflows|ایجنت کدنویسی و فرایندهای توسعه|وكيل للبرمجة وسير عمل التطوير
+An open source coding agent for multiple models|ایجنت متن‌باز کدنویسی برای مدل‌های مختلف|وكيل برمجة مفتوح المصدر لعدة نماذج
+An open source agent powered by Gemini|ایجنت متن‌باز مبتنی بر Gemini|وكيل مفتوح المصدر يعمل بواسطة Gemini
+A terminal coding agent built on OpenCode|ایجنت کدنویسی ترمینال مبتنی بر OpenCode|وكيل برمجة للطرفية مبني على OpenCode
+AI Agents|ایجنت‌های هوش مصنوعی|وكلاء الذكاء الاصطناعي
+Manage coding agents. Commands run in real terminal tabs; no credentials are read.|مدیریت ایجنت‌های کدنویسی فرمان‌ها در تب واقعی ترمینال اجرا می‌شوند و اطلاعات ورود خوانده نمی‌شود|إدارة وكلاء البرمجة تنفذ الأوامر في علامات تبويب الطرفية دون قراءة بيانات الاعتماد
+Detect in WSL|شناسایی در WSL|اكتشاف في WSL
+Detecting agents...|در حال شناسایی ایجنت‌ها|جارٍ اكتشاف الوكلاء
+Enter a valid WSL distribution name.|نام معتبر توزیع WSL را وارد کنید|أدخل اسم توزيعة WSL صالحاً
+Ready. Green means the executable was verified, not that authentication is configured.|آماده رنگ سبز نشان‌دهندهٔ اجرای تأییدشده است و به معنی تنظیم ورود نیست|جاهز يشير اللون الأخضر إلى التحقق من التنفيذ وليس إعداد المصادقة
+NotInstalled|نصب نشده|غير مثبت
+UpdateAvailable|نسخهٔ جدید موجود است|تحديث متاح
+Unavailable|در دسترس نیست|غير متاح
+Install|نصب|تثبيت
+Update|به‌روزرسانی|تحديث
+Launch|اجرا|تشغيل
+Uninstall|حذف نصب|إلغاء التثبيت
+Reinstall|نصب مجدد|إعادة التثبيت
+Run Command|اجرای فرمان|تنفيذ الأمر
+Check updates|بررسی به‌روزرسانی|التحقق من التحديثات
+Locate executable|انتخاب فایل اجرایی|تحديد الملف التنفيذي
+Version unavailable|نسخه قابل تشخیص نیست|الإصدار غير متاح
+This operation requires a verified installation method and supported environment. See Details.|این عملیات به روش نصب تأییدشده و محیط پشتیبانی‌شده نیاز دارد جزئیات را ببینید|تتطلب العملية طريقة تثبيت موثقة وبيئة مدعومة راجع التفاصيل
+Unknown installation methods are launch-only. WSL detection starts only when explicitly requested.|برای روش‌های نصب نامشخص فقط اجرا مجاز است شناسایی WSL فقط با درخواست شما آغاز می‌شود|طرق التثبيت غير المعروفة تسمح بالتشغيل فقط يبدأ اكتشاف WSL عند الطلب فقط
+Operation verified.|عملیات تأیید شد|تم التحقق من العملية
+Cancelled. Installation state was refreshed.|لغو شد وضعیت نصب دوباره بررسی شد|أُلغيت العملية وتم تحديث حالة التثبيت
+Operation failed or could not be verified. Review the terminal output.|عملیات ناموفق بود یا قابل تأیید نیست خروجی ترمینال را بررسی کنید|فشلت العملية أو تعذر التحقق منها راجع خرج الطرفية
+AI Agents encountered an error. Refresh or reopen this tab.|خطایی در بخش ایجنت‌ها رخ داد این تب را بازخوانی یا دوباره باز کنید|حدث خطأ في صفحة الوكلاء حدّث علامة التبويب أو أعد فتحها
+AI Agents could not be opened. Other terminals are unaffected.|بازکردن ایجنت‌ها ممکن نشد سایر ترمینال‌ها فعال می‌مانند|تعذر فتح الوكلاء ولا تتأثر الطرفيات الأخرى
+Stop the running operation and close this tab?|عملیات در حال اجرا متوقف و این تب بسته شود؟|هل تريد إيقاف العملية وإغلاق علامة التبويب؟
+Update information unavailable. Existing installation state was preserved.|اطلاعات به‌روزرسانی در دسترس نیست وضعیت نصب قبلی حفظ شد|معلومات التحديث غير متاحة تم الاحتفاظ بحالة التثبيت
+Voice mode|حالت صوتی|الوضع الصوتي
+Show the microphone and enable voice typing|نمایش میکروفون و فعال‌کردن تایپ صوتی|إظهار الميكروفون وتفعيل الكتابة الصوتية
 Open recent directories|بازکردن پوشه‌های اخیر|فتح المجلدات الأخيرة
 Smart mode|حالت هوشمند|الوضع الذكي
 Always open a new tab|همیشه تب جدید بساز|فتح علامة تبويب جديدة دائماً
@@ -44,6 +197,9 @@ Check for _updates...|بررسی _به‌روزرسانی…|التحقق من _
 Checking for updates...|در حال بررسی به‌روزرسانی…|جارٍ التحقق من التحديثات…
 Check for updates|بررسی به‌روزرسانی|التحقق من التحديثات
 _Open current directory in Explorer|_بازکردن پوشهٔ فعلی در اکسپلورر|_فتح المجلد الحالي في المستكشف
+Open _directory...|بازکردن _پوشه…|فتح _مجلد…
+Browse for a directory...|انتخاب پوشه از این کامپیوتر…|استعراض مجلد...
+Browse...|مرور…|استعراض…
 _Last directories|_پوشه‌های اخیر|_المجلدات الأخيرة
 _Export session...|_خروجی‌گرفتن از جلسه…|_تصدير الجلسة…
 E_xit|_خروج|_خروج
@@ -90,6 +246,7 @@ Startup directory|پوشهٔ شروع|مجلد بدء التشغيل
 User folder only|فقط پوشهٔ کاربر|مجلد المستخدم فقط
 Last visited directory|آخرین مسیر بازدیدشده|آخر مجلد تمت زيارته
 Choose a directory at startup|انتخاب مسیر هنگام شروع|اختر مجلدًا عند بدء التشغيل
+Show folder chooser only at startup|نمایش انتخاب پوشه فقط هنگام شروع برنامه|عرض اختيار المجلد عند بدء التشغيل فقط
 Applies when you launch Rtl Terminal without a specific folder.|برای اجرای RTL Terminal بدون تعیین پوشهٔ مشخص اعمال می‌شود.|يُطبّق عند تشغيل RTL Terminal دون تحديد مجلد.
 Which directory would you like to open?|کدام مسیر را می‌خواهید باز کنید؟|أي مجلد تريد فتحه؟
 Stay in the user folder|در پوشهٔ کاربر بمان|البقاء في مجلد المستخدم
@@ -344,5 +501,81 @@ Zoom out|کوچک‌نمایی|تصغير
 Reset zoom|بازنشانی بزرگ‌نمایی|إعادة تعيين الحجم
 PowerShell 7|پاورشل ۷|PowerShell 7
 Git Bash|گیت بش|Git Bash
+Remove the selected installation? Settings and conversations will be preserved. Close running agent sessions first. Other installations are kept.|نصب انتخاب‌شده حذف شود؟ تنظیمات و گفتگوها حفظ می‌شوند. ابتدا نشست‌های فعال این ابزار را ببندید. نصب‌های دیگر باقی می‌مانند.|هل تريد إزالة التثبيت المحدد؟ سيتم الاحتفاظ بالإعدادات والمحادثات. أغلق جلسات الأداة النشطة أولاً. ستبقى التثبيتات الأخرى.
+Removal requires a verified installation method. Reinstall is supported for npm installations only.|حذف به روش نصب تأییدشده نیاز دارد. نصب مجدد فقط برای نصب‌های npm پشتیبانی می‌شود.|تتطلب الإزالة طريقة تثبيت موثقة. إعادة التثبيت متاحة لتثبيتات npm فقط.
+Doctor|عیب‌یابی|التشخيص
+Diagnosing|در حال عیب‌یابی|جارٍ التشخيص
+Run the agent's own diagnostics in a terminal tab.|اجرای عیب‌یابی خود ابزار در یک تب ترمینال|تشغيل تشخيص الأداة في علامة تبويب طرفية
+Runs the agent's diagnostics. Review its output; completion does not mean all checks passed. No automatic fixes are requested.|عیب‌یابی ابزار اجرا می‌شود. خروجی را بررسی کنید؛ پایان اجرا به معنی موفقیت همه بررسی‌ها نیست. اصلاح خودکار درخواست نمی‌شود.|يُشغّل تشخيص الأداة. راجع المخرجات؛ انتهاء التنفيذ لا يعني نجاح جميع الفحوصات. لن تُطلب إصلاحات تلقائية.
+Diagnostics cancelled. Review the terminal output.|عیب‌یابی لغو شد. خروجی ترمینال را بررسی کنید.|أُلغي التشخيص. راجع مخرجات الطرفية.
+Diagnostics finished with exit code {0}. Review the terminal output for findings.|عیب‌یابی با کد خروج {0} پایان یافت. نتیجه بررسی‌ها را در ترمینال ببینید.|انتهى التشخيص برمز الخروج {0}. راجع نتائج الفحوصات في الطرفية.
+Diagnostics could not complete. Review the terminal output.|عیب‌یابی کامل نشد. خروجی ترمینال را بررسی کنید.|تعذر إكمال التشخيص. راجع مخرجات الطرفية.
+Launch Agent|اجرای ایجنت|تشغيل الوكيل
+Last checked|آخرین بررسی|آخر فحص
+Not installed|نصب نشده|غير مثبت
+The selected agent installation is no longer available. Open Agents to refresh its installation.|نسخه انتخاب‌شده ابزار دیگر در دسترس نیست. برای بررسی دوباره صفحه ایجنت‌ها را باز کنید.|لم يعد تثبيت الوكيل المحدد متاحاً. افتح صفحة الوكلاء لتحديث معلومات التثبيت.
+Agent launch could not be confirmed. Check the current terminal before trying again.|شروع ایجنت قابل تأیید نبود. پیش از تلاش دوباره ترمینال فعلی را بررسی کنید.|تعذر تأكيد تشغيل الوكيل. تحقق من الطرفية الحالية قبل المحاولة مجدداً.
+The agent terminal could not be started.|ترمینال ایجنت راه‌اندازی نشد.|تعذر بدء طرفية الوكيل.
+The agent could not be launched. Other terminals are unaffected.|ایجنت اجرا نشد. سایر ترمینال‌ها بدون تغییر باقی می‌مانند.|تعذر تشغيل الوكيل. لم تتأثر الطرفيات الأخرى.
+AI Setup Doctor|پزشک تنظیمات هوش مصنوعی|فاحص إعداد الذكاء الاصطناعي
+Diagnose runtimes, PATH, WSL, proxies, configs, and AI agent readiness|عیب‌یابی زمان‌های اجرا، PATH، WSL، پروکسی، پیکربندی و آمادگی ایجنت‌ها|تشخيص بيئات التشغيل وPATH وWSL والوكلاء والإعدادات وجاهزية أدوات الذكاء الاصطناعي
+Quick Scan|اسکن سریع|فحص سريع
+Deep Scan|اسکن عمیق|فحص عميق
+Stop|توقف|إيقاف
+Copy Diagnostic Report|کپی گزارش تشخیصی|نسخ تقرير التشخيص
+Diagnostic Report|گزارش تشخیصی|تقرير التشخيص
+Diagnostic Report Preview|پیش‌نمایش گزارش تشخیصی|معاينة تقرير التشخيص
+Usernames, personal paths, and tokens are automatically redacted before copying.|نام کاربری، مسیرهای شخصی و توکن‌ها پیش از کپی به‌صورت خودکار حذف می‌شوند.|تُزال أسماء المستخدمين والمسارات الشخصية والرموز السرية تلقائياً قبل النسخ.
+Diagnostic report copied to clipboard.|گزارش تشخیصی در کلیپ‌بورد کپی شد.|تم نسخ تقرير التشخيص إلى الحافظة.
+All|همه|الكل
+Issues|مشکلات|المشكلات
+Passed|موفق|ناجح
+Warning|هشدار|تحذير
+Not checked|بررسی‌نشده|لم يُفحص
+Not applicable|غیرمرتبط|غير منطبق
+Checking|در حال بررسی|جارٍ الفحص
+All Categories|همه دسته‌ها|جميع الفئات
+System Environment|محیط سیستم‌عامل|بيئة النظام
+Shell Environment|محیط شل‌ها|بيئة الأوامر
+Development Runtimes|زمان‌های اجرا|بيئات التشغيل
+Development Tools|ابزارهای توسعه|أدوات التطوير
+Package Managers|مدیران بسته|مديرو الحزم
+PATH & Environment|PATH و متغیرهای محیطی|PATH ومتغيرات البيئة
+Dependencies|پیش‌نیازها|المتطلبات
+Network|شبکه|الشبكة
+Permissions|دسترسی‌ها|الأذونات
+Configuration|پیکربندی|الإعدادات
+RTL Terminal Integration|یکپارچگی RTL Terminal|تكامل RTL Terminal
+Run Quick Scan or Deep Scan to inspect your AI environment.|برای بررسی محیط هوش مصنوعی، اسکن سریع یا اسکن عمیق را اجرا کنید.|شغّل الفحص السريع أو الفحص العميق لفحص بيئة الذكاء الاصطناعي.
+Running Quick Scan...|در حال اجرای اسکن سریع…|جارٍ تشغيل الفحص السريع…
+Running Deep Scan...|در حال اجرای اسکن عمیق…|جارٍ تشغيل الفحص العميق…
+Scanning...|در حال اسکن…|جارٍ الفحص…
+Quick Scan complete.|اسکن سریع کامل شد.|اكتمل الفحص السريع.
+Deep Scan complete.|اسکن عمیق کامل شد.|اكتمل الفحص العميق.
+Scan cancelled. Partial results are shown below.|اسکن لغو شد. نتایج جزئی در زیر نمایش داده می‌شوند.|تم إلغاء الفحص. النتائج الجزئية معروضة أدناه.
+Scan cancelled.|اسکن لغو شد.|تم إلغاء الفحص.
+No diagnostic items match the current filter.|هیچ مورد تشخیصی با فیلتر فعلی مطابقت ندارد.|لا توجد عناصر تشخيصية مطابقة للمرشح الحالي.
+cached|از کش|مخزن مؤقتاً
+cached · stale|از کش · قدیمی|مخزن مؤقتاً · قديم
+Cached|کش‌شده|مخزن
+Stale cache|کش قدیمی|تخزين قديم
+Required|ضروری|مطلوب
+Recommended|پیشنهادی|موصى به
+Affected|تحت‌تأثیر|المتأثر
+Impact|تأثیر|الأثر
+Problem|مشکل|المشكلة
+Solution|راهکار|الحل
+Environment|محیط|البيئة
+Recheck|بررسی مجدد|إعادة الفحص
+Rechecked|بررسی مجدد انجام شد|تمت إعادة الفحص
+Running repair command in terminal tab...|در حال اجرای فرمان اصلاحی در تب ترمینال…|جارٍ تشغيل أمر الإصلاح في علامة تبويب طرفية…
+Repair command was cancelled. Diagnostics were rechecked.|فرمان اصلاحی لغو شد. بررسی مجدد انجام گردید.|تم إلغاء أمر الإصلاح وأُعيد التحقق.
+Repair command finished. Diagnostics were rechecked and verified.|فرمان اصلاحی پایان یافت و بررسی مجدد انجام شد.|انتهى أمر الإصلاح وأُعيد الفحص والتحقق.
+Repair command exited with code {0}. Review the terminal tab and diagnostic status.|فرمان اصلاحی با کد خروج {0} پایان یافت. تب ترمینال و وضعیت تشخیصی را بررسی کنید.|انتهى أمر الإصلاح برمز الخروج {0}. راجع علامة التبويب وحالة التشخيص.
+Deep Scan will execute lightweight read-only probes inside WSL distribution '{0}', which starts it if currently stopped. Continue?|اسکن عمیق بررسی‌های سبک و فقط‌خواندنی را در توزیع WSL «{0}» اجرا می‌کند که در صورت خاموش‌بودن آن را روشن خواهد کرد. ادامه می‌دهید؟|سيُنفّذ الفحص العميق فحوصات خفيفة للقراءة فقط داخل توزيعة WSL «{0}» مما سيؤدي إلى تشغيلها إن كانت متوقفة. هل تريد المتابعة؟
+Note: This action may require Administrator privileges if targeting protected system directories.|توجه: اگر مسیر هدف سیستمی و محافظت‌شده باشد، این عملیات ممکن است به دسترسی مدیر نیاز داشته باشد.|ملاحظة: قد يتطلب هذا الإجراء صلاحيات المسؤول إذا كان يستهدف مجلدات نظام محمية.
+AI Setup Doctor could not be opened. Other terminals are unaffected.|بازکردن پزشک تنظیمات هوش مصنوعی ممکن نشد. سایر ترمینال‌ها بدون تغییر باقی می‌مانند.|تعذر فتح فاحص إعداد الذكاء الاصطناعي. لم تتأثر الطرفيات الأخرى.
+AI Setup Doctor encountered an error. Refresh or reopen this tab.|پزشک تنظیمات هوش مصنوعی با خطا مواجه شد. صفحه را بازخوانی یا دوباره باز کنید.|واجه فاحص إعداد الذكاء الاصطناعي خطأً. أعد التحميل أو افتح علامة التبويب مجدداً.
+Search...|جست‌وجو…|بحث…
 """;
 }

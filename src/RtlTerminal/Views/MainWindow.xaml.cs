@@ -75,6 +75,7 @@ public partial class MainWindow : Window
         using (StartupPerformance.Measure("MainWindow.Language")) InitializeUiLanguage();
         InitializeWindowStatus();
         InitializeQuickInput();
+        InitializeVoiceTyping();
         InitializeTabDetach();
         InitializeAutoHideMenu();
 #if CLI_TEST_LAB
@@ -142,9 +143,12 @@ public partial class MainWindow : Window
         ContentRendered += StartInitialTerminalAfterRender;
     }
 
+    internal bool OpenDoctorOnFirstRender { get; init; }
+
     private void StartInitialTerminalAfterRender(object? sender, EventArgs e)
     {
         ContentRendered -= StartInitialTerminalAfterRender;
+        if (OpenDoctorOnFirstRender) { AiDoctor_Click(this, new RoutedEventArgs()); return; }
         if (_receivingDetachedTab) return;
         StartupPerformance.Mark("MainWindow.FirstFrameBeforeTerminal");
         Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
@@ -154,10 +158,19 @@ public partial class MainWindow : Window
         }));
     }
 
+    private void BrowseDirectoryMenuItem_Click(object sender, RoutedEventArgs e) => BrowseForDirectory();
+
     private void CreateTerminalTab(
         TerminalProfile profile,
         string? requestedStartupDirectory = null,
-        string? wslDistribution = null) => CreateTerminalTabCore(profile, requestedStartupDirectory, wslDistribution, false);
+        string? wslDistribution = null)
+    {
+        var showChooser = StartupDirectories.ShowChooserForNewTab(AppSettings.LoadStartupDirectoryMode(),
+            AppSettings.LoadDirectoryChooserOnlyAtStartup(), requestedStartupDirectory);
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        CreateTerminalTabCore(profile, showChooser ? home : requestedStartupDirectory, wslDistribution, false);
+        if (showChooser) ShowStartupDirectoryPicker(home);
+    }
 
     private void CreateTerminalTabCore(TerminalProfile profile, string? requestedStartupDirectory, string? wslDistribution, bool backgroundStart)
     {
@@ -175,6 +188,7 @@ public partial class MainWindow : Window
     // Prefer side by side; narrow panes split into a top and bottom pair.
     private void SplitActivePane()
     {
+        if (_activeTab?.InternalContent is not null) return;
         if (_activeTab is null || ActivePane is not { } current)
         {
             CreateTerminalTab(_defaultProfile);
@@ -225,7 +239,7 @@ public partial class MainWindow : Window
     private void StartPane(TerminalPane pane, string? requestedStartupDirectory, bool showIntroduction = true)
         => StartPaneCore(pane, requestedStartupDirectory, showIntroduction, false);
 
-    private async void StartPaneCore(TerminalPane pane, string? requestedStartupDirectory, bool showIntroduction, bool backgroundStart)
+    private async void StartPaneCore(TerminalPane pane, string? requestedStartupDirectory, bool showIntroduction, bool backgroundStart, string? commandOverride = null, Action<ConPtySession?>? started = null)
     {
         using var timing = StartupPerformance.Measure("Terminal.StartPane");
         var startupDirectory = ResolveStartupDirectory(
@@ -245,10 +259,11 @@ public partial class MainWindow : Window
             pane.CancellationTokenSource = new CancellationTokenSource();
             pane.SessionEnded = false;
             string shellCommand;
-            using (StartupPerformance.Measure("Terminal.BuildCommand")) shellCommand = GetProfileCommand(pane.Profile, showIntroduction, pane.WslDistribution, wslDirectory);
+            using (StartupPerformance.Measure("Terminal.BuildCommand")) shellCommand = commandOverride ?? GetProfileCommand(pane.Profile, showIntroduction, pane.WslDistribution, wslDirectory);
             var directory = pane.Profile == TerminalProfile.Wsl ? wslDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : startupDirectory;
             ConPtySession Launch()
             {
+                pane.EnvironmentPathAtStart = TerminalCommandEnvironment.PathIdentity(Environment.GetEnvironmentVariable("PATH") ?? "");
                 ConPtySession session;
                 using (StartupPerformance.Measure("Terminal.CreatePseudoConsole")) session = new ConPtySession(columns, rows);
                 try
@@ -259,8 +274,9 @@ public partial class MainWindow : Window
                 catch { session.Dispose(); throw; }
             }
             var session = backgroundStart ? await Task.Run(Launch) : Launch();
-            if (_windowClosed || !_tabs.Any(tab => tab.Panes.Contains(pane)))
+            if (_windowClosed || pane.CancellationTokenSource is null || pane.CancellationTokenSource.IsCancellationRequested || !_tabs.Any(tab => tab.Panes.Contains(pane)))
             {
+                started?.Invoke(null);
                 // There is no normal output loop yet. Drain during shutdown so
                 // ClosePseudoConsole cannot wait on a full output pipe.
                 var drain = Task.Run(() =>
@@ -275,6 +291,7 @@ public partial class MainWindow : Window
                 return;
             }
             pane.Session = session;
+            started?.Invoke(session);
             if (backgroundStart) QueueViewportResize();
 
             if (pane.Profile != TerminalProfile.Wsl && startupDirectory is not null)
@@ -286,6 +303,7 @@ public partial class MainWindow : Window
         catch (Exception exception)
         {
             if (_windowClosed || !_tabs.Any(tab => tab.Panes.Contains(pane))) return;
+            started?.Invoke(null);
             var errorBuffer = new TerminalBuffer(GetColumns(pane.View), GetRows(pane.View));
             Render(pane, errorBuffer.Process("خطا در اجرای ConPTY:\r\n" + exception.Message));
         }
@@ -337,6 +355,10 @@ public partial class MainWindow : Window
     private void Window_Closed(object? sender, EventArgs e)
     {
         _windowClosed = true;
+        StopAiLaunch();
+        _voiceTyping?.Stop(flush: false);
+        _voiceWorker?.Dispose();
+        foreach (var tab in _tabs) { tab.CommandCancellation?.Cancel(); (tab.InternalContent as IDisposable)?.Dispose(); }
         ContentRendered -= StartInitialTerminalAfterRender;
         UiText.Changed -= ApplyUiLanguage;
         _directoryPollTimer.Stop();
@@ -357,6 +379,7 @@ public partial class MainWindow : Window
         Width = Math.Min(Width, Math.Max(MinWidth, WindowWorkArea.GetAvailableWidth(this) - 32));
         WindowWorkArea.Attach(this, () => IsFullScreen);
         WindowCaptionTheme.UseCompositedFrame(this);
+        ObserveAiEnvironmentChanges();
     }
 
     private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -988,6 +1011,9 @@ public partial class MainWindow : Window
             return;
 
         _macroSettings = settingsWindow.SelectedMacroSettings;
+        AppSettings.SaveVoiceMode(settingsWindow.SelectedVoiceMode);
+        foreach (var window in Application.Current.Windows.OfType<MainWindow>().ToArray())
+            window.ApplyVoiceMode(settingsWindow.SelectedVoiceMode);
         if (_autoHideMenu != settingsWindow.SelectedAutoHideMenu || _hideTabsWithMenu != settingsWindow.SelectedHideTabsWithMenu)
         {
             AppSettings.SaveAutoHideMenu(settingsWindow.SelectedAutoHideMenu, settingsWindow.SelectedHideTabsWithMenu);
@@ -999,6 +1025,7 @@ public partial class MainWindow : Window
         _directoryHistory.SetEnabled(settingsWindow.SelectedDirectoryHistoryEnabled);
         AppSettings.SaveDirectoryOpenMode(settingsWindow.SelectedDirectoryOpenMode);
         AppSettings.SaveStartupDirectoryMode(settingsWindow.SelectedStartupDirectoryMode);
+        AppSettings.SaveDirectoryChooserOnlyAtStartup(settingsWindow.SelectedDirectoryChooserOnlyAtStartup);
         _macroSettings.Save();
         ApplyHistorySize(settingsWindow.SelectedHistorySize);
         ApplyFontSettings(settingsWindow.SelectedSettings);
@@ -1344,6 +1371,9 @@ public partial class MainWindow : Window
         };
 
     private static string GetProfileCommand(TerminalProfile profile, bool showIntroduction = true, string? wslDistribution = null, string? wslDirectory = null)
+        => GetProfileCommandWithLaunch(profile, showIntroduction, wslDistribution, wslDirectory, null);
+
+    private static string GetProfileCommandWithLaunch(TerminalProfile profile, bool showIntroduction, string? wslDistribution, string? wslDirectory, string? launchToken)
     {
         if (profile == TerminalProfile.Wsl) return WslProfiles.CommandLine(wslDistribution, wslDirectory);
         if (profile == TerminalProfile.GitBash)
@@ -1351,7 +1381,7 @@ public partial class MainWindow : Window
             var bashPath = ShellProfiles.GitBashPath ?? "bash.exe";
             return ShellPath.WindowsArgument(bashPath) + " --login -i";
         }
-        const string powerShellDirectoryPrompt = "$global:__RtlOriginalPrompt=$function:prompt; function global:prompt { [Console]::Write(([char]27).ToString()+']9;9;'+$executionContext.SessionState.Path.CurrentFileSystemLocation.ProviderPath+[char]7); $__rtlPrompt=& $global:__RtlOriginalPrompt; [Console]::Write(([char]27).ToString()+']133;B'+[char]7); $__rtlPrompt }; ";
+        var powerShellDirectoryPrompt = (launchToken is null ? "" : ShellLaunchBridge.Bootstrap(launchToken)) + "$global:__RtlOriginalPrompt=$function:prompt; function global:prompt { [Console]::Write(([char]27).ToString()+']9;9;'+$executionContext.SessionState.Path.CurrentFileSystemLocation.ProviderPath+[char]7); $__rtlPrompt=& $global:__RtlOriginalPrompt; [Console]::Write(([char]27).ToString()+']133;B'+[char]7); " + (launchToken is null ? "" : ShellLaunchBridge.ReadySignal) + "$__rtlPrompt }; ";
         var pwshPath = ShellProfiles.PowerShell7Path ?? "pwsh.exe";
         var command =
         !showIntroduction ? profile switch
@@ -1405,7 +1435,7 @@ public partial class MainWindow : Window
         return profile;
     }
 
-    private TerminalPane? ActivePane => _activeTab?.ActivePane;
+    private TerminalPane? ActivePane => _activeTab?.InternalContent is null ? _activeTab?.ActivePane : null;
 
     private TerminalPane? ExplorerTargetPane() => _activeTab is not { } tab ? null :
         tab.Panes.Contains(tab.ActivePane) ? tab.ActivePane : tab.Panes.MaxBy(pane => pane.Number);
@@ -1458,6 +1488,7 @@ public partial class MainWindow : Window
 
     private void ShowTab(TerminalTab tab)
     {
+        DismissStartupDirectoryPicker(restoreFocus: false);
         CloseSearchBar();
         _searchMatches.Clear();
         _currentSearchIndex = -1;
@@ -1507,6 +1538,17 @@ public partial class MainWindow : Window
 
     private void UpdatePaneSizing()
     {
+        // LocationChanged also runs for internal pages. Their terminal scroller
+        // is collapsed (ActualWidth = 0), so treating the entire window width
+        // as terminal chrome would continually increase MinWidth while moving.
+        if (_activeTab?.InternalContent is not null)
+        {
+            MinWidth = 480;
+            return;
+        }
+        // A newly restored terminal has not necessarily completed its first
+        // layout pass yet. Wait for the real viewport before sizing its chrome.
+        if (PaneScroller.ActualWidth <= 0) return;
         var required = _activeTab is null ? new Size(MinimumPaneWidth, MinimumPaneHeight) : MinimumLayoutSize(_activeTab.LayoutRoot);
         var width = PaneScroller.ViewportWidth > 0 ? PaneScroller.ViewportWidth : PaneScroller.ActualWidth;
         var height = PaneScroller.ViewportHeight > 0 ? PaneScroller.ViewportHeight : PaneScroller.ActualHeight;
@@ -1533,8 +1575,15 @@ public partial class MainWindow : Window
                 lock (_renderLock) pane.IsShown = ReferenceEquals(tab, _activeTab);
             }
         PaneHost.Children.Clear();
+        InternalTabContent.Content = _activeTab?.InternalContent;
+        InternalTabContent.Visibility = _activeTab?.InternalContent is null ? Visibility.Collapsed : Visibility.Visible;
+        PaneScroller.Visibility = _activeTab?.InternalContent is null ? Visibility.Visible : Visibility.Collapsed;
         _paneLayoutGrids.Clear();
-        if (_activeTab is null) return;
+        if (_activeTab is null || _activeTab.InternalContent is not null)
+        {
+            UpdatePaneSizing();
+            return;
+        }
         PaneHost.Children.Add(BuildPaneLayout(_activeTab.LayoutRoot));
         UpdatePaneSizing();
         UpdatePaneFrames();
@@ -1656,6 +1705,7 @@ public partial class MainWindow : Window
 
     private void ClosePane(TerminalPane? pane)
     {
+        if (pane is null && _activeTab?.InternalContent is not null) { CloseTab(_activeTab); return; }
         if (pane is null || _tabs.FirstOrDefault(tab => tab.Panes.Contains(pane)) is not { } tab)
             return;
 
@@ -1692,7 +1742,7 @@ public partial class MainWindow : Window
 
     private bool TryJoinTab(TerminalTab? source, bool showMessage)
     {
-        if (source is null || _activeTab is not { } target || ReferenceEquals(source, target))
+        if (source is null || _activeTab is not { } target || ReferenceEquals(source, target) || source.InternalContent is not null || target.InternalContent is not null)
             return false;
 
         if (!_tabs.Contains(source)) return false;
@@ -1741,62 +1791,22 @@ public partial class MainWindow : Window
         RebuildTabStrip();
     }
 
-    private MenuItem CreateTabColorMenu(TerminalTab tab)
-    {
-        var colorMenu = new MenuItem { Header = UiText.Get("Color...") };
-        var palette = new System.Windows.Controls.Primitives.UniformGrid { Columns = 6, Margin = new Thickness(2) };
-        foreach (var (name, color) in TabColors.Palette)
-        {
-            var swatch = new Button
-            {
-                Width = 28, Height = 28, Margin = new Thickness(3), Padding = new Thickness(0),
-                Background = new SolidColorBrush(color), ToolTip = name, Tag = color,
-                BorderBrush = new SolidColorBrush(tab.BackgroundColor == color ? AppTheme.TabAccent : AppTheme.TabSeparator),
-                BorderThickness = new Thickness(tab.BackgroundColor == color ? 3 : 1),
-                Content = tab.BackgroundColor == color ? "✓" : "",
-                Foreground = new SolidColorBrush(TabColors.TextColor(color))
-            };
-            System.Windows.Automation.AutomationProperties.SetName(swatch, $"{name} tab color");
-            swatch.Click += (_, e) =>
-            {
-                e.Handled = true;
-                if (colorMenu.Parent is ContextMenu context) context.IsOpen = false;
-                SetTabColor(tab, color);
-            };
-            palette.Children.Add(swatch);
-        }
-        colorMenu.Items.Add(new MenuItem { Header = palette, StaysOpenOnClick = true, Focusable = false });
-        colorMenu.Items.Add(new Separator());
-        var custom = new MenuItem { Header = UiText.Get("Custom color...") };
-        custom.Click += (_, _) =>
-        {
-            // Open after the menu finishes closing so focus returns to the terminal cleanly.
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
-            {
-                if (!_tabs.Contains(tab)) return;
-                var color = TabColors.ChooseCustom(this, tab.BackgroundColor ?? AppTheme.ActiveTab);
-                if (color is { } selected) SetTabColor(tab, selected);
-            });
-        };
-        var reset = new MenuItem { Header = UiText.Get("Reset color"), IsEnabled = tab.BackgroundColor is not null };
-        reset.Click += (_, _) => SetTabColor(tab, null);
-        colorMenu.Items.Add(custom); colorMenu.Items.Add(reset);
-        return colorMenu;
-    }
+    private MenuItem CreateTabColorMenu(TerminalTab tab) =>
+        ColorPaletteMenu.Create(this, tab.BackgroundColor, color => SetTabColor(tab, color));
 
     private ContextMenu CreateTabContextMenu(TerminalTab tab)
     {
         var menu = new ContextMenu { Style = (Style)FindResource("DarkContextMenuStyle") };
         var split = new MenuItem
         {
-            Header = UiText.Get("Split tab"), Tag = tab,
+            Header = UiText.Get("Split tab"), Tag = tab, IsEnabled = tab.InternalContent is null,
             InputGestureText = _paneShortcuts.Split ? "Ctrl+Shift+D" : ""
         };
         split.Click += SplitTabMenuItem_Click;
         var join = new MenuItem
         {
             Header = UiText.Get("Show side by side with the current tab"),
-            IsEnabled = !ReferenceEquals(tab, _activeTab)
+            IsEnabled = !ReferenceEquals(tab, _activeTab) && tab.InternalContent is null && _activeTab?.InternalContent is null
         };
         join.Click += (_, _) => JoinTab(tab);
         var close = new MenuItem { Header = UiText.Get("Close tab") };
@@ -1811,7 +1821,7 @@ public partial class MainWindow : Window
     {
         JoinTabMenuItem.Items.Clear();
 
-        foreach (var tab in _tabs.Where(tab => !ReferenceEquals(tab, _activeTab)))
+        foreach (var tab in _tabs.Where(tab => !ReferenceEquals(tab, _activeTab) && tab.InternalContent is null && _activeTab?.InternalContent is null))
         {
             var item = new MenuItem { Header = tab.Title };
             item.Click += (_, _) => JoinTab(tab);
@@ -1834,6 +1844,10 @@ public partial class MainWindow : Window
         if (index < 0)
             return;
 
+        if (tab.CommandCancellation is { IsCancellationRequested: false } &&
+            UiText.Show(this, "Stop the running operation and close this tab?", "AI Agents", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        tab.CommandCancellation?.Cancel();
+        (tab.InternalContent as IDisposable)?.Dispose();
         var wasActive = ReferenceEquals(tab, _activeTab);
         foreach (var pane in tab.Panes) pane.IsShown = false;
         _tabs.RemoveAt(index);
@@ -1873,9 +1887,11 @@ public partial class MainWindow : Window
         {
             var isActive = ReferenceEquals(tab, _activeTab);
             var chromeColor = ((SolidColorBrush)FindResource("TitleBarBrush")).Color;
-            Color? displayColor = isActive && _autoHideMenu
-                ? ((SolidColorBrush)FindResource(_hideTabsWithMenu ? "ToolbarBrush" : "TerminalBackgroundBrush")).Color
-                : tab.BackgroundColor is { } tabColor ? TabColors.DisplayColor(tabColor, isActive, chromeColor) : null;
+            Color? displayColor = tab.BackgroundColor is { } tabColor
+                ? TabColors.DisplayColor(tabColor, isActive, chromeColor)
+                : isActive && _autoHideMenu
+                    ? ((SolidColorBrush)FindResource(_hideTabsWithMenu ? "ToolbarBrush" : "TerminalBackgroundBrush")).Color
+                    : null;
             var customText = displayColor is { } background ? new SolidColorBrush(TabColors.TextColor(background)) : null;
             var panel = new DockPanel { Height = 28 };
             var closeButton = new Button
@@ -1897,7 +1913,11 @@ public partial class MainWindow : Window
             DockPanel.SetDock(closeButton, Dock.Right);
             panel.Children.Add(closeButton);
             var label = new DockPanel();
-            var icon = CreateProfileIcon(tab.Profile);
+            FrameworkElement icon = tab.CommandVerified is { } verified
+                ? new TextBlock { Text = verified ? "✓" : "!", Foreground = verified ? Brushes.MediumSeaGreen : Brushes.IndianRed, FontWeight = FontWeights.Bold, Width = 16, VerticalAlignment = VerticalAlignment.Center }
+                : tab.InternalContent is not null
+                    ? new TextBlock { Text = "✦", Width = 16, VerticalAlignment = VerticalAlignment.Center }
+                    : CreateProfileIcon(tab.Profile);
             icon.Margin = new Thickness(0,0,8,0);
             DockPanel.SetDock(icon, Dock.Left);
             label.Children.Add(icon);
@@ -2370,6 +2390,8 @@ public partial class MainWindow : Window
             }
             var snapshot = buffer.Process(output);
             var window = pane.Window ?? this;
+            Volatile.Write(ref pane.LastOutputTick, Environment.TickCount64);
+            if (Volatile.Read(ref window._aiPreparationQueued) == 0 && (buffer.QuickInputMode.Ready || pane.Profile is TerminalProfile.Wsl or TerminalProfile.GitBash)) window.QueueAiPreparation(pane);
             if (buffer.ConsumePendingBells() > 0 && !window._windowClosed)
                 window._terminalBell.Notify(window._bellWindowActive);
             pane.Playback?.Observe(snapshot);
@@ -2385,6 +2407,7 @@ public partial class MainWindow : Window
                 window.QueueRender(pane, snapshot);
         }
         pane.SessionEnded = true;
+        pane.CommandEnded?.Invoke();
         pane.Playback?.Close();
     }
 
@@ -2614,6 +2637,9 @@ public partial class MainWindow : Window
         public PaneLayout LayoutRoot { get; set; } = new(pane);
         public List<TerminalPane> Panes { get; } = [pane];
         public TerminalPane ActivePane { get; set; } = pane;
+        public FrameworkElement? InternalContent { get; init; }
+        public CancellationTokenSource? CommandCancellation { get; set; }
+        public bool? CommandVerified { get; set; }
         public Color? BackgroundColor { get; set; }
         public string? CustomTitle { get; set; }
         public TerminalProfile Profile => ActivePane.Profile;
@@ -2642,7 +2668,11 @@ public partial class MainWindow : Window
         public string? LastHistoryDirectory { get; set; }
         public bool DirectoryPollPending { get; set; }
         public volatile bool SessionEnded;
+        public Action? CommandEnded;
         public bool HasUserInput { get; set; }
+        public string ShellLaunchToken { get; } = Guid.NewGuid().ToString("N");
+        public string? EnvironmentPathAtStart { get; set; }
+        public long LastOutputTick;
 #if CLI_TEST_LAB
         public IDisposable? CliLabLifetime { get; set; }
 #endif

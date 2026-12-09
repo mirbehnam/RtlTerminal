@@ -22,7 +22,9 @@
 
     <Description>RTL-enabled terminal for Persian language users.</Description>
 
-    <Version>1.1.11</Version>
+    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
+
+    <Version>1.1.12</Version>
 
     <Nullable>enable</Nullable>
 
@@ -40,6 +42,10 @@
     <Compile Remove="Diagnostics/CliLab/**/*.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\..\LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Include="..\..\COPYRIGHT.txt" Link="COPYRIGHT.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Windows.Console.ConPTY" Version="1.25.260930003" GeneratePathProperty="true" ExcludeAssets="build;runtime;native" />
     <Content Include="$(PkgMicrosoft_Windows_Console_ConPTY)/runtimes/win-x64/native/conpty.dll" Link="ConPty/x64/conpty.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />

@@ -79,6 +79,25 @@ internal static class TuiCompatibility
         }
         finally { CloseHandle(snapshot); }
     }
+    internal static bool HasNoChildren(int rootProcessId)
+    {
+        if (rootProcessId <= 0) return false;
+        var snapshot = CreateToolhelp32Snapshot(2, 0);
+        if (snapshot == new IntPtr(-1)) return false;
+        try
+        {
+            var entry = new Entry { Size = (uint)Marshal.SizeOf<Entry>() }; var found = false;
+            if (!Process32FirstW(snapshot, ref entry)) return false;
+            do
+            {
+                if (entry.Parent == (uint)rootProcessId) return false;
+                if (entry.Id == (uint)rootProcessId) found = true;
+            } while (Process32NextW(snapshot, ref entry));
+            return found;
+        }
+        finally { CloseHandle(snapshot); }
+    }
+
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct Entry
     {

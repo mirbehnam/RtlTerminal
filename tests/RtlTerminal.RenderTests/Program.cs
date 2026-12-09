@@ -19,6 +19,29 @@ internal static partial class Program
     }
     private static void Run()
     {
+        if (Environment.GetCommandLineArgs().Contains("--ai-agents-tests")) { CheckAiUi(); CheckAiAutoUpdates(); CheckAiCommandHost(); CheckAiCore().GetAwaiter().GetResult(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--ai-doctor-tests")) { CheckDoctorUi(); CheckAgentFailureFeedback(); CheckDoctorWindowMovement(); CheckDoctorDependencyLogic().GetAwaiter().GetResult(); CheckDoctorFaultIsolationAndCache().GetAwaiter().GetResult(); CheckDoctorNetworkConfigPrivacy().GetAwaiter().GetResult(); CheckDoctorRemediationAndConPty(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--ai-launch-tests")) { CheckAgentLaunchUi(); if (ShellProfiles.IsPowerShell7Available) CheckAgentLaunchUi("PowerShell7"); CheckAgentLaunchCore().GetAwaiter().GetResult(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--ai-shell-benchmark")) { BenchmarkShellLaunch().GetAwaiter().GetResult(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--shell-profile-tests")) { if (Application.Current is null) _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; AppTheme.Apply(AppThemeKind.Dark); CheckWslProfiles(); CheckShellProfiles(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--ai-detection-probe")) { ProbeAiDetection().GetAwaiter().GetResult(); return; }
+        var voiceWorker = Array.IndexOf(Environment.GetCommandLineArgs(), "--voice-worker-fixture");
+        if (voiceWorker >= 0)
+        {
+            Environment.ExitCode = VoiceWorker.Run(Environment.GetCommandLineArgs()[voiceWorker + 1],
+                Environment.GetCommandLineArgs()[voiceWorker + 2]);
+            return;
+        }
+        if (Environment.GetCommandLineArgs().Contains("--voice-input-tests"))
+        {
+            CheckVoiceDialog();
+            CheckVoiceInput().GetAwaiter().GetResult();
+            return;
+        }
+        var voiceProbe = Array.IndexOf(Environment.GetCommandLineArgs(), "--voice-cpu-probe");
+        if (voiceProbe >= 0) { ProbeVoiceCpu(Environment.GetCommandLineArgs().Skip(voiceProbe + 1).ToArray()); return; }
+        var voiceInstall = Array.IndexOf(Environment.GetCommandLineArgs(), "--voice-install-probe");
+        if (voiceInstall >= 0) { ProbeVoiceInstall(Environment.GetCommandLineArgs().Skip(voiceInstall + 1).ToArray()); return; }
         if (Environment.GetCommandLineArgs().Contains("--cli-lab-tests")) { CheckCliLab(); return; }
 #if CLI_TEST_LAB
         if (Environment.GetCommandLineArgs().Contains("--agent-screenshots")) { CaptureAgentScreenshots(); return; }
@@ -30,6 +53,7 @@ internal static partial class Program
         if (Environment.GetCommandLineArgs().Contains("--claude-ui-probe")) { ProbeClaudeUi(); return; }
         if (Environment.GetCommandLineArgs().Contains("--claude-layout-tests")) { CheckClaudeLayout(); return; }
         if (Environment.GetCommandLineArgs().Contains("--opentui-probe")) { ProbeOpenTuiPersian(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--tab-color-tests")) { CheckTabMenusAndColors(); return; }
         if (Environment.GetCommandLineArgs().Contains("--tab-history-tests")) { CheckTabHistoryFeatures(); return; }
         if (Environment.GetCommandLineArgs().Contains("--quick-input-fluent-tests")) { CheckQuickInputFluent(); return; }
         if (Environment.GetCommandLineArgs().Contains("--net10-tests")) { CheckNet10Compatibility(); return; }
@@ -47,6 +71,7 @@ internal static partial class Program
         if (Environment.GetCommandLineArgs().Contains("--proxy-operation-tests")) { CheckProxyOperations(Environment.GetCommandLineArgs().Contains("--visuals")); return; }
         if (Environment.GetCommandLineArgs().Contains("--proxy-tests")) { CheckProxyManager(); return; }
         if (Environment.GetCommandLineArgs().Contains("--startup-directory-tests")) { CheckStartupDirectories(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--browse-directory-tests")) { CheckBrowseDirectory(); return; }
         if (Environment.GetCommandLineArgs().Contains("--shortcut-guide-tests")) { CheckShortcutGuide(); return; }
         if (Environment.GetCommandLineArgs().Contains("--macro-child")) { MacroTests.Child(); return; }
         if (Environment.GetCommandLineArgs().Contains("--tab-rename-smoke"))
@@ -80,6 +105,7 @@ internal static partial class Program
         CheckProxyOperations();
         CheckProxyLanguages();
         CheckStartupDirectories();
+        CheckBrowseDirectory();
         CheckShortcutGuide();
         CheckUiLanguages();
         CheckWindowStatus();

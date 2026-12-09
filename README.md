@@ -7,12 +7,23 @@
   <p><a href="#english">English</a> · <a href="#فارسی">فارسی</a> · <a href="#العربية">العربية</a></p>
   <p><strong><a href="https://github.com/mirbehnam/RtlTerminal/releases/latest">Download for Windows · دانلود برای ویندوز · تنزيل لويندوز</a></strong></p>
   <p><a href="https://mirbehnam.github.io/RtlTerminal/">Website</a> · <a href="https://github.com/mirbehnam/RtlTerminal/issues">Report an issue</a> · <a href="LICENSE">GPLv3</a></p>
+  <p><a href="https://reymit.ir/mirbehnam?int"><img src="docs/assets/support-button.svg" width="280" height="77" alt="Support Rtl Terminal — help keep development moving forward"></a></p>
   <a href="screenshots/claude-code.png"><img src="screenshots/claude-code.png" width="960" alt="Rtl Terminal running Claude Code with the menu hidden and the tab bar visible, displaying right-to-left Persian and Arabic alongside English"></a>
 </div>
 
 ## English
 
 **Rtl Terminal** is an open-source terminal emulator for Windows by **behnamapps**. It brings readable Persian and Arabic text to PowerShell, Command Prompt and WSL, with Smart RTL handling mixed text, numbers and punctuation alongside terminal colors and interactive applications.
+
+<p align="center">
+  <a href="https://reymit.ir/mirbehnam?int"><img src="docs/assets/support-rtl-terminal.png" width="72" height="72" alt="Support RTL Terminal development"></a>
+</p>
+
+> **Help keep RTL Terminal moving forward**
+>
+> Your support helps me dedicate more time to RTL Terminal, fix bugs, and keep building the features you need. Every contribution makes a difference.
+>
+> **[Donate to support continued development](https://reymit.ir/mirbehnam?int)**
 
 ### Screenshots
 
@@ -36,11 +47,14 @@ Download `RtlTerminal-Setup-…-x64.exe` from the [latest release](https://githu
 
 ### Features
 
+- **AI Agents.** Manage coding CLIs under **AI → Agents**, or use **AI → Launch Agent** to start an installed agent in a suitable terminal. Cached results appear first; discovery stays off the startup path. [Details and supported methods](docs/ai-agents.md).
 - **Quick Input.** Write multiline text with image/file tokens in a native editor using `Ctrl+Shift+Space`; Insert or Send to the captured pane, with in-memory drafts and safe-paste checks. [Guide](docs/quick-input.md).
+- **Voice input.** Use the microphone beside Quick Input to record on your device. By default, a 1.5-second pause sends completed speech for transcription while recording continues. Use Nava Q5 for Persian or Phonon 2.5 ONNX for multilingual dictation.
 - **Readable mixed text.** Smart RTL displays Persian, Arabic and English together, with word wrapping and ANSI, 256-color and true-color support.
 - **Tabs and split panes.** Run PowerShell, Command Prompt and installed WSL distributions; split the active pane, combine tabs, rename them and assign tab colors.
 - **Terminal macros.** Record commands and interactive keys, edit steps and replay with pause, resume or single-step controls. Files are encrypted, with optional password protection and sensitive inputs requested at runtime.
 - **Directory history.** See the active pane's folder, open it in Explorer and revisit recent locations. The menu shows 20 directories; searchable history holds up to 200 and can be cleared or disabled.
+- **Browse for a directory.** Pick any folder with the native Windows picker from **File → Open directory…**, the startup chooser or the directory history window.
 - **Proxy Manager.** Inspect Environment, Windows System and WinHTTP settings, Set or Clear a selected scope, optionally include supported developer tools, and restore from ten encrypted configuration snapshots.
 - **Personalization.** Preview light and dark themes, choose from six built-in terminal fonts, three optional GitHub font downloads, or your installed fonts, and use English, Persian or Arabic interface text without changing the layout direction.
 - **Output and sharing.** Open a local HTML preview of the current page, recent content or retained history, or export the session as UTF-8 text.
@@ -55,6 +69,12 @@ Tabs shrink to fit before showing scroll arrows; scrolling does not change the a
 Open **Edit → Settings** for fonts, themes, history and macro preferences. **Help → LANGUAGE** changes the interface language. The eye button on the toolbar opens the browser preview.
 
 Open **Tools → Proxy Manager** to manage an existing proxy service. Fields stay empty unless settings already exist; enter your own host and port. Its **Help** button provides a short guide. Developer-tool changes are off by default, and a green status indicates configured settings, not a connection test.
+
+Voice input downloads model and CPU runtime files on demand into `%LOCALAPPDATA%\RtlTerminal\Voice`. Paused downloads reuse completed blocks. Recording and transcription run offline after setup. Nava uses the [Nimruz GGML export](https://huggingface.co/Nimruz/Nava-ggml) with [whisper.cpp](https://github.com/ggml-org/whisper.cpp). Phonon uses [Enrique Aguirre’s ONNX export](https://huggingface.co/enriqueag/phonon-2.5-onnx) of [Fermion Research’s Phonon 2.5](https://huggingface.co/FermionResearch/Phonon-2.5), derived from NVIDIA Parakeet TDT and licensed CC BY 4.0.
+
+Use **Voice input → Advanced settings** to select the existing Nava Q5 `.bin` or the Phonon folder containing `encoder.exact2x2.onnx`, `decoder_joint.int8.onnx` and `vocab.txt`. RTL Terminal verifies them and uses them in place. For offline setup, choose a folder with the matching CPU runtime archives before browsing for the model.
+
+**Ctrl+Shift+Alt+H** toggles recording in the Voice input window or voice typing in the focused terminal pane or editable text field. Recognized text is inserted without pressing Enter. Advanced settings lets you adjust the pause before transcription and the minimum speech level (−37 dB by default).
 
 | Action | Shortcut |
 | --- | --- |
@@ -71,7 +91,7 @@ With no text selected, `Ctrl+C` interrupts the running command. Pane shortcuts c
 
 ### Guides and support
 
-[Fonts](docs/fonts.md) · [Macros](docs/macros.md) · [Directory history](docs/directory-history.md) · [WSL](docs/wsl-behavior.md) · [Interface languages](docs/ui-language.md) · [Proxy Manager and recovery](docs/proxy-manager.md)
+[Fonts](docs/fonts.md) · [Macros](docs/macros.md) · [Directory history](docs/directory-history.md) · [Browse for a directory](docs/browse-directory.md) · [WSL](docs/wsl-behavior.md) · [Interface languages](docs/ui-language.md) · [Proxy Manager and recovery](docs/proxy-manager.md)
 
 For rendering issues, include your Windows version, shell, command, expected result and a screenshot in an [issue](https://github.com/mirbehnam/RtlTerminal/issues). Smart RTL handles automatically wrapped text; application-defined line breaks and full-screen terminal layouts are preserved. Rendering can vary between CLI applications.
 
@@ -94,6 +114,7 @@ For rendering issues, include your Windows version, shell, command, expected res
 - **تب‌ها و پنل‌های مجزا:** اجرای PowerShell، Command Prompt و توزیع‌های نصب‌شدهٔ WSL، تقسیم پنل فعال، ترکیب تب‌ها، تغییر نام و رنگ تب.
 - **ماکروهای ترمینال:** ضبط فرمان‌ها و کلیدهای تعاملی، ویرایش مراحل و اجرای مجدد با امکان مکث، ادامه و اجرای گام‌به‌گام. فایل‌ها رمزگذاری می‌شوند و می‌توان برایشان رمز مستقل تعیین کرد یا ورودی‌های حساس را هنگام اجرا پرسید.
 - **تاریخچهٔ پوشه‌ها:** نمایش پوشهٔ پنل فعال، بازکردن آن در اکسپلورر و بازگشت به مسیرهای اخیر. منو ۲۰ مسیر و پنجرهٔ جست‌وجو تا ۲۰۰ مسیر را نمایش می‌دهد؛ تاریخچه قابل پاک‌کردن و غیرفعال‌کردن است.
+- **انتخاب پوشه:** انتخاب هر پوشه با پنجرهٔ بومی ویندوز از **File → Open directory…**، صفحهٔ شروع یا پنجرهٔ تاریخچهٔ پوشه‌ها.
 - **مدیریت پراکسی:** مشاهدهٔ تنظیمات Environment، Windows System و WinHTTP، تنظیم یا پاک‌کردن محدودهٔ انتخابی، پشتیبانی اختیاری از ابزارهای توسعه و بازیابی از ده نسخهٔ پشتیبان رمزگذاری‌شده.
 - **شخصی‌سازی محیط:** تم‌های روشن و تیره با پیش‌نمایش، انتخاب از ۶ فونت داخلی و ۳ فونت قابل دانلود از گیت‌هاب یا فونت‌های نصب‌شده و رابط فارسی، انگلیسی یا عربی بدون تغییر جهت چیدمان.
 - **ذخیره و نمایش خروجی:** پیش‌نمایش HTML محلی از صفحهٔ فعلی، محتوای اخیر یا کل سابقهٔ نگه‌داری‌شده و ذخیرهٔ جلسه به‌صورت متن UTF-8.
@@ -147,6 +168,7 @@ For rendering issues, include your Windows version, shell, command, expected res
 - **علامات تبويب وأجزاء مستقلة:** تشغيل PowerShell وCommand Prompt وتوزيعات WSL المثبّتة، مع تقسيم الجزء النشط ودمج العلامات وتغيير أسمائها وألوانها.
 - **ماكرو الطرفية:** تسجيل الأوامر والمفاتيح التفاعلية، وتحرير الخطوات وإعادة تشغيلها مع الإيقاف المؤقت والمتابعة والتنفيذ خطوة بخطوة. تُشفّر الملفات مع كلمة مرور اختيارية وإمكانية طلب المدخلات الحساسة أثناء التشغيل.
 - **سجل المجلدات:** عرض مجلد الجزء النشط وفتحه في المستكشف والعودة إلى المجلدات الأخيرة. تعرض القائمة 20 موقعاً، وتتيح نافذة البحث الوصول إلى 200 موقع مع مسح السجل أو تعطيله.
+- **استعراض مجلد:** اختيار أي مجلد عبر منتقي Windows الأصلي من **File → Open directory…** أو شاشة البدء أو نافذة سجل المجلدات.
 - **إدارة الوكيل:** عرض إعدادات Environment وWindows System وWinHTTP، وتعيين النطاق المحدد أو مسحه، مع أدوات تطوير اختيارية واستعادة من عشر لقطات إعدادات مشفرة.
 - **التخصيص:** سمات فاتحة وداكنة مع معاينة، وستة خطوط طرفية مضمّنة وثلاثة خطوط اختيارية تُنزّل من GitHub إلى جانب الخطوط المثبّتة، وواجهة عربية أو فارسية أو إنجليزية دون تغيير اتجاه التخطيط.
 - **حفظ المخرجات وعرضها:** معاينة HTML محلية للصفحة الحالية أو المحتوى الأخير أو السجل المحتفظ به، وتصدير الجلسة كنص UTF-8.
@@ -204,4 +226,4 @@ Bug reports, translations and pull requests are welcome.
 
 ## License
 
-Created by **Behnam Tajadini · behnamapps**. Licensed under the [GNU General Public License v3](LICENSE).
+Created by **Behnam Tajadini · behnamapps**. Licensed exclusively under the [GNU General Public License v3.0 only (GPL-3.0-only)](LICENSE).

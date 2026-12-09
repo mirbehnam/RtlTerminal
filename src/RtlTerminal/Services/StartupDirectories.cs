@@ -6,6 +6,9 @@ public enum StartupDirectoryMode { Default, LastDirectory, ChooseDirectory }
 
 public static class StartupDirectories
 {
+    internal static bool ShowChooserForNewTab(StartupDirectoryMode mode, bool onlyAtStartup, string? explicitPath) =>
+        mode == StartupDirectoryMode.ChooseDirectory && !onlyAtStartup && explicitPath is null;
+
     public static string? Resolve(string? requested, string? argument, string? currentDirectory, string applicationDirectory, string userDirectory)
     {
         if (Existing(requested) is { } explicitDirectory) return explicitDirectory;

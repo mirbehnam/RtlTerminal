@@ -13,6 +13,7 @@ AppId={{A5BC0F01-F4CD-49C4-B85F-8B88ACDC4416}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher={#AppPublisher}
+LicenseFile=..\LICENSE
 DefaultDirName={autopf}\behnamapps\Rtl Terminal
 DefaultGroupName=Rtl Terminal
 UninstallDisplayName=Rtl Terminal
@@ -37,6 +38,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"
 
 [Files]
+Source: "{#PublishDirectory}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#PublishDirectory}\COPYRIGHT.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PublishDirectory}\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PublishDirectory}\ConPty\*"; DestDir: "{app}\ConPty"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#PublishDirectory}\Assets\Fonts\*"; DestDir: "{app}\Assets\Fonts"; Flags: ignoreversion recursesubdirs createallsubdirs

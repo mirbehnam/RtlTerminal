@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Threading;
 
@@ -42,13 +43,22 @@ public partial class MainWindow
         QuickInputButton.Opacity = 1;
     }
     private void QuickInput_Click(object sender, RoutedEventArgs e) => OpenQuickInput();
-    private void OpenQuickInput()
+    private void OpenQuickInput() => ShowQuickInput(null);
+
+    private void ShowQuickInput(string? dictatedText)
     {
         if (_quickWindow != null) { _quickWindow.Activate(); return; }
         var pane = ActivePane; var session = pane?.Session; var id = session?.SessionId ?? "no-session";
         if (!_quickDrafts.TryGetValue(id, out var draft)) _quickDrafts[id] = draft = new QuickInputDraft();
         draft.Title = pane?.Title ?? "Quick Input";
         draft.Editor.FontSize = Math.Max(17, (pane?.View.FontSize ?? 16) + 1);
+        if (!string.IsNullOrEmpty(dictatedText))
+        {
+            var end = draft.Editor.Document.ContentEnd.GetInsertionPosition(LogicalDirection.Backward);
+            draft.Editor.Selection.Select(end, end);
+            var separator = draft.Text(_ => " ").Length > 0 ? Environment.NewLine : "";
+            draft.InsertText(separator + dictatedText);
+        }
         bool Valid() => pane != null && session != null && ReferenceEquals(pane.Session, session) && !pane.SessionEnded && _tabs.Any(t => t.Panes.Contains(pane));
         var activeIds = _tabs.SelectMany(t => t.Panes).Select(p => p.Session?.SessionId).ToHashSet();
         var orphans = _quickDrafts.Where(p => p.Key != id && !activeIds.Contains(p.Key)).Select(p => KeyValuePair.Create(p.Value.Title, p.Value));
