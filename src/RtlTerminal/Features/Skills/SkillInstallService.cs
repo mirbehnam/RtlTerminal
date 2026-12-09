@@ -78,14 +78,18 @@ internal sealed class SkillInstallService
             var root = Path.GetFullPath(target.Root); NoLinks(root);
             Directory.CreateDirectory(root); NoLinks(root);
             var destination = Path.Combine(root, skill.Name);
+            SkillIntegrity.Require(!records.Any(r => string.Equals(r.Destination, destination, StringComparison.OrdinalIgnoreCase)), "A managed or interrupted installation already owns this destination. Inspect its record first.");
             SkillIntegrity.Require(!Directory.Exists(destination) && !File.Exists(destination), "Destination already exists. Existing skills are never adopted or overwritten.");
             var id = Guid.NewGuid().ToString("N"); var staging = Path.Combine(root, ".rtl-stage-" + id);
             var record = new SkillInstallRecord(id, skill.Id, skill.DisplayName, skill.Publisher, skill.SourceIdentity, skill.Revision, skill.ContentId,
                 catalogVersion, target.AgentId, "Windows", "User", destination, DateTimeOffset.UtcNow, skill.Integrity.Clone(), "Pending");
-            Directory.CreateDirectory(staging);
             var moved = false; var journaled = false;
             try
             {
+                // Persist ownership before creating even a partial staging tree.
+                await SaveAsync(records.Append(record), ct).ConfigureAwait(false); journaled = true;
+                Directory.CreateDirectory(staging);
+                await File.WriteAllTextAsync(Path.Combine(staging, ".rtl-terminal-managed"), id, ct).ConfigureAwait(false);
                 foreach (var file in skill.Integrity.Array("manifest"))
                 {
                     ct.ThrowIfCancellationRequested(); progress?.Report(file.Text("path"));
@@ -96,11 +100,9 @@ internal sealed class SkillInstallService
                     var path = Child(staging, file.Text("path")); Directory.CreateDirectory(Path.GetDirectoryName(path)!); NoLinks(path);
                     await File.WriteAllBytesAsync(path, response.Bytes, ct).ConfigureAwait(false);
                 }
-                await File.WriteAllTextAsync(Path.Combine(staging, ".rtl-terminal-managed"), id, ct).ConfigureAwait(false);
                 await VerifyAsync(record with { Destination = staging }, ct, validateDestination: false).ConfigureAwait(false);
                 // Durable intent precedes publish. Interrupted intents remain visible
                 // in Installed and are never silently adopted or removed.
-                await SaveAsync(records.Append(record), ct).ConfigureAwait(false); journaled = true;
                 ct.ThrowIfCancellationRequested(); NoLinks(root); NoLinks(destination);
                 Directory.Move(staging, destination); moved = true;
                 await VerifyAsync(record, ct).ConfigureAwait(false);

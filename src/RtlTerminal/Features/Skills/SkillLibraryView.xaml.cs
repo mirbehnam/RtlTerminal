@@ -256,7 +256,8 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         foreach (var record in items)
         {
             var panel = new StackPanel(); panel.Children.Add(Text(record.Name, 18, true, literal: true));
-            panel.Children.Add(Text($"{record.Publisher} · {record.AgentId} · {record.Environment} · {record.Scope} · {record.State}", 12, literal: true));
+            panel.Children.Add(Text($"{record.Publisher} · {record.AgentId} · {record.Environment} · {record.Scope} · {UiText.Get(record.State)}", 12, literal: true));
+            panel.Children.Add(Text(record.Verification, 11));
             panel.Children.Add(CopyableText.Create(record.Destination, toast, true));
             panel.Children.Add(Text(UiText.Get("Installed at") + " " + record.InstalledAt.ToLocalTime().ToString("g"), 11, literal: true));
             panel.Children.Add(CopyableText.Create(record.Revision, toast, true));
@@ -275,7 +276,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
     private void RenderDetail(SkillEntry entry)
     {
         Body.Children.Add(Action("Back", () => { detail = null; target = null; Render(); return Task.CompletedTask; }));
-        Body.Children.Add(Heading(entry.DisplayName)); Body.Children.Add(Text(entry.Publisher + "  ·  " + CategoryName(entry.Category) + "  ·  " + entry.Status, 13, literal: true));
+        Body.Children.Add(Heading(entry.DisplayName)); Body.Children.Add(Text(entry.Publisher + "  ·  " + CategoryName(entry.Category) + "  ·  " + UiText.Get(entry.Status), 13, literal: true));
         Body.Children.Add(Text(entry.Description, 15, literal: true));
         Body.Children.Add(Text(string.Join("   ", entry.Data.Array("tags").Select(t => t.GetString())), 12, literal: true));
         var links = new WrapPanel { Margin = new Thickness(0, 10, 0, 10) };
@@ -291,7 +292,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         }
         installPanel.Children.Add(targets);
         var reason = SkillInstallService.BlockReason(entry);
-        if (reason is not null) installPanel.Children.Add(Text(reason, 12, literal: true));
+        if (reason is not null) installPanel.Children.Add(Text(reason, 12));
         if (target is not null)
         {
             installPanel.Children.Add(CopyableText.Create(Path.Combine(target.Root, entry.Name), toast, true));

@@ -89,10 +89,14 @@ internal static partial class Program
         try
         {
             Directory.CreateDirectory(directory);
+            var orphan = Path.Combine(directory, "catalog-cache.json.tmp-" + Guid.NewGuid().ToString("N"));
+            await File.WriteAllTextAsync(orphan, "interrupted write"); File.SetLastWriteTimeUtc(orphan, DateTime.UtcNow.AddDays(-2));
+            var unrelated = Path.Combine(directory, "unrelated.txt"); await File.WriteAllTextAsync(unrelated, "preserve");
             await File.WriteAllBytesAsync(Path.Combine(directory, "catalog-cache.json"), Encoding.UTF8.GetBytes("{broken"));
             await File.WriteAllBytesAsync(Path.Combine(directory, "catalog-cache.backup.json"), JsonSerializer.SerializeToUtf8Bytes(fixture, SkillJson.Options));
             using (var recovered = new SkillCatalogService(directory, new SkillFixtureTransport(fixture) { Fail = true }))
                 if ((await recovered.CachedAsync(CancellationToken.None))?.Bundle.Commit != fixture.Commit) throw new Exception("Backup recovery failed.");
+            if (File.Exists(orphan) || !File.Exists(unrelated)) throw new Exception("Orphan cache cleanup crossed its ownership boundary.");
             await File.WriteAllTextAsync(Path.Combine(directory, "catalog-cache.json"), "{\"snapshot\":null,\"files\":null,\"commit\":null}");
             using (var recovered = new SkillCatalogService(directory, new SkillFixtureTransport(fixture) { Fail = true }))
                 if ((await recovered.CachedAsync(CancellationToken.None))?.Bundle.Commit != fixture.Commit) throw new Exception("Malformed cache envelope prevented backup recovery.");
@@ -128,6 +132,10 @@ internal static partial class Program
             node["license"]!["path"] = "skills/sample/SKILL.md";
             node["source"]!["integrity"] = JsonSerializer.SerializeToNode(new { algorithm = "sha256-tree-v1", scope = "skill-root", entryPointHash = SkillIntegrity.Hash(bytes), contentId = SkillIntegrity.TreeHash(manifest), fileCount = 1, totalBytes = bytes.Length, symlinkCount = 0, submoduleCount = 0, manifest = new[] { entry }, externalPathReferences = System.Array.Empty<string>() });
             var skill = new SkillEntry(SkillJson.Parse(Encoding.UTF8.GetBytes(node.ToJsonString())));
+            var collision = node.DeepClone();
+            collision["source"]!["integrity"]!["manifest"] = JsonSerializer.SerializeToNode(new[] { entry, entry with { path = "Folder/a" }, entry with { path = "folder/b" } });
+            collision["source"]!["integrity"]!["fileCount"] = 3;
+            if (SkillInstallService.BlockReason(new SkillEntry(SkillJson.Parse(Encoding.UTF8.GetBytes(collision.ToJsonString()))))?.Contains("collision", StringComparison.OrdinalIgnoreCase) != true) throw new Exception("Case-insensitive directory collision accepted.");
             var transport = new ContentTransport(bytes);
             var service = new SkillInstallService(transport, Path.Combine(root, "data"), Path.Combine(root, "home"));
             var target = service.Target("claude")!;

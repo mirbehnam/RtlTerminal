@@ -35,11 +35,22 @@ internal static class SkillIntegrity
         Require(Commit(skill.Revision) && integrity.Text("algorithm") == "sha256-tree-v1" && integrity.Text("scope") == "skill-root", "Unsupported skill integrity contract.");
         Require(entries.Length is > 0 and <= 2048 && entries.Length == integrity.GetProperty("fileCount").GetInt32(), "Invalid skill file inventory.");
         var names = new HashSet<string>(forWindowsInstall ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var casing = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         long total = 0;
         foreach (var m in entries)
         {
             var path = m.Text("path");
-            if (forWindowsInstall) SafePath(path);
+            if (forWindowsInstall)
+            {
+                SafePath(path); Require(path != ".rtl-terminal-managed", "Reserved management marker name.");
+                var prefix = "";
+                foreach (var segment in path.Split('/'))
+                {
+                    prefix = prefix == "" ? segment : prefix + "/" + segment;
+                    Require(!casing.TryGetValue(prefix, out var existing) || existing == prefix, "Case-insensitive directory collision.");
+                    casing[prefix] = prefix;
+                }
+            }
             else Require(path.Length > 0 && !path.StartsWith('/') && !path.Contains('\\') && path.Split('/').All(p => p.Length > 0 && p is not "." and not ".."), "Unsafe manifest path.");
             Require(names.Add(path), "Manifest path collision.");
             if (forWindowsInstall) Require(m.Text("type") == "file" && m.Text("mode") is "100644" or "100755" && m.Text("target") == "", "Links and submodules cannot be installed.");
@@ -47,6 +58,10 @@ internal static class SkillIntegrity
             Require(size >= 0 && (!forWindowsInstall || size <= MaxFileBytes), "Skill file exceeds size limit."); total = checked(total + size);
         }
         Require(total == integrity.GetProperty("totalBytes").GetInt64() && (!forWindowsInstall || total <= 64 * 1024 * 1024), "Skill size mismatch or size limit.");
+        if (forWindowsInstall)
+            foreach (var path in names)
+                for (var slash = path.IndexOf('/'); slash >= 0; slash = path.IndexOf('/', slash + 1))
+                    Require(!names.Contains(path[..slash]), "File and directory path collision.");
         Require(TreeHash(entries) == skill.ContentId, "Skill manifest content ID mismatch.");
         Require(entries.Count(m => m.Text("type") == "symlink") == integrity.GetProperty("symlinkCount").GetInt32() && entries.Count(m => m.Text("type") == "submodule") == integrity.GetProperty("submoduleCount").GetInt32(), "Special-file inventory mismatch.");
         var entry = entries.SingleOrDefault(m => m.Text("path") == source.Text("entryPoint"));

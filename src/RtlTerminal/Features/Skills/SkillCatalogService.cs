@@ -102,6 +102,7 @@ internal sealed class SkillCatalogService : IDisposable
         try
         {
             using var span = StartupPerformance.Measure("Skills.CacheRead");
+            CleanupOrphanWrites();
             foreach (var name in new[] { "catalog-cache.json", "catalog-cache.backup.json" })
             {
                 try
@@ -112,12 +113,30 @@ internal sealed class SkillCatalogService : IDisposable
                     var bundle = JsonSerializer.Deserialize<SkillBundle>(await File.ReadAllBytesAsync(file, shutdown.Token).ConfigureAwait(false), SkillJson.Options);
                     if (bundle is not null) return memory = SkillIntegrity.Validate(bundle);
                 }
-                catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException)
+                catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException or FormatException or OverflowException or KeyNotFoundException)
                 { System.Diagnostics.Trace.TraceWarning("Skills cache rejected: {0}", ex.GetType().Name); }
             }
             return null;
         }
         finally { io.Release(); }
+    }
+    private void CleanupOrphanWrites()
+    {
+        if (!Directory.Exists(directory)) return;
+        foreach (var path in Directory.EnumerateFiles(directory, "catalog-cache*.json.tmp-*", SearchOption.TopDirectoryOnly))
+        {
+            var name = Path.GetFileName(path);
+            var prefix = name.StartsWith("catalog-cache.backup.json.tmp-", StringComparison.Ordinal) ? "catalog-cache.backup.json.tmp-" : "catalog-cache.json.tmp-";
+            if (!name.StartsWith(prefix, StringComparison.Ordinal) || !Guid.TryParseExact(name[prefix.Length..], "N", out _) || File.GetLastWriteTimeUtc(path) > DateTime.UtcNow.AddDays(-1)) continue;
+            try
+            {
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) continue;
+                // Only an old, recognized, exclusively openable temporary file.
+                using var orphan = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { System.Diagnostics.Trace.TraceWarning("Skills orphan cache cleanup: {0}", ex.GetType().Name); }
+        }
     }
     internal Task<SkillCatalog> RefreshAsync(CancellationToken ct)
     {

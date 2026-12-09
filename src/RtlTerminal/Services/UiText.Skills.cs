@@ -55,6 +55,7 @@ External source adapters are not available in Phase 1|رابط منابع خار
 Revision changes|تغییرات نسخهٔ منبع|تغييرات المراجعة
 Available catalog revision|نسخهٔ موجود در کاتالوگ|مراجعة الفهرس المتاحة
 Managed Skills|مهارت‌های مدیریت‌شده|المهارات المدارة
+Bytes and paths verified; POSIX modes not verified|بایت‌ها و مسیرها بررسی شدند؛ مجوزهای POSIX بررسی نشده‌اند|تم التحقق من البايتات والمسارات؛ لم تُفحص أوضاع POSIX
 Windows user installations managed by RTL Terminal · WSL installation is not supported|نصب‌های کاربر ویندوز تحت مدیریت RTL Terminal؛ نصب در WSL پشتیبانی نمی‌شود|تثبيتات مستخدم Windows المدارة بواسطة RTL Terminal؛ تثبيت WSL غير مدعوم
 All agents|همهٔ ایجنت‌ها|جميع الوكلاء
 No catalog revision changes|تغییری در نسخهٔ کاتالوگ نیست|لا توجد تغييرات في مراجعة الفهرس
@@ -113,5 +114,35 @@ compatible|سازگار طبق اطلاعات ناشر|متوافق حسب ال�
 verified|تأییدشده با مدرک|متحقق منه بدليل
 incompatible|ناسازگار|غير متوافق
 unknown|نامشخص|غير معروف
+active|فعال|نشط
+deprecated|منسوخ|مهجور
+archived|بایگانی‌شده|مؤرشف
+moved|منتقل‌شده|منقول
+needs-review|نیازمند بررسی|يحتاج إلى مراجعة
+temporarily-unavailable|موقتاً در دسترس نیست|غير متاح مؤقتاً
+Pending|در انتظار تکمیل|قيد الإكمال
+Removing|در حال حذف|جارٍ الإزالة
+metadata-checked|اطلاعات اولیه بررسی شده|تم فحص البيانات الوصفية
+not-reviewed|بررسی انسانی نشده|غير مراجع يدوياً
+not-verified|تأیید نشده|غير متحقق منه
+reviewed|بررسی‌شده|تمت مراجعته
+flagged|دارای هشدار|عليه تحذير
+completed|تکمیل‌شده|مكتمل
+audited|بررسی‌شده از روی محتوا|مدقق من المحتوى
+documented|مستندشده|موثق
+unverified|تأیید نشده|غير متحقق منه
+True|بله|نعم
+False|خیر|لا
+External file references require manual review.|ارجاع به فایل‌های بیرونی به بررسی دستی نیاز دارد|مراجع الملفات الخارجية تتطلب مراجعة يدوية
+License notices outside the skill root require manual installation.|مجوز بیرون از پوشهٔ مهارت است؛ نصب دستی لازم است|الترخيص خارج مجلد المهارة؛ يلزم التثبيت اليدوي
+Flagged skills require manual review.|مهارت‌های دارای هشدار به بررسی دستی نیاز دارند|المهارات ذات التحذيرات تتطلب مراجعة يدوية
+A verified declared license is required.|وجود مجوز اعلام‌شده و بررسی‌شده لازم است|يلزم ترخيص معلن تم التحقق منه
+This source or lifecycle cannot be installed.|نصب این منبع یا وضعیت مهارت پشتیبانی نمی‌شود|هذا المصدر أو حالة المهارة غير مدعوم للتثبيت
+Only pinned GitHub repositories are supported.|فقط مخزن‌های گیت‌هاب با کامیت ثابت پشتیبانی می‌شوند|تُدعم مستودعات GitHub ذات المراجعة المثبتة فقط
+Links and submodules cannot be installed.|نصب لینک‌ها و زیرماژول‌ها پشتیبانی نمی‌شود|تثبيت الروابط والوحدات الفرعية غير مدعوم
+Destination already exists. Existing skills are never adopted or overwritten.|مسیر مقصد از قبل وجود دارد؛ مهارت موجود بازنویسی نمی‌شود|الوجهة موجودة؛ لن تتم الكتابة فوق المهارات الحالية
+Local skill content changed. Removal is blocked to protect your edits.|محتوای مهارت تغییر کرده است؛ برای حفظ ویرایش‌ها حذف متوقف شد|تغير المحتوى المحلي؛ تم منع الحذف لحماية تعديلاتك
+Additional local files were found. Removal is blocked.|فایل‌های محلی اضافه پیدا شد؛ حذف متوقف شد|عُثر على ملفات محلية إضافية؛ تم منع الحذف
+Downloaded skill file does not match the pinned manifest.|فایل دریافت‌شده با فهرست ثبت‌شده مطابقت ندارد|الملف المنزل لا يطابق البيان المثبت
 """;
 }
