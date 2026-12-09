@@ -1,0 +1,116 @@
+namespace RtlTerminal;
+
+public sealed partial class UiText
+{
+    private const string SkillTranslationData = """
+Skill Library|کتابخانهٔ مهارت‌ها|مكتبة المهارات
+Discover and manage AI agent skills|کشف و مدیریت مهارت‌های ایجنت‌ها|اكتشف مهارات الوكلاء وأدرها
+Refresh Catalog|تازه‌سازی کاتالوگ|تحديث الفهرس
+Fetch and verify the native catalog|دریافت و بررسی کاتالوگ اصلی|جلب الفهرس الأصلي والتحقق منه
+Cache information|اطلاعات کش|معلومات التخزين المؤقت
+Discover|کشف مهارت‌ها|استكشاف
+Packs|مجموعه‌ها|الحزم
+Installed|نصب‌شده|مثبتة
+Updates|تغییرات نسخه|التحديثات
+Sources|منابع|المصادر
+Loading skill catalog...|در حال دریافت کاتالوگ مهارت‌ها|جارٍ تحميل فهرس المهارات
+Refreshing...|در حال تازه‌سازی|جارٍ التحديث
+Cached catalog|کاتالوگ ذخیره‌شده|الفهرس المخزن
+Catalog verified|کاتالوگ بررسی شد|تم التحقق من الفهرس
+Catalog unavailable|کاتالوگ در دسترس نیست|الفهرس غير متاح
+Showing the cached catalog|نمایش کاتالوگ ذخیره‌شده|عرض الفهرس المخزن
+Last checked|آخرین بررسی|آخر تحقق
+Last successful refresh|آخرین تازه‌سازی موفق|آخر تحديث ناجح
+Search skills, publishers, tags|جست‌وجوی مهارت، ناشر و برچسب|البحث عن مهارات وناشرين ووسوم
+All Categories|همهٔ دسته‌ها|جميع الفئات
+All Publishers|همهٔ ناشران|جميع الناشرين
+Agent compatibility|سازگاری ایجنت|توافق الوكيل
+Any compatibility|هر وضعیت سازگاری|أي حالة توافق
+Featured only|فقط برگزیده‌ها|المميزة فقط
+Show deprecated|نمایش مهارت‌های غیرفعال|إظهار المهارات غير النشطة
+Reset filters|پاک کردن فیلترها|إعادة ضبط المرشحات
+Clear search|پاک کردن جست‌وجو|مسح البحث
+Featured Skills|مهارت‌های برگزیده|مهارات مميزة
+All Skills|همهٔ مهارت‌ها|جميع المهارات
+Search results|نتایج جست‌وجو|نتائج البحث
+No skills match your filters|مهارتی با این فیلترها پیدا نشد|لا توجد مهارات مطابقة
+Previous|قبلی|السابق
+Next|بعدی|التالي
+Review the skill and choose an agent before installing|پیش از نصب مهارت را بررسی و ایجنت را انتخاب کنید|راجع المهارة واختر الوكيل قبل التثبيت
+Skill Packs|مجموعه‌های مهارت|حزم المهارات
+Back to packs|بازگشت به مجموعه‌ها|العودة إلى الحزم
+{0} skills|{0} مهارت|{0} مهارات
+{0} active|{0} فعال|{0} نشط
+View pack|مشاهدهٔ مجموعه|عرض الحزمة
+Catalog Sources|منابع کاتالوگ|مصادر الفهرس
+Local-first catalog — enabling a source does not establish trust|کاتالوگ محلی؛ فعال بودن منبع به معنای قابل اعتماد بودن آن نیست|فهرس محلي؛ تمكين المصدر لا يثبت موثوقيته
+Enabled · Native|فعال · اصلی|مفعل · أصلي
+Unavailable|در دسترس نیست|غير متاح
+Adapter not available|رابط منبع پشتیبانی نمی‌شود|محول المصدر غير متاح
+Verified snapshot cached locally|نسخهٔ بررسی‌شده به‌صورت محلی ذخیره شده است|لقطة متحقق منها مخزنة محلياً
+Reference only — no content is downloaded from this source|فقط مرجع؛ محتوایی از این منبع دریافت نمی‌شود|مرجع فقط؛ لا يتم تنزيل محتوى من هذا المصدر
+View source|مشاهدهٔ منبع|عرض المصدر
+Add Custom Source|افزودن منبع دلخواه|إضافة مصدر مخصص
+External source adapters are not available in Phase 1|رابط منابع خارجی در مرحلهٔ اول در دسترس نیست|محولات المصادر الخارجية غير متاحة في المرحلة الأولى
+Revision changes|تغییرات نسخهٔ منبع|تغييرات المراجعة
+Managed Skills|مهارت‌های مدیریت‌شده|المهارات المدارة
+Windows user installations managed by RTL Terminal · WSL installation is not supported|نصب‌های کاربر ویندوز تحت مدیریت RTL Terminal؛ نصب در WSL پشتیبانی نمی‌شود|تثبيتات مستخدم Windows المدارة بواسطة RTL Terminal؛ تثبيت WSL غير مدعوم
+All agents|همهٔ ایجنت‌ها|جميع الوكلاء
+No catalog revision changes|تغییری در نسخهٔ کاتالوگ نیست|لا توجد تغييرات في مراجعة الفهرس
+No managed skills yet|هنوز مهارتی نصب نکرده‌اید|لا توجد مهارات مدارة بعد
+Browse Skills|مرور مهارت‌ها|تصفح المهارات
+Installed at|زمان نصب|تاريخ التثبيت
+Automatic updates and external skill adoption are not supported|به‌روزرسانی خودکار و مدیریت نصب‌های خارجی پشتیبانی نمی‌شود|التحديث التلقائي واعتماد التثبيتات الخارجية غير مدعومين
+Current catalog revision|مطابق نسخهٔ فعلی کاتالوگ|مطابق لمراجعة الفهرس الحالية
+Catalog entry unavailable|مهارت در کاتالوگ موجود نیست|المهارة غير موجودة في الفهرس
+Revision changed — review required|نسخهٔ منبع تغییر کرده؛ نیاز به بررسی|تغيرت المراجعة؛ يلزم فحصها
+Install for an agent|نصب برای ایجنت|تثبيت لوكيل
+Installation copies verified files only · No scripts or dependencies are executed|فقط فایل‌های بررسی‌شده کپی می‌شوند؛ اسکریپت یا وابستگی اجرا نمی‌شود|تُنسخ الملفات المتحقق منها فقط؛ لا تُنفذ سكربتات أو تبعيات
+Check installed agents|بررسی ایجنت‌های نصب‌شده|فحص الوكلاء المثبتين
+Windows · User scope · Runtime compatibility is not verified|ویندوز · محدودهٔ کاربر · سازگاری هنگام اجرا بررسی نشده است|Windows · نطاق المستخدم · توافق التشغيل غير متحقق منه
+Review installation|بررسی نصب|مراجعة التثبيت
+MiMo, Antigravity, custom configuration roots and WSL installation require a supported provider|نصب برای MiMo، Antigravity، مسیرهای سفارشی و WSL به رابط پشتیبانی‌شده نیاز دارد|يتطلب التثبيت لـ MiMo وAntigravity والمسارات المخصصة وWSL محولاً مدعوماً
+Agent Compatibility|سازگاری ایجنت‌ها|توافق الوكلاء
+Unknown is not incompatible · Supporting SKILL.md does not verify this skill|نامشخص به معنای ناسازگار نیست؛ پشتیبانی SKILL.md سازگاری این مهارت را تأیید نمی‌کند|غير معروف لا يعني غير متوافق؛ دعم SKILL.md لا يثبت توافق هذه المهارة
+Requirements|پیش‌نیازها|المتطلبات
+Assessment|وضعیت بررسی|التقييم
+required|ضروری|مطلوب
+optional|اختیاری|اختياري
+No dependencies declared in the audited metadata|وابستگی‌ای در اطلاعات بررسی‌شده اعلام نشده است|لا توجد تبعيات معلنة في البيانات المدققة
+Dependencies have not been verified|وابستگی‌ها بررسی نشده‌اند|لم يتم التحقق من التبعيات
+Open AI Setup Doctor|باز کردن عیب‌یاب هوش مصنوعی|فتح فاحص إعداد الذكاء الاصطناعي
+Security review|بررسی امنیتی|المراجعة الأمنية
+Publisher verification|تأیید هویت ناشر|التحقق من الناشر
+Manual review|بررسی انسانی|المراجعة اليدوية
+Automated scan|اسکن خودکار|الفحص التلقائي
+Contains scripts|دارای اسکریپت|يحتوي على سكربتات
+Network|شبکه|الشبكة
+Elevated privileges|دسترسی مدیر|صلاحيات مرتفعة
+External services|سرویس‌های خارجی|الخدمات الخارجية
+License|مجوز|الترخيص
+License evidence|مدرک مجوز|دليل الترخيص
+Security and License|امنیت و مجوز|الأمان والترخيص
+Integrity is not authenticity or a security guarantee|تطابق فایل‌ها تأیید هویت ناشر یا تضمین امنیت نیست|سلامة الملفات لا تثبت الأصالة ولا تضمن الأمان
+Source Information|اطلاعات منبع|معلومات المصدر
+File count|تعداد فایل‌ها|عدد الملفات
+Catalog version|نسخهٔ کاتالوگ|إصدار الفهرس
+This skill may instruct an agent to use tools or execute code when you invoke it later|این مهارت ممکن است هنگام استفاده به ایجنت دستور استفاده از ابزار یا اجرای کد بدهد|قد تطلب هذه المهارة من الوكيل استخدام أدوات أو تنفيذ تعليمات عند استدعائها لاحقاً
+No skill scripts or dependencies will run during installation|هنگام نصب هیچ اسکریپت یا وابستگی‌ای اجرا نمی‌شود|لن تُنفذ سكربتات أو تبعيات أثناء التثبيت
+Review Requirements and license evidence in Details before continuing|پیش از ادامه، پیش‌نیازها و مدرک مجوز را در جزئیات بررسی کنید|راجع المتطلبات ودليل الترخيص في التفاصيل قبل المتابعة
+Windows verifies bytes and paths; POSIX executable modes and runtime behavior are not verified|در ویندوز بایت‌ها و مسیرها بررسی می‌شوند؛ مجوز اجرایی POSIX و رفتار اجرا بررسی نمی‌شوند|يتحقق Windows من البايتات والمسارات؛ لا تُفحص أوضاع POSIX أو سلوك التشغيل
+I have reviewed the license, requirements and security information|مجوز، پیش‌نیازها و اطلاعات امنیتی را بررسی کرده‌ام|راجعت الترخيص والمتطلبات والمعلومات الأمنية
+Remove managed skill?|این نصب مدیریت‌شده حذف شود؟|إزالة المهارة المدارة؟
+Only this managed installation will be removed · Local edits block removal|فقط همین نصب حذف می‌شود؛ وجود ویرایش محلی مانع حذف است|ستتم إزالة هذا التثبيت فقط؛ التعديلات المحلية تمنع الإزالة
+Clear catalog cache|پاک کردن کش کاتالوگ|مسح ذاكرة الفهرس المؤقتة
+Installed skill records and files are stored separately and will not be removed|سوابق و فایل‌های مهارت‌های نصب‌شده جداگانه نگهداری می‌شوند و حذف نخواهند شد|سجلات المهارات المثبتة وملفاتها محفوظة بشكل منفصل ولن تُحذف
+Catalog cache cleared — installed skills are unchanged|کش کاتالوگ پاک شد؛ مهارت‌های نصب‌شده تغییری نکردند|مُسحت ذاكرة الفهرس؛ المهارات المثبتة لم تتغير
+Skill installed — bytes verified|مهارت نصب شد؛ بایت‌ها بررسی شدند|تم تثبيت المهارة والتحقق من البايتات
+Managed skill removed|مهارت مدیریت‌شده حذف شد|تمت إزالة المهارة المدارة
+Skill Library could not be opened. Other terminals are unaffected.|کتابخانهٔ مهارت‌ها باز نشد؛ سایر نشست‌ها تغییری نکردند|تعذر فتح مكتبة المهارات؛ الجلسات الأخرى لم تتأثر
+Skill Library could not complete this operation. Retry or reopen this tab.|عملیات انجام نشد؛ دوباره تلاش کنید یا این تب را باز کنید|تعذر إكمال العملية؛ حاول مجدداً أو أعد فتح علامة التبويب
+compatible|سازگار طبق اطلاعات ناشر|متوافق حسب البيانات
+verified|تأییدشده با مدرک|متحقق منه بدليل
+incompatible|ناسازگار|غير متوافق
+unknown|نامشخص|غير معروف
+""";
+}

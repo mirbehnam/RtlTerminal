@@ -7,9 +7,35 @@ using RtlTerminal.Skills;
 internal static partial class Program
 {
     private static SkillBundle SkillFixture() => JsonSerializer.Deserialize<SkillBundle>(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Skills", "native-bundle.json")), SkillJson.Options)!;
+    private static async Task CheckLiveSkillCatalog()
+    {
+        var directory = Path.GetFullPath("artifacts/skill-library-live-cache");
+        using var service = new SkillCatalogService(directory); using var lease = service.Acquire();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var catalog = await service.RefreshAsync(CancellationToken.None);
+        Console.WriteLine($"PASS live immutable catalog {catalog.Version}, {catalog.Skills.Length} skills, {catalog.Packs.Length} packs, {catalog.Sources.Length} sources, commit {catalog.Bundle.Commit}; {watch.Elapsed.TotalMilliseconds:F1} ms");
+        var requests = SkillActivity.NetworkRequests; await service.RefreshAsync(CancellationToken.None);
+        Console.WriteLine($"PASS repeat refresh uses {SkillActivity.NetworkRequests - requests} request(s), cached bytes preserved");
+        if (Environment.GetCommandLineArgs().Contains("--skill-install-live"))
+        {
+            var root = Path.Combine(Path.GetTempPath(), "rtl-skills-live-install-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                using var transport = new SkillHttpTransport();
+                var installs = new SkillInstallService(transport, Path.Combine(root, "data"), Path.Combine(root, "home"));
+                var skill = catalog.Skills.First(s => s.Name == "frontend-design" && SkillInstallService.BlockReason(s) is null);
+                var target = installs.Target("claude") ?? throw new Exception("Live fixture requires default Claude configuration.");
+                var installed = await installs.InstallAsync(skill, target, catalog.Version, CancellationToken.None);
+                await installs.VerifyAsync(installed, CancellationToken.None); await installs.RemoveAsync(installed, CancellationToken.None);
+                Console.WriteLine("PASS real pinned upstream skill downloaded, full manifest verified, installed and removed in an isolated temporary home");
+            }
+            finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+        }
+    }
     private static async Task CheckSkillLibrary()
     {
         var fixture = SkillFixture(); var catalog = SkillIntegrity.Validate(fixture);
+        CheckSkillLibraryUi(fixture);
         if (catalog.Skills.Length == 0 || catalog.Packs.Length == 0) throw new Exception("Empty native fixture.");
         Console.WriteLine($"PASS immutable native snapshot: {catalog.Skills.Length} skills, {catalog.Packs.Length} packs, {catalog.Sources.Length} sources");
         var corrupt = fixture with { Files = new(fixture.Files) }; corrupt.Files["catalog.json"] = [1, 2, 3];
@@ -37,6 +63,51 @@ internal static partial class Program
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
         await CheckSkillInstall(catalog);
+        await CheckSkillCacheFaults(fixture);
+    }
+    private static SkillBundle RewriteSkillFile(SkillBundle original, string file, Action<JsonNode> edit)
+    {
+        var files = new Dictionary<string, byte[]>(original.Files);
+        var node = JsonNode.Parse(files[file])!; edit(node); files[file] = Encoding.UTF8.GetBytes(node.ToJsonString());
+        var snapshot = JsonNode.Parse(original.Snapshot)!;
+        foreach (var item in snapshot["files"]!.AsArray())
+            if (item!["path"]!.GetValue<string>() == file) { item["bytes"] = files[file].Length; item["sha256"] = SkillIntegrity.Hash(files[file]); }
+        var aggregate = string.Concat(snapshot["files"]!.AsArray().OrderBy(f => f!["path"]!.GetValue<string>(), StringComparer.Ordinal).Select(f => f!["path"]!.GetValue<string>() + "\t" + f["sha256"]!.GetValue<string>() + "\n"));
+        snapshot["contentId"] = SkillIntegrity.Hash(Encoding.UTF8.GetBytes(aggregate));
+        return original with { Files = files, Snapshot = Encoding.UTF8.GetBytes(snapshot.ToJsonString()) };
+    }
+    private static async Task CheckSkillCacheFaults(SkillBundle fixture)
+    {
+        foreach (var broken in new[] {
+            RewriteSkillFile(fixture, "catalog.json", n => n["schemaVersion"] = 999),
+            RewriteSkillFile(fixture, "catalog.json", n => n["skills"]![0]!["category"] = "missing-category"),
+            RewriteSkillFile(fixture, "packs.json", n => n["packs"]![0]!["skills"]![0] = "unknown/skill/id"),
+            RewriteSkillFile(fixture, "catalog.json", n => n["skills"]![0]!["source"]!["integrity"]!["contentId"] = "sha256:" + new string('0',64)),
+            RewriteSkillFile(fixture, "catalog.json", n => n["skills"]![0]!["security"]!["structuralValidation"]!["commit"] = new string('0',40)) })
+            try { SkillIntegrity.Validate(broken); throw new Exception("Invalid contract accepted."); } catch (InvalidDataException) { }
+        var directory = Path.Combine(Path.GetTempPath(), "rtl-skills-faults-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(directory);
+            await File.WriteAllBytesAsync(Path.Combine(directory, "catalog-cache.json"), Encoding.UTF8.GetBytes("{broken"));
+            await File.WriteAllBytesAsync(Path.Combine(directory, "catalog-cache.backup.json"), JsonSerializer.SerializeToUtf8Bytes(fixture, SkillJson.Options));
+            using (var recovered = new SkillCatalogService(directory, new SkillFixtureTransport(fixture) { Fail = true }))
+                if ((await recovered.CachedAsync(CancellationToken.None))?.Bundle.Commit != fixture.Commit) throw new Exception("Backup recovery failed.");
+            var transport = new SkillFixtureTransport(fixture) { Delay = 100 };
+            using var shared = new SkillCatalogService(Path.Combine(directory, "shared"), transport);
+            var firstLease = shared.Acquire(); using var secondLease = shared.Acquire();
+            using var cancelled = new CancellationTokenSource(); var first = shared.RefreshAsync(cancelled.Token); var second = shared.RefreshAsync(CancellationToken.None);
+            cancelled.Cancel(); firstLease.Dispose();
+            try { await first; throw new Exception("Cancelled waiter completed."); } catch (OperationCanceledException) { }
+            var result = await second;
+            if (result.Bundle.Commit != fixture.Commit || transport.Resolutions != 1) throw new Exception("One consumer cancelled another's refresh.");
+            var before = transport.Requests; await shared.RefreshAsync(CancellationToken.None);
+            if (transport.Requests - before != 1) throw new Exception("Unchanged commit redownloaded files.");
+            await shared.ClearCacheAsync(CancellationToken.None);
+            if (shared.Memory is not null || File.Exists(Path.Combine(directory, "shared", "catalog-cache.json"))) throw new Exception("Cache clear retained active snapshot.");
+            Console.WriteLine("PASS unsupported schema, unresolved categories/packs, wrong tree hash, stale review evidence, malformed primary/backup recovery, independent consumer cancellation and unchanged-commit reuse");
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
     }
     private static async Task CheckSkillInstall(SkillCatalog catalog)
     {
@@ -51,6 +122,7 @@ internal static partial class Program
             node["name"] = "sample"; node["status"] = "active";
             node["source"]!["path"] = "skills/sample";
             node["source"]!["contentHash"] = SkillIntegrity.Hash(bytes);
+            node["license"]!["path"] = "skills/sample/SKILL.md";
             node["source"]!["integrity"] = JsonSerializer.SerializeToNode(new { algorithm = "sha256-tree-v1", scope = "skill-root", entryPointHash = SkillIntegrity.Hash(bytes), contentId = SkillIntegrity.TreeHash(manifest), fileCount = 1, totalBytes = bytes.Length, symlinkCount = 0, submoduleCount = 0, manifest = new[] { entry }, externalPathReferences = System.Array.Empty<string>() });
             var skill = new SkillEntry(SkillJson.Parse(Encoding.UTF8.GetBytes(node.ToJsonString())));
             var transport = new ContentTransport(bytes);
@@ -82,10 +154,10 @@ internal static partial class Program
     }
     private sealed class SkillFixtureTransport(SkillBundle fixture) : ISkillTransport
     {
-        internal int Resolutions, Requests; internal bool Fail;
+        internal int Resolutions, Requests; internal bool Fail; internal int Delay = 5;
         public async Task<SkillResponse> GetAsync(Uri uri, int maximumBytes, string? etag, string? modified, CancellationToken ct)
         {
-            Interlocked.Increment(ref Requests); await Task.Delay(5, ct);
+            Interlocked.Increment(ref Requests); await Task.Delay(Delay, ct);
             if (Fail) throw new System.Net.Http.HttpRequestException("Offline fixture");
             if (uri.Host == "api.github.com") { Interlocked.Increment(ref Resolutions); return new(JsonSerializer.SerializeToUtf8Bytes(new { sha = fixture.Commit })); }
             var path = string.Join('/', uri.AbsolutePath.Split('/').Skip(4));

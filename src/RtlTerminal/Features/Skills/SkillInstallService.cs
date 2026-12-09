@@ -37,13 +37,17 @@ internal sealed class SkillInstallService
             SkillIntegrity.SafePath(skill.Source.Text("path")); SkillIntegrity.SafePath(skill.Name);
             SkillIntegrity.Manifest(skill, true);
             var license = skill.Data.GetProperty("license");
-            SkillIntegrity.Require(license.Text("status") == "declared" && license.Text("spdx") != "" && license.Text("verificationStatus") != "mismatch", "A declared license is required.");
+            SkillIntegrity.Require(license.Text("status") == "declared" && license.Text("spdx") != "" && license.Text("verificationStatus") == "matched" && license.Text("verifiedCommit") == skill.Revision, "A verified declared license is required.");
+            var licensePath = license.Text("path"); var sourcePath = skill.Source.Text("path") + "/";
+            SkillIntegrity.Require(licensePath.StartsWith(sourcePath, StringComparison.Ordinal) &&
+                skill.Integrity.Array("manifest").Any(m => m.Text("path") == licensePath[sourcePath.Length..]),
+                "License notices outside the skill root require manual installation.");
             var security = skill.Data.GetProperty("security");
             SkillIntegrity.Require(security.Text("reviewStatus") != "flagged", "Flagged skills require manual review.");
             SkillIntegrity.Require(skill.Data.GetProperty("compatibility").GetProperty("frontmatterValid").GetBoolean(), "Invalid skill entry point.");
             return null;
         }
-        catch (Exception ex) when (ex is IOException or ArgumentException or InvalidOperationException) { return ex.Message; }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or ArgumentException or InvalidOperationException) { return ex.Message; }
     }
     internal async Task<SkillInstallRecord[]> ReadAsync(CancellationToken ct)
     {

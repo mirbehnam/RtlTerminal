@@ -28,7 +28,7 @@ internal static class SkillJson
         }
         else if (node.ValueKind == JsonValueKind.Array) foreach (var value in node.EnumerateArray()) CheckDuplicates(value);
     }
-    internal static string Text(this JsonElement node, string key) => node.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
+    internal static string Text(this JsonElement node, string key) => node.ValueKind == JsonValueKind.Object && node.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
     internal static JsonElement[] Array(this JsonElement node, string key) => node.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.Array ? value.EnumerateArray().ToArray() : [];
 }
 
@@ -48,7 +48,7 @@ internal sealed record SkillEntry(JsonElement Data)
     internal string ContentId => Integrity.Text("contentId");
     internal string Revision => Source.Text("commit");
     internal string SourceIdentity => Data.TryGetProperty("identity", out var identity) ? identity.Text("sourceId") + ":" + identity.Text("sourcePath") : Source.Text("repository") + ":" + Source.Text("path");
-    internal string Compatibility(string agent) => Data.GetProperty("compatibility").Array("agents").FirstOrDefault(a => a.Text("id") == (agent == "claude" ? "claude-code" : agent)).TextOrUnknown();
+    internal string Compatibility(string agent) => Data.GetProperty("compatibility").Array("agents").FirstOrDefault(a => a.Text("id") == (agent switch { "claude" => "claude-code", "codex" => "openai-codex", _ => agent })).TextOrUnknown();
     private string? searchText;
     internal string SearchText => searchText ??= string.Join(" ", Name, DisplayName, Description, Publisher, Category,
         string.Join(" ", Data.Array("tags").Select(t => t.GetString())));

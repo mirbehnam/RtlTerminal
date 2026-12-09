@@ -76,6 +76,12 @@ public partial class App : Application
             {
                 if (!StartupPerformance.StartupReady && started.Elapsed < TimeSpan.FromSeconds(30)) return;
                 timer.Stop(); StartupPerformance.Mark(StartupPerformance.StartupReady ? "Probe.Ready" : "Probe.Timeout");
+                StartupPerformance.Mark("Probe.SkillsViews", Skills.SkillActivity.Views);
+                StartupPerformance.Mark("Probe.SkillsServices", Skills.SkillActivity.Services);
+                StartupPerformance.Mark("Probe.SkillsDiskReads", Skills.SkillActivity.DiskReads);
+                StartupPerformance.Mark("Probe.SkillsNetworkRequests", Skills.SkillActivity.NetworkRequests);
+                StartupPerformance.Mark("Probe.SkillsParses", Skills.SkillActivity.Parses);
+                StartupPerformance.Mark("Probe.SkillsWorkers", Skills.SkillActivity.Workers);
                 MainWindow.Close();
             };
             timer.Start();
@@ -91,6 +97,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        Skills.SkillCatalogService.StopIfCreated();
         StartupPerformance.Mark("App.Exit");
         StartupPerformance.StopAsync().Wait(TimeSpan.FromMilliseconds(500));
         base.OnExit(e);

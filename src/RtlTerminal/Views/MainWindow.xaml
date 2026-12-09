@@ -762,6 +762,7 @@
             </MenuItem>
             <MenuItem Header="AI">
                 <MenuItem Header="{local:UiText Key='Agents'}" Click="AiAgents_Click" />
+                <MenuItem Header="{local:UiText Key='Skill Library'}" Click="SkillLibrary_Click" />
                 <MenuItem x:Name="LaunchAgentMenu" Header="{local:UiText Key='Launch Agent'}" IsEnabled="False" />
                 <MenuItem Header="{local:UiText Key='AI Setup Doctor'}" Click="AiDoctor_Click" />
             </MenuItem>

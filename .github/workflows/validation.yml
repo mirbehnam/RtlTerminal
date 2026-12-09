@@ -30,3 +30,6 @@ jobs:
 
       - name: Verify rendering and themes
         run: dotnet run --project tests/RtlTerminal.RenderTests --configuration Release --no-build
+
+      - name: Verify Skill Library offline safety and native UI
+        run: dotnet run --project tests/RtlTerminal.RenderTests --configuration Release --no-build -- --skill-library-tests

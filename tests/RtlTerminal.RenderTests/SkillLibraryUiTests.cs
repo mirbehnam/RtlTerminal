@@ -1,0 +1,98 @@
+using System.Collections;
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using RtlTerminal;
+using RtlTerminal.Skills;
+
+internal static partial class Program
+{
+    private static void SkillsPump(Func<bool> ready)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (!ready())
+        {
+            if (DateTime.UtcNow > deadline) throw new Exception("Skill UI operation did not complete.");
+            var frame = new DispatcherFrame();
+            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+            Dispatcher.PushFrame(frame);
+            Thread.Sleep(2);
+        }
+    }
+    private static void CheckSkillLibraryUi(SkillBundle fixture)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var previousContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+        if (Application.Current is null) _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        UiText.Select(UiLanguage.English, false); AppTheme.Apply(AppThemeKind.Dark);
+        var before = (SkillActivity.Views, SkillActivity.Services, SkillActivity.DiskReads, SkillActivity.NetworkRequests, SkillActivity.Parses, SkillActivity.Workers);
+        var window = new MainWindow { Width = 1120, Height = 820 };
+        if (before != (SkillActivity.Views, SkillActivity.Services, SkillActivity.DiskReads, SkillActivity.NetworkRequests, SkillActivity.Parses, SkillActivity.Workers)) throw new Exception("Skills crossed the MainWindow startup boundary.");
+        var directory = Path.Combine(Path.GetTempPath(), "rtl-skills-ui-" + Guid.NewGuid().ToString("N"));
+        var transport = new SkillFixtureTransport(fixture);
+        using var service = new SkillCatalogService(directory, transport);
+        var controller = new SkillLibraryController(service, new SkillInstallService(transport, Path.Combine(directory, "data"), Path.Combine(directory, "home")));
+        SkillLibraryView? view = null;
+        try
+        {
+            typeof(MainWindow).GetField("_receivingDetachedTab", flags)!.SetValue(window, true);
+            var open = typeof(MainWindow).GetMethod("OpenSkillLibrary", flags)!;
+            var count = 0;
+            Func<SkillLibraryView> factory = () => { count++; return view = new SkillLibraryView(controller); };
+            open.Invoke(window, [factory]); open.Invoke(window, [factory]);
+            var tabs = (IList)typeof(MainWindow).GetField("_tabs", flags)!.GetValue(window)!;
+            if (count != 1 || tabs.Count != 1 || view is null) throw new Exception("Duplicate internal skill tabs.");
+            var pane = tabs[0]!.GetType().GetProperty("ActivePane")!.GetValue(tabs[0])!;
+            if (pane.GetType().GetProperty("Session")!.GetValue(pane) is not null) throw new Exception("Skills created a ConPTY session.");
+            window.Show(); SkillsPump(() => controller.Catalog is not null && !controller.Busy);
+            if (controller.Error is not null) throw new Exception("Skill UI failed: " + controller.Error);
+            var output = Path.GetFullPath("artifacts/skill-library-screenshots"); Directory.CreateDirectory(output);
+            void Capture(string name)
+            {
+                window.UpdateLayout(); var root = (FrameworkElement)window.Content;
+                var bitmap = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth), (int)Math.Ceiling(root.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+                bitmap.Render(root); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                using var stream = File.Create(Path.Combine(output, name + ".png")); encoder.Save(stream);
+            }
+            Capture("discover-dark");
+            var requests = transport.Requests;
+            var input = FindVisuals<TextBox>(view).First(); input.Text = "pdf";
+            if (transport.Requests != requests) throw new Exception("Search used network.");
+            Capture("search-dark"); input.Text = "";
+            var detail = controller.Catalog!.Skills.First(s => s.Featured);
+            typeof(SkillLibraryView).GetField("detail", flags)!.SetValue(view, detail);
+            typeof(SkillLibraryView).GetMethod("Render", flags, Type.EmptyTypes)!.Invoke(view, null); Capture("details-dark");
+            foreach (var section in new[] { "Packs", "Sources", "Installed", "Updates" })
+            {
+                var task = (Task)typeof(SkillLibraryView).GetMethod("SelectAsync", flags)!.Invoke(view, [section])!;
+                SkillsPump(() => task.IsCompleted); task.GetAwaiter().GetResult(); Capture(section.ToLowerInvariant() + "-dark");
+            }
+            var discover = (Task)typeof(SkillLibraryView).GetMethod("SelectAsync", flags)!.Invoke(view, ["Discover"])!; SkillsPump(() => discover.IsCompleted);
+            AppTheme.Apply(AppThemeKind.Light); Capture("discover-light");
+            UiText.Select(UiLanguage.Persian, false); window.Width = 680; window.UpdateLayout(); Capture("discover-persian-narrow");
+            UiText.Select(UiLanguage.Arabic, false); Capture("discover-arabic-narrow");
+            if (view.FlowDirection != FlowDirection.RightToLeft || UiText.Get("Skill Library") == "Skill Library") throw new Exception("Missing Skills localization.");
+            var beforeClose = transport.Requests;
+            view.Dispose();
+            if (beforeClose != transport.Requests) throw new Exception("Disposal triggered network.");
+            Console.WriteLine("PASS MainWindow zero-Skills-startup counters, single internal tab, no ConPTY, native offline catalog, local search, five navigation views, themes, RTL and actual WPF screenshots: " + output);
+        }
+        finally
+        {
+            view?.Dispose(); window.Hide(); window.Close();
+            UiText.Select(UiLanguage.English, false); AppTheme.Apply(AppThemeKind.Dark);
+            if (Directory.Exists(directory)) Directory.Delete(directory, true);
+            SynchronizationContext.SetSynchronizationContext(previousContext);
+        }
+    }
+    private static IEnumerable<T> FindVisuals<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        { var child = VisualTreeHelper.GetChild(root, i); if (child is T found) yield return found; foreach (var nested in FindVisuals<T>(child)) yield return nested; }
+    }
+}

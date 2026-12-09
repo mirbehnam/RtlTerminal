@@ -86,12 +86,52 @@ internal static class SkillIntegrity
         {
             Require(categories.Any(c => c.Text("id") == skill.Category), "Unknown category."); Manifest(skill, false);
             if (skill.Data.TryGetProperty("identity", out var identity)) Require(identity.Text("catalogEntryId") == skill.Id && identity.Text("revisionId") == skill.Revision && identity.Text("contentId") == skill.ContentId && identity.Text("sourcePath") == skill.Source.Text("path"), "Skill identity mismatch.");
-            foreach (var a in skill.Data.GetProperty("compatibility").Array("agents").Concat(skill.Data.GetProperty("compatibility").Array("environments")))
+            foreach (var a in skill.Data.GetProperty("compatibility").Array("agents"))
                 if (a.Text("status") == "verified") Require(a.Text("verifiedAt") != "" && a.Text("evidenceUrl") != "" && a.Text("environment") != "", "Unsupported verification claim.");
+            foreach (var environment in skill.Data.GetProperty("compatibility").Array("environments"))
+                if (environment.Text("status") == "verified") Require(environment.Text("verifiedAt") != "" && environment.Text("evidenceUrl") != "", "Unsupported environment verification claim.");
+            ValidateClaims(skill);
         }
         foreach (var pack in packs)
             Require(categories.Any(c => c.Text("id") == pack.Text("category")) && pack.Array("skills").All(id => skills.Any(s => s.Id == id.GetString() && s.Status == "active" && s.Data.GetProperty("compatibility").GetProperty("frontmatterValid").GetBoolean())), "Unresolved or inactive pack member.");
         Require(sources.Count(s => s.GetProperty("defaultEnabled").GetBoolean()) == 1 && sources.Single(s => s.GetProperty("defaultEnabled").GetBoolean()).Text("id") == "rtl-terminal-skills", "Unexpected source enablement.");
         return new(bundle, snapshot, skills, categories, packs, sources);
+    }
+    private static void ValidateClaims(SkillEntry skill)
+    {
+        var source = skill.Source; var security = skill.Data.GetProperty("security"); var license = skill.Data.GetProperty("license");
+        var review = security.Text("reviewStatus"); var manual = security.GetProperty("manualReview");
+        if (review == "reviewed") Require(security.Text("reviewedCommit") == skill.Revision && security.Text("reviewedAt") != "" && manual.Text("status") == "completed", "Stale manual review claim.");
+        if (review == "not-reviewed") Require(security.Text("reviewedCommit") == "" && security.Text("reviewedAt") == "", "Unexpected review evidence.");
+        if (review == "flagged") Require(security.Array("knownConcerns").Length > 0, "Flagged skill lacks explanation.");
+        var structural = security.GetProperty("structuralValidation");
+        if (structural.Text("status") == "passed") Require(structural.Text("commit") == skill.Revision && structural.Text("checkedAt") != "", "Stale structural evidence.");
+        if (review == "metadata-checked") Require(structural.Text("status") == "passed", "Invalid metadata review claim.");
+        var scan = security.GetProperty("automatedScan"); var scanStatus = scan.Text("status");
+        if (scanStatus is "completed" or "partial")
+        {
+            Require(scan.Text("commit") == skill.Revision && scan.Text("tool") != "" && scan.Text("checkedAt") != "", "Stale automated scan evidence.");
+            if (scan.TryGetProperty("summary", out var summary))
+                foreach (var level in new[] { "info", "low", "medium", "high", "critical" })
+                    Require(summary.GetProperty(level).GetInt32() == scan.Array("findings").Count(f => f.Text("severity") == level), "Scan findings summary mismatch.");
+            if (scan.TryGetProperty("coverage", out var coverage))
+            {
+                var incomplete = coverage.GetProperty("incomplete").GetBoolean();
+                Require(coverage.GetProperty("complete").GetBoolean() != incomplete &&
+                    coverage.GetProperty("scannedFiles").GetInt32() == scan.GetProperty("scannedFiles").GetInt32() &&
+                    coverage.GetProperty("eligibleFiles").GetInt32() >= scan.GetProperty("scannedFiles").GetInt32() &&
+                    (scanStatus != "completed" || !incomplete) && (scanStatus != "partial" || incomplete && review == "flagged"), "Invalid scan coverage claim.");
+            }
+        }
+        if (scan.Array("findings").Any(f => f.Text("severity") is "high" or "critical")) Require(review == "flagged" && security.Array("knownConcerns").Length > 0, "Unflagged high severity finding.");
+        if (security.GetProperty("scriptCount").ValueKind == JsonValueKind.Number && security.GetProperty("containsScripts").ValueKind is JsonValueKind.True or JsonValueKind.False)
+            Require(security.GetProperty("containsScripts").GetBoolean() == (security.GetProperty("scriptCount").GetInt32() > 0), "Script inventory mismatch.");
+        if (security.Text("networkRequirements") == "required") Require(security.Array("externalServices").Length > 0, "Missing network requirements.");
+        if (security.Text("elevatedPrivileges") == "required") Require(security.Array("knownConcerns").Length > 0, "Missing privilege explanation.");
+        if (security.GetProperty("publisherVerification").Text("status") == "verified") Require(security.GetProperty("publisherVerification").Text("evidenceUrl") != "", "Missing publisher evidence.");
+        if (license.Text("status") == "declared") Require(license.Text("spdx") != "" && license.Text("path") == source.Text("licensePath") && license.Text("url").Contains("/" + skill.Revision + "/", StringComparison.Ordinal), "License evidence is not commit-pinned.");
+        if (license.Text("verificationStatus") == "matched") Require(license.Text("verifiedCommit") == skill.Revision && license.Text("evidenceHash") != "", "Stale license verification.");
+        var deps = skill.Data.GetProperty("dependencies");
+        if (deps.Text("status") == "unverified") Require(deps.Array("required").Length == 0 && deps.Array("optional").Length == 0, "Unverified dependency claims.");
     }
 }

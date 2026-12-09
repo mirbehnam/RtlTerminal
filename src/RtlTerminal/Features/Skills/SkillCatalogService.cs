@@ -65,6 +65,7 @@ internal sealed class SkillCatalogService : IDisposable
     private Task<SkillCatalog?>? loading;
     private SkillCatalog? memory;
     private int readers;
+    private bool clearing;
     internal SkillCatalog? Memory => Volatile.Read(ref memory);
     internal SkillCatalogService(string? directory = null, ISkillTransport? transport = null)
     {
@@ -111,7 +112,7 @@ internal sealed class SkillCatalogService : IDisposable
                     var bundle = JsonSerializer.Deserialize<SkillBundle>(await File.ReadAllBytesAsync(file, shutdown.Token).ConfigureAwait(false), SkillJson.Options);
                     if (bundle is not null) return memory = SkillIntegrity.Validate(bundle);
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException)
+                catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException)
                 { System.Diagnostics.Trace.TraceWarning("Skills cache rejected: {0}", ex.GetType().Name); }
             }
             return null;
@@ -122,6 +123,7 @@ internal sealed class SkillCatalogService : IDisposable
     {
         lock (sync)
         {
+            if (clearing) throw new InvalidOperationException("Catalog cache cleanup is in progress. Retry shortly.");
             if (refreshing is null || refreshing.IsCompleted)
             {
                 refreshStop?.Dispose(); refreshStop = CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token);
@@ -135,6 +137,7 @@ internal sealed class SkillCatalogService : IDisposable
             return refreshing.WaitAsync(ct);
         }
     }
+    internal void CancelIfSoleConsumer() { lock (sync) { if (readers <= 1) refreshStop?.Cancel(); } }
     internal static Uri Raw(string commit, string path) => new($"https://raw.githubusercontent.com/mirbehnam/RtlTerminal-Skills/{commit}/{path}");
     private async Task<SkillCatalog> DownloadAsync(CancellationToken ct)
     {
@@ -183,8 +186,10 @@ internal sealed class SkillCatalogService : IDisposable
     internal async Task ClearCacheAsync(CancellationToken ct)
     {
         Task<SkillCatalog>? active;
-        lock (sync) { refreshStop?.Cancel(); active = refreshing; }
-        if (active is not null) try { await active.ConfigureAwait(false); } catch (Exception ex) when (ex is OperationCanceledException or HttpRequestException or IOException) { }
+        lock (sync) { if (clearing) return; clearing = true; refreshStop?.Cancel(); active = refreshing; }
+        try
+        {
+        if (active is not null) try { await active.ConfigureAwait(false); } catch (Exception ex) when (ex is OperationCanceledException or HttpRequestException or InvalidDataException or IOException) { }
         await io.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -192,6 +197,8 @@ internal sealed class SkillCatalogService : IDisposable
             lock (sync) { memory = null; loading = null; }
         }
         finally { io.Release(); }
+        }
+        finally { lock (sync) clearing = false; }
     }
     public void Dispose() { shutdown.Cancel(); lock (sync) refreshStop?.Cancel(); if (transport is IDisposable d) d.Dispose(); }
 }
