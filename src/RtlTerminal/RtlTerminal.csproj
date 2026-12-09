@@ -24,7 +24,7 @@
 
     <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
 
-    <Version>1.1.11</Version>
+    <Version>1.1.12</Version>
 
     <Nullable>enable</Nullable>
 
