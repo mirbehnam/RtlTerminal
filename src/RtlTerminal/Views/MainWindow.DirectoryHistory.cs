@@ -83,14 +83,18 @@ public partial class MainWindow
     }
 
     private void OpenDirectoryAt(TerminalProfile profile, string path, string? distribution)
+        => OpenDirectoryAtCore(profile, path, distribution, AppSettings.LoadDirectoryOpenMode(),
+            message => UiText.Show(this, message, "Directory history"));
+
+    private void OpenDirectoryAtCore(TerminalProfile profile, string path, string? distribution, DirectoryOpenMode mode, Action<string> reportError)
     {
         try
         {
-            if (!Directory.Exists(path)) { UiText.Show(this, "This directory is currently unavailable.", "Directory history"); return; }
+            if (!Directory.Exists(path)) { reportError("This directory is currently unavailable."); return; }
             var tab = _activeTab;
             var pane = ActivePane;
             var action = pane is null || tab is null ? DirectoryOpenAction.NewTab :
-                DirectoryOpenPolicy.Decide(AppSettings.LoadDirectoryOpenMode(), tab.Panes.Any(p => p.HasUserInput));
+                DirectoryOpenPolicy.Decide(mode, tab.Panes.Any(p => p.HasUserInput));
             if (action == DirectoryOpenAction.Confirm)
             {
                 var dialog = new DirectoryReplaceWindow { Owner = this };
@@ -102,10 +106,10 @@ public partial class MainWindow
             if (action == DirectoryOpenAction.NewTab) { CreateTerminalTab(profile, path, distribution); return; }
             if (pane is null || tab is null) return;
             if (tab.Panes.Any(p => p == _macroPane) && (_macroRecorder != null || _macroCancellation != null || _macroPreparing))
-            { UiText.Show(this, "Stop macro recording or playback before replacing this terminal.", "Directory history"); return; }
+            { reportError("Stop macro recording or playback before replacing this terminal."); return; }
             ReplaceDirectoryPane(tab, pane, profile, path, distribution);
         }
-        catch (Exception ex) { UiText.Show(this, ex.Message, "Directory history"); }
+        catch (Exception ex) { reportError(ex.Message); }
     }
 
     private void ReplaceDirectoryPane(TerminalTab tab, TerminalPane pane, TerminalProfile profile,

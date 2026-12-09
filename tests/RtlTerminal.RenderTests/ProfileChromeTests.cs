@@ -96,6 +96,13 @@ internal static partial class Program
             close.SetValue(mouseOverKey, false);
             autoHide.Invoke(main, [true, false]);
             var selectedShape = ((Grid)strip.Children[1]).Children.OfType<System.Windows.Shapes.Path>().Single();
+            if (((SolidColorBrush)selectedShape.Fill).Color != Colors.Yellow)
+                throw new Exception("Auto-hide must preserve an explicitly selected tab color.");
+            // Default tab chrome follows auto-hide; explicitly colored tabs keep
+            // their color. Test the default case without a custom override.
+            tabType.GetProperty("BackgroundColor")!.SetValue(tabs[1], null);
+            typeof(MainWindow).GetMethod("RebuildTabStrip", flags)!.Invoke(main, null);
+            selectedShape = ((Grid)strip.Children[1]).Children.OfType<System.Windows.Shapes.Path>().Single();
             if (((SolidColorBrush)selectedShape.Fill).Color != ((SolidColorBrush)main.FindResource("TerminalBackgroundBrush")).Color)
                 throw new Exception("The selected tab must match the terminal background when only the menu auto-hides.");
             autoHide.Invoke(main, [true, true]);
@@ -105,8 +112,13 @@ internal static partial class Program
                 throw new Exception("The selected tab must match the menu background when both bars auto-hide.");
             var reveal = (Button)main.FindName("RevealMenuButton");
             foreach (var name in new[] { "CompactMinimizeButton", "CompactMaximizeButton", "CompactCloseButton" })
-                if (reveal.Width != ((Button)main.FindName(name)).Width)
-                    throw new Exception("The menu reveal button must match the width of the compact caption buttons.");
+            {
+                var caption = (Button)main.FindName(name);
+                // The reveal target was intentionally widened for easier use.
+                if (reveal.Width <= caption.Width || reveal.Width - caption.Width > 8 || reveal.Height != caption.Height)
+                    throw new Exception("The menu reveal target must be slightly wider than the compact caption buttons and keep their height.");
+            }
+            tabType.GetProperty("BackgroundColor")!.SetValue(tabs[1], Colors.Yellow);
             autoHide.Invoke(main, [false, false]);
             selectedShape = ((Grid)strip.Children[1]).Children.OfType<System.Windows.Shapes.Path>().Single();
             if (((SolidColorBrush)selectedShape.Fill).Color != Colors.Yellow)

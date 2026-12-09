@@ -35,7 +35,6 @@ internal static partial class Program
         // The browse entries exist in all three entry points, in the documented positions.
         var registry = @"Software\RtlTerminal.Tests\Browse-" + Guid.NewGuid().ToString("N");
         var window = new MainWindow(new DirectoryHistoryStore(registry));
-        var previousMode = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\RtlTerminal")?.GetValue("DirectoryOpenMode");
         try
         {
             Check(window.FindName("StartupBrowseButton") is Button { IsEnabled: true }, "The startup chooser must offer a browse action.");
@@ -56,18 +55,28 @@ internal static partial class Program
             var tabs = (IList)typeof(MainWindow).GetField("_tabs", flags)!.GetValue(window)!;
             var profile = Enum.Parse(typeof(MainWindow).GetNestedType("TerminalProfile", BindingFlags.NonPublic)!, "CommandPrompt");
             object ActivePane() => Get(tabs[tabs.Count - 1]!, "ActivePane")!;
-            AppSettings.SaveDirectoryOpenMode(DirectoryOpenMode.Smart);
+            string? directoryError = null;
+            Action<string> reportError = message => directoryError = message;
             typeof(MainWindow).GetField("_receivingDetachedTab", flags)!.SetValue(window, true);
             Call(window, "CreateTerminalTab", profile, current, null); window.Show();
             var untouched = ActivePane();
-            Call(window, "OpenDirectoryAt", profile, destination, null);
+            Call(window, "OpenDirectoryAtCore", profile, destination, null, DirectoryOpenMode.Smart, reportError);
+            Check(directoryError is null, "Smart mode must not report an error for an existing directory.");
             Check(tabs.Count == 1 && !ReferenceEquals(untouched, ActivePane()), "Smart mode must reuse an untouched tab.");
             Check((string?)Get(ActivePane(), "CurrentDirectory") == destination, "The picked folder must start the session.");
-            AppSettings.SaveDirectoryOpenMode(DirectoryOpenMode.AlwaysNewTab);
-            Call(window, "OpenDirectoryAt", profile, destination, null);
+            Call(window, "OpenDirectoryAtCore", profile, destination, null, DirectoryOpenMode.AlwaysNewTab, reportError);
+            Check(directoryError is null, "New-tab mode must not report an error for an existing directory.");
             Check(tabs.Count == 2, "Always new must open a separate tab for a picked folder.");
-            Call(window, "OpenDirectoryAt", profile, Path.Combine(root, "missing"), null);
+            // Capture the error through the same production operation without
+            // opening a native modal MessageBox that waits forever on CI.
+            var beforeUnavailable = ActivePane();
+            Call(window, "OpenDirectoryAtCore", profile, Path.Combine(root, "missing"), null,
+                DirectoryOpenMode.AlwaysNewTab, reportError);
+            Check(directoryError == "This directory is currently unavailable.",
+                "An unavailable directory must report the expected error.");
             Check(tabs.Count == 2, "An unavailable picked folder must not open a tab.");
+            Check(ReferenceEquals(beforeUnavailable, ActivePane()),
+                "An unavailable directory must preserve the active terminal pane.");
             // The picked folder inherits the shell of the pane in view.
             var visiblePane = ActivePane();
             var shell = Call(window, "BrowseShell", visiblePane)!;
@@ -82,9 +91,6 @@ internal static partial class Program
         finally
         {
             window.Hide(); window.Close();
-            using var settings = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\RtlTerminal");
-            if (previousMode is null) settings.DeleteValue("DirectoryOpenMode", false);
-            else settings.SetValue("DirectoryOpenMode", previousMode);
             Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(registry, false);
             Directory.Delete(root, recursive: true);
         }
