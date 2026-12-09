@@ -20,6 +20,7 @@ decisions and the self-contained startup verification commands.
 | `src/RtlTerminal/Terminal/` | ConPTY sessions, buffer, RTL shaping and wrapping |
 | `src/RtlTerminal/Themes/` | Theme definitions, palettes and tab colors |
 | `src/RtlTerminal/Services/` | Settings, shell paths, WSL, updates and Windows integration |
+| `src/RtlTerminal/Features/Skills/` | Lazy Skill Library, native snapshot validation, bounded cache and managed skill files |
 | `src/RtlTerminal/Assets/` | Application icon |
 | `tests/` | Buffer and WPF regression projects |
 | `scripts/` | Version reader and local release build |
@@ -35,6 +36,7 @@ dotnet build RtlTerminal.sln -c Release
 dotnet run --project src/RtlTerminal/RtlTerminal.csproj
 dotnet run --project tests/RtlTerminal.BufferTests -c Release
 dotnet run --project tests/RtlTerminal.RenderTests -c Release
+dotnet run --project tests/RtlTerminal.RenderTests -c Release -- --skill-library-tests
 .\scripts\build-release.ps1
 ```
 
@@ -56,3 +58,6 @@ Existing root-level build output was moved intact into `artifacts/legacy/`.
 The root `RtlTerminal.png` retains its public URL used by the README and website.
 Local `.vs` and `.mimocode` folders retain their original locations because they
 belong to development tools rather than application source.
+
+See [Skill Library](skill-library.md) for the module boundary, deterministic offline
+fixtures, opt-in network probe, official path evidence and remaining limitations.
