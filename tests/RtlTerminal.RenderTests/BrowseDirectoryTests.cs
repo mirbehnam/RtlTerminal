@@ -92,7 +92,22 @@ internal static partial class Program
         {
             window.Hide(); window.Close();
             Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(registry, false);
-            Directory.Delete(root, recursive: true);
+            // Window close disposes ConPTY sessions asynchronously. CMD may
+            // briefly retain its working-directory handle after the window is
+            // gone, especially on slower hosted runners. Do not race cleanup
+            // against native process teardown or hide a persistent failure.
+            var cleanupRoot = Path.GetFullPath(root);
+            Check(string.Equals(Path.GetDirectoryName(cleanupRoot), Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath())), StringComparison.OrdinalIgnoreCase) &&
+                Path.GetFileName(cleanupRoot).StartsWith("rtl-browse-", StringComparison.Ordinal), "Cleanup must stay inside this test's temporary directory.");
+            Task.Run(async () =>
+            {
+                var deadline = DateTime.UtcNow.AddSeconds(5);
+                while (true)
+                {
+                    try { Directory.Delete(cleanupRoot, recursive: true); return; }
+                    catch (IOException) when (DateTime.UtcNow < deadline) { await Task.Delay(50).ConfigureAwait(false); }
+                }
+            }).GetAwaiter().GetResult();
         }
 
         var history = new DirectoryHistoryWindow(new DirectoryHistoryStore(registry));
