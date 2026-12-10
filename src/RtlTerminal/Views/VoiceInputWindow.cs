@@ -24,9 +24,13 @@ internal sealed class VoiceInputWindow : Window
         _use = Action("Open in Quick Input"), _advanced = Action("Advanced settings");
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(150) };
     private readonly Stopwatch _elapsed = new();
-    private readonly Func<VoiceModel, short[], Task<string>> _recognize;
+    private readonly Func<VoiceModel, string?, short[], Task<string>> _recognize;
     private readonly Action<bool>? _recordingChanged;
     private readonly VoiceActivityIcon _voiceActivity = new() { Width = 28, Height = 28, Margin = new Thickness(0, 0, 7, 0) };
+    private readonly VoiceTranscript _merger = new();
+    private readonly ComboBox _languageBox = new();
+    private FrameworkElement? _languagePanel;
+    private string _languageMode;
     private VoiceModel? _selected;
     private VoiceRecording? _recording;
     private readonly Queue<short[]> _pendingSpeech = new();
@@ -39,10 +43,11 @@ internal sealed class VoiceInputWindow : Window
 
     internal string? Result { get; private set; }
 
-    internal VoiceInputWindow(Func<VoiceModel, short[], Task<string>> recognize, VoiceModel? previous, Action<bool>? recordingChanged = null)
+    internal VoiceInputWindow(Func<VoiceModel, string?, short[], Task<string>> recognize, VoiceModel? previous, Action<bool>? recordingChanged = null)
     {
         _recognize = recognize;
         _recordingChanged = recordingChanged;
+        _languageMode = AppSettings.LoadVoiceLanguage();
         Title = UiText.Get("Voice input"); Width = 560; MinWidth = 460; MinHeight = 540; Height = 585;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
@@ -61,6 +66,34 @@ internal sealed class VoiceInputWindow : Window
         _advanced.Click += async (_, _) => await OpenAdvancedAsync();
         DockPanel.SetDock(_advanced, Dock.Right);
         header.Children.Add(_advanced);
+
+        _languageBox.MinWidth = 112;
+        _languageBox.Height = 28;
+        _languageBox.VerticalAlignment = VerticalAlignment.Center;
+        _languageBox.Items.Add(UiText.Get("Persian"));
+        _languageBox.Items.Add(UiText.Get("English"));
+        _languageBox.Items.Add(UiText.Get("Automatic"));
+        _languageBox.SelectedIndex = _languageMode switch { "en" => 1, "auto" => 2, _ => 0 };
+        _languageBox.ToolTip = UiText.Get("Recognition language");
+        AutomationProperties.SetName(_languageBox, UiText.Get("Recognition language"));
+        _languageBox.SelectionChanged += (_, _) => LanguageChanged();
+        var languagePanel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed
+        };
+        var languageLabel = new TextBlock
+        {
+            Text = UiText.Get("Language"), Margin = new Thickness(0, 0, 5, 0),
+            VerticalAlignment = VerticalAlignment.Center, FontSize = 12
+        };
+        languageLabel.SetResourceReference(TextBlock.ForegroundProperty, "MutedForegroundBrush");
+        languagePanel.Children.Add(languageLabel);
+        languagePanel.Children.Add(_languageBox);
+        _languagePanel = languagePanel;
+        DockPanel.SetDock(languagePanel, Dock.Right);
+        header.Children.Add(languagePanel);
+
         DockPanel.SetDock(_voiceActivity, Dock.Left);
         header.Children.Add(_voiceActivity);
         header.Children.Add(new TextBlock { Text = UiText.Get("Speech models"), FontSize = 18,
@@ -278,6 +311,15 @@ internal sealed class VoiceInputWindow : Window
         if (!MainWindow.MatchesVoiceTypingShortcut(args)) return;
         args.Handled = true;
         if (!args.IsRepeat && _record.IsEnabled) ToggleRecord();
+    }
+
+    private void LanguageChanged()
+    {
+        _languageMode = _languageBox.SelectedIndex switch { 1 => "en", 2 => "auto", _ => "fa" };
+        AppSettings.SaveVoiceLanguage(_languageMode);
+        if (_selected is { } model)
+            _transcript.FlowDirection = VoiceModels.IsRightToLeft(model, _languageMode)
+                ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
     }
 
     private async Task OpenAdvancedAsync()
@@ -535,14 +577,17 @@ internal sealed class VoiceInputWindow : Window
             {
                 try
                 {
-                    var text = await _recognize(model, pcm);
-                    if (text.Length == 0) continue;
+                    var text = await _recognize(model,
+                        ReferenceEquals(model, VoiceModels.TinyAsr) ? _languageMode : null, pcm);
+                    var delta = _merger.Append(text);
+                    if (delta.Length == 0) continue;
                     _recognizedSpeech = true;
-                    _transcript.FlowDirection = VoiceModels.IsRightToLeft(model) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+                    _transcript.FlowDirection = VoiceModels.IsRightToLeft(model,
+                        ReferenceEquals(model, VoiceModels.TinyAsr) ? _languageMode : null)
+                        ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
                     var start = _transcript.SelectionStart;
                     var length = _transcript.SelectionLength;
-                    var separator = _transcript.Text.Length == 0 || _transcript.Text.EndsWith('\n') ? "" : Environment.NewLine;
-                    _transcript.AppendText(separator + text);
+                    _transcript.AppendText(delta);
                     if (_transcript.IsKeyboardFocusWithin) _transcript.Select(start, length);
                     else _transcript.ScrollToEnd();
                 }
@@ -588,6 +633,13 @@ internal sealed class VoiceInputWindow : Window
         }
         _progress.Visibility = idle ? Visibility.Collapsed : Visibility.Visible;
         _inputLevel.Visibility = _recording is null ? Visibility.Collapsed : Visibility.Visible;
+        if (_languagePanel is not null)
+            _languagePanel.Visibility = _selected is not null && ReferenceEquals(_selected, VoiceModels.TinyAsr)
+                ? Visibility.Visible : Visibility.Collapsed;
+        _languageBox.IsEnabled = idle && _recording is null;
+        if (_selected is { } activeModel)
+            _transcript.FlowDirection = VoiceModels.IsRightToLeft(activeModel, _languageMode)
+                ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         _record.IsEnabled = _recording is not null ||
             (idle && _selected is not null && VoiceModels.Installed(_selected) && VoiceNative.IsSupported);
         _advanced.IsEnabled = idle && _recording is null && VoiceNative.IsSupported;

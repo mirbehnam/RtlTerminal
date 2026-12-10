@@ -11,8 +11,10 @@ internal sealed class VoiceWorker : IDisposable
     private Process? _process;
     private VoiceModel? _model;
     private string? _source;
+    private string? _language;
 
-    internal async Task<string> TranscribeAsync(VoiceModel model, short[] pcm, CancellationToken cancellation = default)
+    internal async Task<string> TranscribeAsync(VoiceModel model, short[] pcm, CancellationToken cancellation = default,
+        string? language = null)
     {
         if (pcm.Length == 0 || pcm.Length > VoiceRecording.SampleRate * VoiceRecording.MaxSeconds)
             throw new ArgumentOutOfRangeException(nameof(pcm));
@@ -20,7 +22,10 @@ internal sealed class VoiceWorker : IDisposable
         {
             cancellation.ThrowIfCancellationRequested();
             var source = VoiceModels.ModelSource(model, VoiceModels.Location(model));
-            if (_process?.HasExited != false || !ReferenceEquals(_model, model) || _source != source)
+            var selectedLanguage = ReferenceEquals(model, VoiceModels.TinyAsr)
+                ? VoiceModels.NormalizeLanguage(model, language) : null;
+            if (_process?.HasExited != false || !ReferenceEquals(_model, model) || _source != source ||
+                _language != selectedLanguage)
             {
                 Dispose();
                 var executable = Environment.ProcessPath ?? throw new InvalidOperationException("RTL Terminal's executable is unavailable.");
@@ -31,10 +36,12 @@ internal sealed class VoiceWorker : IDisposable
                 };
                 options.ArgumentList.Add("--voice-worker");
                 options.ArgumentList.Add(model.Id);
+                if (selectedLanguage is not null) options.ArgumentList.Add(selectedLanguage);
                 _process = Process.Start(options) ?? throw new InvalidOperationException("The CPU speech worker could not start.");
                 _process.BeginErrorReadLine();
                 _model = model;
                 _source = source;
+                _language = selectedLanguage;
             }
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
@@ -69,7 +76,7 @@ internal sealed class VoiceWorker : IDisposable
         return payload;
     }
 
-    internal static int Run(string modelId, string? testLocation = null)
+    internal static int Run(string modelId, string? testLocation = null, string? language = null)
     {
         if (!VoiceNative.IsSupported || VoiceModels.All.FirstOrDefault(m => m.Id == modelId) is not { } model)
             return 1;
@@ -99,10 +106,8 @@ internal sealed class VoiceWorker : IDisposable
                 if (segment.Length > 0)
                 {
                     recognize ??= ReferenceEquals(model, VoiceModels.TinyAsr)
-                        ? new TinyAsrRecognizer(source, root).Transcribe
-                        : ReferenceEquals(model, VoiceModels.Nava)
-                            ? new NavaRecognizer(source, root).Transcribe
-                            : new PhononRecognizer(source, root).Transcribe;
+                        ? new TinyAsrRecognizer(source, root, language).Transcribe
+                        : new PhononRecognizer(source, root).Transcribe;
                     text = recognize(segment);
                 }
                 writer.WriteLine("+" + Convert.ToBase64String(Encoding.UTF8.GetBytes(text)));
@@ -120,6 +125,7 @@ internal sealed class VoiceWorker : IDisposable
         if (Interlocked.Exchange(ref _process, null) is not { } process) return;
         _model = null;
         _source = null;
+        _language = null;
         try { if (!process.HasExited) process.Kill(); }
         catch (InvalidOperationException) { } // The worker exited between the check and the kill.
         finally { process.Dispose(); }

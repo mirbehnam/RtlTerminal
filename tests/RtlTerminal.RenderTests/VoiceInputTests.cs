@@ -71,7 +71,7 @@ internal static partial class Program
             if (microphone.Visibility != Visibility.Collapsed)
                 throw new Exception("Disabling voice mode must hide the microphone immediately.");
             window.Close();
-            var dialog = new VoiceInputWindow((_, _) => throw new Exception("The dialog transcribed without recording."), null);
+            var dialog = new VoiceInputWindow((_, _, _) => throw new Exception("The dialog transcribed without recording."), null);
             var root = (FrameworkElement)dialog.Content;
             root.Measure(new Size(dialog.MinWidth, double.PositiveInfinity));
             if (root.DesiredSize.Height > dialog.MinHeight - 40)
@@ -87,25 +87,28 @@ internal static partial class Program
                 Descendants(root).OfType<Label>().Single().Foreground != dialog.FindResource("ChromeForegroundBrush"))
                 throw new Exception("Voice input must use the themed button chrome and transcript label.");
             var search = Descendants(root).OfType<TextBox>().Single(box => box.Name == "VoiceLanguageSearch");
+            var languageBox = Descendants(root).OfType<ComboBox>().Single(box =>
+                AutomationProperties.GetName(box) == UiText.Get("Recognition language"));
+            if (languageBox.Parent is not FrameworkElement languagePanel ||
+                (languagePanel.Visibility == Visibility.Visible) != ReferenceEquals(dialog.Selected, VoiceModels.TinyAsr) ||
+                languageBox.Items.Count != 3 || !Equals(languageBox.Items[0], UiText.Get("Persian")) ||
+                !Equals(languageBox.Items[1], UiText.Get("English")) || !Equals(languageBox.Items[2], UiText.Get("Automatic")))
+                throw new Exception("The language selector must match the selected model and offer Persian, English and Automatic.");
             dialog.UpdateVoiceActivity(recording: false, processing: true);
             var dialogActivity = Descendants(root).OfType<VoiceActivityIcon>().Single();
             if (((FrameworkElement)dialogActivity.FindName("ProcessingRing")).Visibility != Visibility.Visible)
                 throw new Exception("The dialog must show processing even if the toolbar is hidden.");
             dialog.UpdateVoiceActivity(recording: false, processing: false);
             var message = Descendants(root).OfType<TextBlock>().Single(block => block.Name == "VoiceLanguageNoResults");
-            var nava = Descendants(root).OfType<Border>().Single(border => AutomationProperties.GetName(border) == VoiceModels.Nava.Name);
             var tiny = Descendants(root).OfType<Border>().Single(border => AutomationProperties.GetName(border) == VoiceModels.TinyAsr.Name);
             var phonon = Descendants(root).OfType<Border>().Single(border => AutomationProperties.GetName(border) == VoiceModels.Phonon.Name);
             search.Text = "فارسی";
-            if (nava.Visibility != Visibility.Visible || tiny.Visibility != Visibility.Visible ||
-                phonon.Visibility != Visibility.Collapsed ||
-                !Descendants(nava).OfType<TextBlock>().Any(label => label.Text.StartsWith("فارسی", StringComparison.Ordinal)) ||
+            if (tiny.Visibility != Visibility.Visible || phonon.Visibility != Visibility.Collapsed ||
                 !Descendants(tiny).OfType<TextBlock>().Any(label => label.Text.StartsWith(
                     UiText.Get(VoiceModels.TinyAsr.LanguageLabel), StringComparison.Ordinal)))
-                throw new Exception("Persian search must show the Persian-labeled Nava and TinyASR models.");
+                throw new Exception("Persian search must show the Persian-labeled TinyASR model.");
             search.Text = "آلمانی";
-            if (nava.Visibility != Visibility.Collapsed || tiny.Visibility != Visibility.Collapsed ||
-                phonon.Visibility != Visibility.Visible)
+            if (tiny.Visibility != Visibility.Collapsed || phonon.Visibility != Visibility.Visible)
                 throw new Exception("A Persian query for a supported European language did not show Phonon.");
             search.Text = "English";
             root.UpdateLayout();
@@ -113,17 +116,17 @@ internal static partial class Program
                 !Descendants(root).OfType<TextBlock>().Any(block => block.Text == MainWindow.VoiceTypingShortcut))
                 throw new Exception("Search text must clear its icon and show the voice typing shortcut nearby.");
             search.Text = "ar";
-            if (message.Visibility != Visibility.Visible || nava.Visibility != Visibility.Collapsed ||
-                tiny.Visibility != Visibility.Collapsed || phonon.Visibility != Visibility.Collapsed)
+            if (message.Visibility != Visibility.Visible || tiny.Visibility != Visibility.Collapsed ||
+                phonon.Visibility != Visibility.Collapsed)
                 throw new Exception("An unsupported language code must show the no-results state.");
             search.Clear();
-            if (message.Visibility != Visibility.Collapsed || nava.Visibility != Visibility.Visible ||
-                tiny.Visibility != Visibility.Visible || phonon.Visibility != Visibility.Visible)
+            if (message.Visibility != Visibility.Collapsed || tiny.Visibility != Visibility.Visible ||
+                phonon.Visibility != Visibility.Visible)
                 throw new Exception("Clearing language search must restore all model cards.");
             dialog.Close();
         }
-        if (VoiceCaptureSettings.Default != new VoiceCaptureSettings(1500, -37))
-            throw new Exception("Voice capture must default to 1.5 seconds and −37 dB.");
+        if (VoiceCaptureSettings.Default != new VoiceCaptureSettings(500, -37))
+            throw new Exception("Voice capture must default to 0.5 seconds and −37 dB.");
         var text = new TextBox { Text = "hello x", MaxLength = 20 };
         text.Select(6, 1);
         if (!MainWindow.InsertVoiceText(text, "world") || text.Text != "hello world" || text.CaretIndex != 11)
@@ -143,7 +146,6 @@ internal static partial class Program
     {
         var model = args[0] switch
         {
-            "nava" => VoiceModels.Nava,
             "tinyasr" => VoiceModels.TinyAsr,
             _ => VoiceModels.Phonon
         };
@@ -174,6 +176,25 @@ internal static partial class Program
             !VoiceModels.MatchesLanguage(tiny, "English") || VoiceModels.MatchesLanguage(tiny, "آلمانی") ||
             !VoiceModels.IsRightToLeft(tiny) || VoiceModels.IsRightToLeft(VoiceModels.Phonon))
             throw new Exception("TinyASR language matching or text direction is invalid.");
+        if (VoiceModels.NormalizeLanguage(tiny, null) != "fa" || VoiceModels.NormalizeLanguage(tiny, "en") != "en" ||
+            VoiceModels.NormalizeLanguage(tiny, "auto") != "auto" || VoiceModels.NormalizeLanguage(tiny, "other") != "fa" ||
+            !VoiceModels.IsRightToLeft(tiny, "fa") || VoiceModels.IsRightToLeft(tiny, "en") ||
+            !VoiceModels.IsRightToLeft(tiny, "auto"))
+            throw new Exception("TinyASR language selection or text direction is invalid.");
+
+        var merger = new VoiceTranscript();
+        if (merger.Append("one two three four") != "one two three four" ||
+            merger.Append("two three four five") != " five" ||
+            merger.Append("this is a test") != " this is a test" ||
+            merger.Append("this is a test") != "")
+            throw new Exception("The transcript merger did not drop a repeated suffix/overlap.");
+        var persian = new VoiceTranscript();
+        if (persian.Append("سلام دنیا") != "سلام دنیا" || persian.Append("دنیا خوب است") != " خوب است")
+            throw new Exception("The transcript merger did not drop a repeated Persian boundary word.");
+        var single = new VoiceTranscript();
+        if (single.Append("hello") != "hello" || single.Append("hello") != "" ||
+            single.Append("Done.") != " Done." || single.Append("Again") != " Again")
+            throw new Exception("The transcript merger mishandled a single echoed word or sentence boundary.");
 
         var words = new StringBuilder();
         TinyAsrRecognizer.AppendWords(words,
@@ -200,7 +221,7 @@ internal static partial class Program
             catch (InvalidDataException) { }
         }
         finally { root.Delete(recursive: true); }
-        Console.WriteLine("PASS TinyASR metadata, language matching, word joining and bounded model decompression");
+        Console.WriteLine("PASS TinyASR metadata, language modes, transcript merging, word joining and bounded model decompression");
     }
 
     private static async Task CheckVoiceInput()
@@ -261,14 +282,17 @@ internal static partial class Program
             Array.Fill<short>(pcm, 10000, 16000, 8000);
             Array.Fill<short>(pcm, 10000, 72000, 8000);
             var segments = VoiceSegments.Split(pcm).ToArray();
-            if (segments.Length != 2 || segments[0].Length != 40000 || segments[1].Length != 32000 ||
+            var legacySegments = new VoiceSegments(new VoiceCaptureSettings(1500, -37))
+                .Take(pcm, pcm.Length, final: true).ToArray();
+            if (segments.Length != 2 || segments[0].Length != 24000 || segments[1].Length != 24000 ||
+                legacySegments.Length != 2 || legacySegments[0].Length != 40000 || legacySegments[1].Length != 32000 ||
                 VoiceSegments.Split(new short[16000]).Any())
                 throw new Exception("Unexpected speech segmentation or silence handling.");
-            var live = new VoiceSegments();
+            var live = new VoiceSegments(new VoiceCaptureSettings(1500, -37));
             if (live.Take(pcm, 47999, final: false).Any() ||
-                !live.Take(pcm, 48000, final: false).Single().SequenceEqual(segments[0]) ||
+                !live.Take(pcm, 48000, final: false).Single().SequenceEqual(legacySegments[0]) ||
                 live.Take(pcm, pcm.Length, final: false).Any() ||
-                !live.Take(pcm, pcm.Length, final: true).Single().SequenceEqual(segments[1]) ||
+                !live.Take(pcm, pcm.Length, final: true).Single().SequenceEqual(legacySegments[1]) ||
                 live.Take(pcm, pcm.Length, final: true).Any())
                 throw new Exception("Live dictation must release a segment after the pause and flush the final segment once.");
             var quiet = new short[16000];
@@ -293,25 +317,25 @@ internal static partial class Program
     {
         byte[] bytes = [1, 2, 3];
         string hash = Convert.ToHexString(SHA256.HashData(bytes));
-        var bin = VoiceModels.Nava.Files[0] with { Size = bytes.Length, Sha256 = hash };
-        var nava = VoiceModels.Nava with { Files = [bin] };
+        var bin = VoiceModels.TinyAsr.Files[0] with { Size = bytes.Length, Sha256 = hash };
+        var single = VoiceModels.TinyAsr with { Files = [bin] };
         var local = Path.Combine(root, "renamed model.bin");
         var saved = Path.Combine(root, "state");
         await File.WriteAllBytesAsync(local, bytes);
-        await VoiceModels.RegisterLocalAsync(nava, local, saved, default);
-        if (VoiceModels.ModelSource(nava, saved) != local || File.Exists(Path.Combine(saved, bin.Name)))
-            throw new Exception("Nava registration should select the original file without copying it.");
+        await VoiceModels.RegisterLocalAsync(single, local, saved, default);
+        if (VoiceModels.ModelSource(single, saved) != local || File.Exists(Path.Combine(saved, bin.Name)))
+            throw new Exception("Single-file registration should select the original file without copying it.");
         var wrong = Path.Combine(root, "wrong.bin");
         await File.WriteAllBytesAsync(wrong, [3, 2, 1]);
         try
         {
-            await VoiceModels.RegisterLocalAsync(nava, wrong, saved, default);
+            await VoiceModels.RegisterLocalAsync(single, wrong, saved, default);
             throw new Exception("A same-size wrong model was accepted.");
         }
         catch (InvalidDataException) { }
-        if (VoiceModels.LocalSource(nava, saved) != local) throw new Exception("Failed import replaced a valid selection.");
+        if (VoiceModels.LocalSource(single, saved) != local) throw new Exception("Failed import replaced a valid selection.");
         File.Delete(local);
-        if (VoiceModels.ModelSource(nava, saved) is not null) throw new Exception("A removed model stayed available.");
+        if (VoiceModels.ModelSource(single, saved) is not null) throw new Exception("A removed model stayed available.");
         var phonon = VoiceModels.Phonon with
         {
             Files = VoiceModels.Phonon.Files.Select(file => file with { Size = bytes.Length, Sha256 = hash }).ToArray()
@@ -365,7 +389,6 @@ internal static partial class Program
         var pcm = ReadPcm16Wave(args[2]);
         var model = args[0] switch
         {
-            "nava" => VoiceModels.Nava,
             "tinyasr" => VoiceModels.TinyAsr,
             _ => VoiceModels.Phonon
         };

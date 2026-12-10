@@ -89,7 +89,7 @@ public partial class MainWindow
     private void ShowVoiceInput()
     {
         if (!_voiceModeEnabled || _windowClosed || _voiceDialog is not null) return;
-        var dialog = new VoiceInputWindow((model, pcm) => RecognizeVoiceAsync(model, pcm), _selectedVoiceModel, SetVoiceRecording) { Owner = this };
+        var dialog = new VoiceInputWindow((model, language, pcm) => RecognizeVoiceAsync(model, language, pcm), _selectedVoiceModel, SetVoiceRecording) { Owner = this };
         _voiceDialog = dialog;
         bool? accepted;
         try { accepted = dialog.ShowDialog(); }
@@ -144,7 +144,8 @@ public partial class MainWindow
             return;
         }
         _voiceTypingError = null;
-        var typing = new VoiceTypingSession(valid, (pcm, cancellation) => RecognizeVoiceAsync(model, pcm, cancellation),
+        var typing = new VoiceTypingSession(valid, (pcm, cancellation) => RecognizeVoiceAsync(model,
+                ReferenceEquals(model, VoiceModels.TinyAsr) ? AppSettings.LoadVoiceLanguage() : null, pcm, cancellation),
             (text, cancellation) => insert(QuickInputText.SingleLine(text), cancellation));
         typing.RecordingChanged += SetVoiceRecording;
         typing.Completed += error =>
@@ -218,11 +219,11 @@ public partial class MainWindow
         UpdateVoiceTypingIndicator();
     }
 
-    private async Task<string> RecognizeVoiceAsync(VoiceModel model, short[] pcm, CancellationToken cancellation = default)
+    private async Task<string> RecognizeVoiceAsync(VoiceModel model, string? language, short[] pcm, CancellationToken cancellation = default)
     {
         cancellation.ThrowIfCancellationRequested();
         SetVoiceProcessing(true);
-        try { return await (_voiceWorker ??= new VoiceWorker()).TranscribeAsync(model, pcm, cancellation); }
+        try { return await (_voiceWorker ??= new VoiceWorker()).TranscribeAsync(model, pcm, cancellation, language); }
         finally { SetVoiceProcessing(false); }
     }
 }

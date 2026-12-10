@@ -8,12 +8,13 @@ internal sealed class VoiceTypingSession
 {
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(150) };
     private readonly Queue<short[]> _pending = new();
+    private readonly VoiceTranscript _transcript = new();
     private readonly CancellationTokenSource _cancellation = new();
     private readonly Func<bool> _hasTarget;
     private readonly Func<short[], CancellationToken, Task<string>> _recognize;
     private readonly Func<string, CancellationToken, Task<bool>> _insert;
     private VoiceRecording? _recording;
-    private bool _working, _inserted, _finished;
+    private bool _working, _finished;
     internal bool Recording => _recording is not null;
     internal event Action<bool>? RecordingChanged;
     internal event Action<string?>? Completed;
@@ -93,13 +94,13 @@ internal sealed class VoiceTypingSession
                 if (_cancellation.IsCancellationRequested || !_hasTarget()) { Stop(flush: false); break; }
                 var text = (await _recognize(pcm, _cancellation.Token)).Trim();
                 if (_cancellation.IsCancellationRequested || !_hasTarget()) { Stop(flush: false); break; }
-                if (text.Length == 0) continue;
-                if (!await _insert((_inserted ? " " : "") + text, _cancellation.Token))
+                var delta = _transcript.Append(text);
+                if (delta.Length == 0) continue;
+                if (!await _insert(delta, _cancellation.Token))
                 {
                     Stop(flush: false);
                     break;
                 }
-                _inserted = true;
             }
         }
         catch (OperationCanceledException) when (_cancellation.IsCancellationRequested) { }

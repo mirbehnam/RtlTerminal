@@ -14,13 +14,15 @@ internal sealed unsafe class TinyAsrRecognizer : IDisposable
     private const string ModelFile = "en-fa.tzf.gz";
     private const string VadFile = "silero_vad.onnx.gz";
     private readonly nint _models;
+    private readonly byte[] _language;
     private readonly delegate* unmanaged[Cdecl]<nint, void> _free;
     private readonly delegate* unmanaged[Cdecl]<nint, float*, nuint, byte*, uint, nint> _fileNew;
     private readonly delegate* unmanaged[Cdecl]<nint, nint> _fileNext;
     private readonly delegate* unmanaged[Cdecl]<nint, void> _fileFree;
 
-    internal TinyAsrRecognizer(string source, string runtime)
+    internal TinyAsrRecognizer(string source, string runtime, string? language = null)
     {
+        _language = Encoding.ASCII.GetBytes(language switch { "en" => "en\0", "auto" => "fa,en\0", _ => "fa\0" });
         var library = VoiceNative.LoadPinned(Path.Combine(runtime, "tinyasr.dll"));
         var version = (delegate* unmanaged[Cdecl]<uint>)Export("tinyasr_version");
         if (version() != ExpectedVersion)
@@ -56,7 +58,7 @@ internal sealed unsafe class TinyAsrRecognizer : IDisposable
         var audio = VoiceNative.Pad(pcm, 8000);
         nint file;
         fixed (float* samples = audio)
-        fixed (byte* language = "fa,en\0"u8)
+        fixed (byte* language = _language)
             file = _fileNew(_models, samples, (nuint)audio.Length, language, 4);
         if (file == 0) throw new InvalidOperationException("TinyASR could not transcribe this recording.");
         try

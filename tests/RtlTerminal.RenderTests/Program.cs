@@ -29,7 +29,8 @@ internal static partial class Program
         if (voiceWorker >= 0)
         {
             Environment.ExitCode = VoiceWorker.Run(Environment.GetCommandLineArgs()[voiceWorker + 1],
-                Environment.GetCommandLineArgs()[voiceWorker + 2]);
+                Environment.GetCommandLineArgs()[voiceWorker + 2],
+                Environment.GetCommandLineArgs().ElementAtOrDefault(voiceWorker + 3));
             return;
         }
         if (Environment.GetCommandLineArgs().Contains("--voice-input-tests"))

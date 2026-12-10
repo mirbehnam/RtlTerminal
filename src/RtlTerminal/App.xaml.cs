@@ -15,10 +15,10 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        if (e.Args.Length == 2 && e.Args[0] == "--voice-worker")
+        if (e.Args.Length is 2 or 3 && e.Args[0] == "--voice-worker")
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            _ = RunVoiceWorkerAsync(e.Args[1]);
+            _ = RunVoiceWorkerAsync(e.Args[1], e.Args.ElementAtOrDefault(2));
             return;
         }
         if (e.Args.Length == 3 && e.Args[0] == "--proxy-machine-helper" && int.TryParse(e.Args[2], out var parentPid))
@@ -107,9 +107,9 @@ public partial class App : Application
         base.OnSessionEnding(e);
         SystemSessionEnding = !e.Cancel;
     }
-    private async Task RunVoiceWorkerAsync(string modelId)
+    private async Task RunVoiceWorkerAsync(string modelId, string? language)
     {
-        try { Shutdown(await Task.Run(() => VoiceWorker.Run(modelId))); }
+        try { Shutdown(await Task.Run(() => VoiceWorker.Run(modelId, language: language))); }
         catch { Shutdown(2); }
     }
 

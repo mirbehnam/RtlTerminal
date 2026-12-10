@@ -13,24 +13,15 @@ internal sealed record VoiceModel(string Id, string Name, string LanguageLabel, 
 
 internal static class VoiceModels
 {
-    private const string NavaSource = "https://huggingface.co/Nimruz/Nava-ggml/resolve/b4cc11c89fe8ec82619c8b4f97d1ea60c40ae6aa/";
     private const string PhononSource = "https://huggingface.co/enriqueag/phonon-2.5-onnx/resolve/5a76001bd8dfc058632290d2ef594236b7ca2bd4/";
     private const string TinyAsrSource = "https://raw.githubusercontent.com/dkaraush/tinyasr/d3834d1ef2eaee087522bed93b2a01e93cf98518/models/";
     private const string OrtArchive = "onnxruntime-win-x64-MD-Release-1.31.0";
-    private const string WhisperZip = "whisper-bin-x64.zip";
     internal static readonly VoiceAsset DesktopRuntime = Asset(
         "https://download.microsoft.com/download/4/7/c/47c6134b-d61f-4024-83bd-b9c9ea951c25/",
         "Microsoft.VCLibs.x64.14.00.Desktop.appx", 6764349,
         "b56a9101f706f9d95f815f5b7fa6efbac972e86573d378b96a07cff5540c5961");
     private static readonly string[] DesktopLibraries =
         ["msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll", "vcomp140.dll"];
-    private static readonly (string Name, long Size, string Hash)[] ShenavaWhisper =
-    [
-        ("ggml-base.dll", 727552, "DDD610F297B4D8C9BD0144EED5311BC3CBB081A9AB61FC20DA7C85C7715260F7"),
-        ("ggml-cpu.dll", 1008128, "804219DC0DC2BA1828A9A4878531EE74B2CE6E72D59DC11EF30D765A2854B8A6"),
-        ("ggml.dll", 62464, "1BCD50DFCEE8D84E4BE534D9268FBD95EF0E6C4DA10A039ACAA649897FEA4A84"),
-        ("whisper.dll", 1366016, "011521253AF2012942EA357430B9D8B7043D3AFB3A33D0A67012FB06DE1A0F35")
-    ];
     private static readonly (string Name, long Size, string Hash)[] DesktopRuntimeFiles =
     [
         ("msvcp140.dll", 563232, "6FDC2C6FC1362C317ED65AE331DDA329D4D03826FEB8D79D635EAF8BA49764BC"),
@@ -39,12 +30,6 @@ internal static class VoiceModels
         ("vcruntime140.dll", 109088, "D5A99B38807C3DF803876CE5F1E71DC43CD7AC2C882582387E550941BC99CD00"),
         ("vcruntime140_1.dll", 39360, "68F948EA61695F85FF24D249077E312ABB23267B3ADC43679D35D781E9AA0244")
     ];
-    internal static readonly VoiceModel Nava = new("nava-q5", "Nava Q5", "فارسی", ["fa"],
-        [Asset(NavaSource, "ggml-nava-q5_0.bin", 574041195, "e788c333480c50fbde2e4c7c145a46f90fed6e055892c9d81582a6d11af84b0f")],
-        new VoiceAsset(WhisperZip, new Uri("https://github.com/ggml-org/whisper.cpp/releases/download/v1.8.3/" + WhisperZip),
-            3968674, "d824b1e37599f882b396e73f1ee0bfd5d0529f700314c48311dcbd00b803321d",
-            new Uri("https://api.github.com/repos/ggml-org/whisper.cpp/releases/assets/341073754")),
-        ["whisper.dll", "ggml.dll", "ggml-base.dll", "ggml-cpu.dll"]);
     internal static readonly VoiceModel TinyAsr = new("tinyasr-en-fa", "TinyASR en-fa", "Persian and English", ["fa", "en"],
         // https://github.com/dkaraush/tinyasr — engine and models are GPL-3.0-or-later.
         [
@@ -67,8 +52,13 @@ internal static class VoiceModels
             OrtArchive + ".tar.bz2", 7193503, "14076e3cfa720b0a43a0afbd848904d3d6d33e0881d2997c7296b47a54f3cd9d",
             "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.31.0/"),
         ["onnxruntime.dll"]);
-    internal static readonly VoiceModel[] All = [Nava, TinyAsr, Phonon];
-    internal static bool IsRightToLeft(VoiceModel model) => model.LanguageCodes.Contains("fa");
+    internal static readonly VoiceModel[] All = [TinyAsr, Phonon];
+    internal static string NormalizeLanguage(VoiceModel model, string? language) => ReferenceEquals(model, TinyAsr)
+        ? language switch { "en" => "en", "auto" => "auto", _ => "fa" }
+        : "fa";
+    internal static bool IsRightToLeft(VoiceModel model, string? language = null) => ReferenceEquals(model, TinyAsr)
+        ? NormalizeLanguage(model, language) != "en"
+        : model.LanguageCodes.Contains("fa");
     internal static string BundledRuntimePath => Path.Combine(
         AppContext.BaseDirectory, "Native", "tinyasr", "runtime", "x64", "tinyasr.dll");
     private static readonly IReadOnlyDictionary<string, string> LanguageAliases = new Dictionary<string, string>
@@ -200,22 +190,10 @@ internal static class VoiceModels
         if (needsRuntime)
         {
             var archives = new List<string>();
-            var localModel = LocalSource(model, root);
-            bool nava = ReferenceEquals(model, Nava);
             bool tinyAsr = ReferenceEquals(model, TinyAsr);
-            var shenavaRoot = nava && localModel is not null
-                ? Path.GetDirectoryName(Path.GetDirectoryName(localModel)) : null;
-            var shenavaRuntime = shenavaRoot is null ? null :
-                Path.Combine(shenavaRoot, "dependencies", "whisper.cpp", "build", "bin", "Release");
             if (tinyAsr)
             {
                 await StageBundledAsync(model.Runtime, bundledRuntime ?? BundledRuntimePath, root, cancellation);
-                complete += model.Runtime.Size;
-                report(complete);
-            }
-            else if (nava && (await TryReuseLibrariesAsync(runtimePackages, root, ShenavaWhisper, cancellation) ||
-                              await TryReuseLibrariesAsync(shenavaRuntime, root, ShenavaWhisper, cancellation)))
-            {
                 complete += model.Runtime.Size;
                 report(complete);
             }
@@ -223,14 +201,11 @@ internal static class VoiceModels
             {
                 var runtime = await GetRuntimeAsync(model.Runtime);
                 archives.Add(runtime);
-                if (nava) ExtractZip(runtime, root, model.Libraries, cancellation);
-                else await ExtractOrtAsync(runtime, root, cancellation);
+                await ExtractOrtAsync(runtime, root, cancellation);
             }
 
-            bool reusedDesktop = tinyAsr
-                ? await TryReuseLibrariesAsync(Location(Nava), root, DesktopRuntimeFiles, cancellation) ||
-                  await TryReuseLibrariesAsync(Location(Phonon), root, DesktopRuntimeFiles, cancellation)
-                : nava && await TryReuseLibrariesAsync(Location(Phonon), root, DesktopRuntimeFiles, cancellation);
+            bool reusedDesktop = tinyAsr &&
+                await TryReuseLibrariesAsync(Location(Phonon), root, DesktopRuntimeFiles, cancellation);
             if (reusedDesktop)
             {
                 complete += DesktopRuntime.Size;

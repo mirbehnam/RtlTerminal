@@ -118,6 +118,18 @@ public static class AppSettings
         key.SetValue("VoiceModel", model);
     }
 
+    internal static string LoadVoiceLanguage()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(SettingsKey);
+        return (key?.GetValue("VoiceLanguage") as string) switch { "en" => "en", "auto" => "auto", _ => "fa" };
+    }
+
+    internal static void SaveVoiceLanguage(string language)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(SettingsKey);
+        key.SetValue("VoiceLanguage", language is "en" or "auto" ? language : "fa");
+    }
+
     public static void SaveBellSettings(TerminalBellSettings settings)
     {
         using var key = Registry.CurrentUser.CreateSubKey(SettingsKey);
