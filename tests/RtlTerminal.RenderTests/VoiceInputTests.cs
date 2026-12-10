@@ -78,6 +78,46 @@ internal static partial class Program
                 !comboTags.SequenceEqual(["fa", "en", "auto"]) ||
                 comboSelected != VoiceModels.NormalizeLanguage(VoiceModels.Persian, AppSettings.LoadVoiceLanguage()))
                 throw new Exception("Recording must show the model's language combo with its current language selected.");
+            var pumpLayout = () =>
+            {
+                window.Measure(new Size(1120, 620));
+                window.Arrange(new Rect(0, 0, 1120, 620));
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(
+                    () => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+            };
+            void CaptureCombo(string state)
+            {
+                pumpLayout();
+                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                    1120, 620, 96, 96,
+                    System.Windows.Media.PixelFormats.Pbgra32);
+                bitmap.Render(window);
+                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                Directory.CreateDirectory(@"artifacts\render-checks");
+                using var stream = File.Create($@"artifacts\render-checks\voice-combo-{theme}-{state}.png");
+                encoder.Save(stream);
+            }
+            pumpLayout();
+            CaptureCombo("closed");
+            if (languageCombo.ActualWidth > 180)
+                throw new Exception($"The language combo stretched to {languageCombo.ActualWidth:0} px while closed.");
+            languageCombo.IsDropDownOpen = true;
+            CaptureCombo("open");
+            if (languageCombo.ActualWidth > 180)
+                throw new Exception($"The language combo stretched to {languageCombo.ActualWidth:0} px with its dropdown open.");
+            var englishItem = languageCombo.Items.OfType<ComboBoxItem>().First(i => (string?)i.Tag == "en");
+            languageCombo.SelectedItem = englishItem;
+            languageCombo.IsDropDownOpen = false;
+            CaptureCombo("selected");
+            if (languageCombo.ActualWidth > 180)
+                throw new Exception($"The language combo stretched to {languageCombo.ActualWidth:0} px after selection.");
+            var expectedForeground = ((System.Windows.Media.SolidColorBrush)window.FindResource("ChromeForegroundBrush")).Color;
+            var selectionLabel = Descendants((DependencyObject)englishItem.Content).OfType<TextBlock>().FirstOrDefault();
+            if (selectionLabel is null ||
+                selectionLabel.Foreground is not System.Windows.Media.SolidColorBrush selectedForeground ||
+                selectedForeground.Color != expectedForeground)
+                throw new Exception("The selected language text is not readable against the combo background.");
             var isLanguageFocus = typeof(MainWindow).GetMethod("IsVoiceLanguageFocus",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
             if (!(bool)isLanguageFocus.Invoke(window, [languageCombo])! ||

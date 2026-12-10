@@ -54,12 +54,12 @@
                             <ContentPresenter VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource MenuHighlightBrush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
                             <Trigger Property="IsHighlighted" Value="True">
                                 <Setter Property="Background" Value="{DynamicResource MenuHighlightBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-                                <Setter Property="Foreground" Value="{DynamicResource TerminalBackgroundBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -80,7 +80,7 @@
                             <ToggleButton Focusable="False" IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
                                 <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="Transparent" /></ControlTemplate></ToggleButton.Template>
                             </ToggleButton>
-                            <ContentPresenter Margin="9,0,24,0" Content="{TemplateBinding SelectionBoxItem}"
+                            <ContentPresenter x:Name="SelectionBox" Margin="9,0,24,0" Content="{TemplateBinding SelectionBoxItem}"
                                               ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                               IsHitTestVisible="False" VerticalAlignment="Center" />
                             <Path x:Name="ChevronDown" Data="M1,2.5 L4.5,6 L8,2.5"
@@ -760,7 +760,7 @@
                 ToolTipService.InitialShowDelay="250">
             <local:VoiceActivityIcon x:Name="ToolbarVoiceIcon" Width="24" Height="24" />
         </Button>
-        <ComboBox x:Name="VoiceLanguageComboBox" DockPanel.Dock="Right" Height="24" MinWidth="118" Margin="3,0,0,0"
+        <ComboBox x:Name="VoiceLanguageComboBox" DockPanel.Dock="Right" Height="24" Width="140" MaxWidth="180" Margin="3,0,0,0"
                   Style="{StaticResource VoiceLanguageComboBoxStyle}"
                   ItemContainerStyle="{StaticResource VoiceLanguageComboBoxItemStyle}"
                   VerticalAlignment="Center" Visibility="Collapsed"

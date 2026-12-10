@@ -416,7 +416,9 @@ internal sealed class VoiceInputWindow : Window
                 Source = flag, Width = 20, Height = 14, Stretch = Stretch.Uniform,
                 Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center
             });
-        panel.Children.Add(new TextBlock { Text = language.Name, VerticalAlignment = VerticalAlignment.Center });
+        var label = new TextBlock { Text = language.Name, VerticalAlignment = VerticalAlignment.Center };
+        label.SetResourceReference(TextBlock.ForegroundProperty, "ChromeForegroundBrush");
+        panel.Children.Add(label);
         return panel;
     }
 
