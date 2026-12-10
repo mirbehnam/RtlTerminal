@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace RtlTerminal;
 
-// Live dictation worker: one TinyASR streaming session fed chunk by chunk.
+// Streaming-mode worker: one TinyASR session fed chunk by chunk.
 // Protocol (UTF-8 lines): READY | PUSH <base64 int16 pcm> | FINISH | CANCEL.
 // Replies: TEXT <base64 json>, FINAL <base64 json>, ERR <base64 message>.
 internal static class VoiceStreamWorker
@@ -19,7 +19,7 @@ internal static class VoiceStreamWorker
         TinyAsrStreamSession? session = null;
         try
         {
-            if (!model.TinyAsr) throw new NotSupportedException("Live dictation requires a TinyASR model.");
+            if (!model.TinyAsr) throw new NotSupportedException("Streaming mode requires a TinyASR model.");
             var root = testLocation ?? VoiceModels.Location(model);
             if (!VoiceModels.Installed(model, root)) throw new IOException("Download the selected model before recording.");
             var source = VoiceModels.ModelSource(model, root) ?? throw new IOException("The selected model files are unavailable.");

@@ -33,6 +33,7 @@ public sealed partial class QuickInputWindow : Window
     private bool rtl = true;
     private readonly TextBlock placeholder = new() { Text = "Write your text here", FontSize = 15, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(14, 12, 28, 0), VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false, Opacity = .7 };
     private readonly TextBlock statistics = new() { FontSize = 11, VerticalAlignment = VerticalAlignment.Bottom, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(3, 0, 10, 3) };
+    private readonly VoiceActivityIcon voiceIcon = new() { Width = 20, Height = 20 };
     private readonly System.Windows.Threading.DispatcherTimer statisticsTimer = new(System.Windows.Threading.DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(180) };
     public bool Transferred { get; private set; }
     public QuickInputWindow(QuickInputDraft draft, Func<bool, Task<TerminalInputResult>> transfer, QuickInputImages images, Func<IReadOnlySet<string>> pinned,
@@ -64,6 +65,13 @@ public sealed partial class QuickInputWindow : Window
         rtlButton = Button("RTL", ToggleRtl); rtlButton.MinWidth = 42; rtlButton.Height = 24; rtlButton.FontSize = 11;
         rtlButton.Padding = new Thickness(7, 1, 7, 1); rtlButton.VerticalAlignment = VerticalAlignment.Center;
         rtlButton.ToolTip = "Right-to-left writing direction"; DockPanel.SetDock(rtlButton, Dock.Right); header.Children.Add(rtlButton);
+        var mic = new Button { Content = voiceIcon, Width = 34, Height = 26, Padding = new Thickness(4), Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
+        mic.SetResourceReference(BackgroundProperty, "ToolbarBrush"); mic.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush");
+        mic.SetResourceReference(BorderBrushProperty, "ToolbarBorderBrush");
+        mic.Click += (_, _) => ToggleVoice();
+        mic.ToolTip = UiText.Get("Voice typing shortcut") + " (" + MainWindow.VoiceTypingShortcut + ")";
+        System.Windows.Automation.AutomationProperties.SetName(mic, UiText.Get("Voice input"));
+        DockPanel.SetDock(mic, Dock.Right); header.Children.Add(mic);
         ApplyDirection();
         var orphaned = recover?.ToArray() ?? [];
         if (orphaned.Length > 0)
@@ -105,11 +113,13 @@ public sealed partial class QuickInputWindow : Window
         Closing += (_, e) => { if (busy) e.Cancel = true; };
         Loaded += (_, _) =>
         {
+            if (Owner is MainWindow host) { host.VoiceRecordingChanged += OnVoiceRecording; host.VoiceLevelChanged += OnVoiceLevel; }
             if (Owner != null) WindowWorkArea.PlaceDialog(this, PlacementTarget ?? Owner);
             draft.Editor.Focus();
         };
         Closed += (_, _) =>
         {
+            if (Owner is MainWindow host) { host.VoiceRecordingChanged -= OnVoiceRecording; host.VoiceLevelChanged -= OnVoiceLevel; }
             statisticsTimer.Stop(); draft.Editor.TextChanged -= EditorTextChanged;
             UiText.Changed -= UpdateStatistics;
             editorLayer.Children.Remove(draft.Editor); editorHost.Child = null; DataObject.RemovePastingHandler(draft.Editor, Paste); CommandManager.RemovePreviewExecutedHandler(draft.Editor, CopyCut);
@@ -126,6 +136,20 @@ public sealed partial class QuickInputWindow : Window
         var keys = new TextBlock { Text = shortcut, FontSize = 10, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0), FlowDirection = FlowDirection.LeftToRight };
         keys.SetResourceReference(TextBlock.ForegroundProperty, "MutedForegroundBrush"); group.Children.Add(keys); return group;
     }
+    private void ToggleVoice()
+    {
+        if (busy || Owner is not MainWindow main) return;
+        if (main.VoiceTypingActive) { main.StopVoiceTyping(); return; }
+        if (!main.VoiceModeEnabled) main.EnableVoiceMode();
+        if (!draft.Editor.Focus()) return;
+        main.ToggleVoiceTypingFor(draft.Editor);
+    }
+
+    private void OnVoiceRecording(bool recording) =>
+        voiceIcon.SetActivity(recording, Owner is MainWindow host && host.VoiceProcessing);
+
+    private void OnVoiceLevel(double level) => voiceIcon.SetLevel(level);
+
     private void EditorTextChanged(object sender, TextChangedEventArgs e)
     { placeholder.Visibility = Visibility.Collapsed; statisticsTimer.Stop(); statisticsTimer.Start(); }
     private void UpdateStatistics()

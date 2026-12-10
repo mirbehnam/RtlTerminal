@@ -152,6 +152,22 @@ internal static partial class Program
         if (!MainWindow.InsertVoiceText(rich, "text") ||
             !new TextRange(rich.Document.ContentStart, rich.Document.ContentEnd).Text.StartsWith("draft text", StringComparison.Ordinal))
             throw new Exception("Voice typing did not write to the rich text caret.");
+        text.IsReadOnly = false;
+        text.Select(11, 0);
+        if (!MainWindow.ReplaceVoiceText(text, 5, "there") || text.Text != "hello there" || text.CaretIndex != 11)
+            throw new Exception("Streaming voice text did not replace the open sentence tail.");
+        if (!MainWindow.ReplaceVoiceText(text, 0, "!") || text.Text != "hello there!")
+            throw new Exception("Streaming voice text did not append at the caret.");
+        var levelIcon = new VoiceActivityIcon();
+        levelIcon.SetActivity(true, false);
+        levelIcon.SetLevel(0.5);
+        if (levelIcon.FindName("LevelRing") is not FrameworkElement levelRing || levelRing.Visibility != Visibility.Visible ||
+            levelIcon.FindName("LevelRingScale") is not System.Windows.Media.ScaleTransform levelScale || levelScale.ScaleX <= 1.2)
+            throw new Exception("The microphone level ring did not grow with the input level.");
+        levelIcon.SetLevel(0);
+        if (levelRing.Visibility != Visibility.Collapsed)
+            throw new Exception("The microphone level ring stayed visible at silence.");
+        levelIcon.SetActivity(false, false);
         Console.WriteLine("PASS adjacent microphone, voice dialog preview, and light/dark resources");
     }
 
@@ -250,6 +266,16 @@ internal static partial class Program
         if (single.Append("hello") != "hello" || single.Append("hello") != "" ||
             single.Append("Done.") != " Done." || single.Append("Again") != " Again")
             throw new Exception("The transcript merger mishandled a single echoed word or sentence boundary.");
+        var synced = new VoiceTranscript();
+        synced.Sync("hello world");
+        if (synced.Append("world again") != " again")
+            throw new Exception("The transcript merger did not de-duplicate against synced streaming text.");
+        if (VoiceStreamText.Update("", "hello") != (0, "hello") ||
+            VoiceStreamText.Update("hello world", "hello there") != (5, "there") ||
+            VoiceStreamText.Update("abc", "abc") != (0, "") ||
+            VoiceStreamText.Update("abc", "ab") != (1, "") ||
+            VoiceStreamText.Update("سلام دنیا", "سلام خوبی") != (4, "خوبی"))
+            throw new Exception("Streaming text replacement did not erase only the changed tail.");
 
         var words = new StringBuilder();
         TinyAsrRecognizer.AppendWords(words,

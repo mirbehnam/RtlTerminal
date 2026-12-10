@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Threading;
 
@@ -60,6 +61,13 @@ public partial class MainWindow
         return ReferenceEquals(window, this);
     }
 
+    // An explicit click on a microphone (toolbar or Quick Input) turns voice mode on.
+    internal void EnableVoiceMode()
+    {
+        AppSettings.SaveVoiceMode(true);
+        foreach (var window in Application.Current.Windows.OfType<MainWindow>()) window.ApplyVoiceMode(true);
+    }
+
     private void ApplyVoiceMode(bool enabled)
     {
         _voiceModeEnabled = enabled;
@@ -86,7 +94,7 @@ public partial class MainWindow
         typing.Stop();
     }
 
-    private void ShowVoiceInput()
+    internal void ShowVoiceInput()
     {
         if (!_voiceModeEnabled || _windowClosed || _voiceDialog is not null) return;
         var dialog = new VoiceInputWindow((model, language, pcm) => RecognizeVoiceAsync(model, language, pcm), _selectedVoiceModel, SetVoiceRecording) { Owner = this };
@@ -108,6 +116,7 @@ public partial class MainWindow
 
         Func<bool> valid;
         Func<string, CancellationToken, Task<bool>> insert;
+        Func<int, string, CancellationToken, Task<bool>> insertStream;
         if (target is TerminalView view && ActivePane is { Session: { } session, Buffer: { } buffer } pane && ReferenceEquals(pane.View, view))
         {
             valid = () => Focused() && ReferenceEquals(ActivePane, pane) && ReferenceEquals(pane.Session, session) &&
@@ -123,12 +132,27 @@ public partial class MainWindow
                     throw new InvalidOperationException(result.Error ?? UiText.Get("Transcription failed."));
                 return result.Success;
             };
+            // Streaming mode replaces the open sentence: backspaces erase the changed tail.
+            insertStream = async (erase, write, cancellation) =>
+            {
+                if (!valid() || cancellation.IsCancellationRequested) return false;
+                var payload = erase > 0 ? new string('\b', erase) + write : write;
+                if (payload.Length == 0) return true;
+                buffer.InvalidateQuickInput();
+                var result = await session.WriteInputAsync(payload, enter: false, cancellation);
+                if (result.Success || result.MayHaveWritten) pane.HasUserInput = true;
+                if (!result.Success && valid() && !cancellation.IsCancellationRequested)
+                    throw new InvalidOperationException(result.Error ?? UiText.Get("Transcription failed."));
+                return result.Success;
+            };
         }
         else if (target is TextBoxBase editor && IsEditableVoiceTarget(editor))
         {
             valid = () => Focused() && IsEditableVoiceTarget(editor);
             insert = (text, cancellation) => Task.FromResult(
                 valid() && !cancellation.IsCancellationRequested && InsertVoiceText(editor, text));
+            insertStream = (erase, write, cancellation) => Task.FromResult(
+                valid() && !cancellation.IsCancellationRequested && ReplaceVoiceText(editor, erase, write));
         }
         else return;
         if (!valid()) return;
@@ -161,14 +185,16 @@ public partial class MainWindow
             {
                 streaming = false;
                 stream = null;
-                _voiceTypingError = UiText.Get("Live dictation is unavailable.") + " " + ex.Message;
+                _voiceTypingError = UiText.Get("Streaming mode is unavailable.") + " " + ex.Message;
             }
         }
-        var typing = new VoiceTypingSession(valid, (pcm, cancellation) => streaming
-                ? tracker!.RecognizeAsync(pcm, cancellation)
-                : RecognizeVoiceAsync(model, model.TinyAsr ? AppSettings.LoadVoiceLanguage() : null, pcm, cancellation),
-            (text, cancellation) => insert(QuickInputText.SingleLine(text), cancellation), streaming);
+        var typing = new VoiceTypingSession(valid,
+            (pcm, cancellation) => RecognizeVoiceAsync(model, model.TinyAsr ? AppSettings.LoadVoiceLanguage() : null, pcm, cancellation),
+            (text, cancellation) => insert(QuickInputText.SingleLine(text), cancellation), streaming,
+            streaming ? (pcm, cancellation) => tracker!.RecognizeAsync(pcm, cancellation) : null,
+            streaming ? insertStream : null);
         typing.RecordingChanged += SetVoiceRecording;
+        typing.LevelChanged += SetVoiceLevel;
         typing.Completed += error =>
         {
             if (!ReferenceEquals(_voiceTyping, typing)) return;
@@ -211,10 +237,54 @@ public partial class MainWindow
         return true;
     }
 
+    internal static bool ReplaceVoiceText(TextBoxBase editor, int erase, string text)
+    {
+        if (!IsEditableVoiceTarget(editor)) return false;
+        if (editor is TextBox box)
+        {
+            var caret = box.SelectionStart + box.SelectionLength;
+            var from = Math.Max(0, caret - erase);
+            if (box.MaxLength > 0 && box.Text.Length - (caret - from) + text.Length > box.MaxLength) return false;
+            box.Select(from, caret - from);
+            box.SelectedText = text;
+            box.Select(from + text.Length, 0);
+        }
+        else if (editor is RichTextBox rich)
+        {
+            var end = rich.CaretPosition;
+            var start = erase > 0
+                ? end.GetPositionAtOffset(-erase, LogicalDirection.Backward) ?? rich.Document.ContentStart
+                : end;
+            rich.Selection.Select(start, end);
+            rich.Selection.Text = text;
+            rich.CaretPosition = rich.Selection.End;
+            rich.Selection.Select(rich.CaretPosition, rich.CaretPosition);
+        }
+        return true;
+    }
+
+    internal bool VoiceTypingActive => _voiceTyping is not null;
+    internal bool VoiceProcessing => _voiceProcessing;
+    internal bool VoiceModeEnabled => _voiceModeEnabled;
+    internal event Action<bool>? VoiceRecordingChanged;
+    internal event Action<double>? VoiceLevelChanged;
+
+    internal void StopVoiceTyping() => _voiceTyping?.Stop();
+
+    internal void ToggleVoiceTypingFor(FrameworkElement target) => ToggleVoiceTyping(target);
+
+    internal void SetVoiceLevel(double level)
+    {
+        ToolbarVoiceIcon.SetLevel(level);
+        _voiceDialog?.UpdateVoiceLevel(level);
+        VoiceLevelChanged?.Invoke(level);
+    }
+
     private void SetVoiceRecording(bool recording)
     {
         _voiceRecording = recording;
         UpdateVoiceTypingIndicator();
+        VoiceRecordingChanged?.Invoke(recording);
     }
 
     private void UpdateVoiceTypingIndicator()

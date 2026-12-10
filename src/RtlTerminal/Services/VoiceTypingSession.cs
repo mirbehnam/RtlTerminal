@@ -14,20 +14,27 @@ internal sealed class VoiceTypingSession
     private readonly Func<short[], CancellationToken, Task<string>> _recognize;
     private readonly Func<string, CancellationToken, Task<bool>> _insert;
     private readonly bool _streaming;
+    private readonly Func<short[], CancellationToken, Task<(int Erase, string Write)>>? _recognizeStream;
+    private readonly Func<int, string, CancellationToken, Task<bool>>? _insertStream;
     private VoiceRecording? _recording;
     private bool _working, _finished;
     private int _cursor;
     internal bool Recording => _recording is not null;
     internal event Action<bool>? RecordingChanged;
+    internal event Action<double>? LevelChanged;
     internal event Action<string?>? Completed;
 
     internal VoiceTypingSession(Func<bool> hasTarget, Func<short[], CancellationToken, Task<string>> recognize,
-        Func<string, CancellationToken, Task<bool>> insert, bool streaming = false)
+        Func<string, CancellationToken, Task<bool>> insert, bool streaming = false,
+        Func<short[], CancellationToken, Task<(int Erase, string Write)>>? recognizeStream = null,
+        Func<int, string, CancellationToken, Task<bool>>? insertStream = null)
     {
         _hasTarget = hasTarget;
         _recognize = recognize;
         _insert = insert;
         _streaming = streaming;
+        _recognizeStream = recognizeStream;
+        _insertStream = insertStream;
         _timer.Tick += (_, _) => Poll();
     }
 
@@ -60,6 +67,7 @@ internal sealed class VoiceTypingSession
                 if (chunk.Length > 0) EnqueueOne(chunk);
             }
             else Enqueue(_recording.TakeSegments());
+            LevelChanged?.Invoke(Math.Sqrt(_recording?.InputLevel ?? 0));
         }
         catch (Exception ex) { Stop(flush: false, error: ex.Message); }
     }
@@ -95,6 +103,7 @@ internal sealed class VoiceTypingSession
                 }
             }
             RecordingChanged?.Invoke(false);
+            LevelChanged?.Invoke(0);
         }
         if (error is not null) _error ??= error;
         if (!_working) _ = ProcessAsync();
@@ -122,18 +131,20 @@ internal sealed class VoiceTypingSession
             while (_pending.TryDequeue(out var pcm))
             {
                 if (_cancellation.IsCancellationRequested || !_hasTarget()) { Stop(flush: false); break; }
-                var text = (await _recognize(pcm, _cancellation.Token)).Trim();
-                if (_cancellation.IsCancellationRequested || !_hasTarget()) { Stop(flush: false); break; }
                 if (_streaming)
                 {
-                    if (text.Length == 0) continue;
-                    if (!await _insert(text, _cancellation.Token))
+                    var (erase, write) = await _recognizeStream!(pcm, _cancellation.Token);
+                    if (_cancellation.IsCancellationRequested || !_hasTarget()) { Stop(flush: false); break; }
+                    if (erase == 0 && write.Length == 0) continue;
+                    if (!await _insertStream!(erase, write, _cancellation.Token))
                     {
                         Stop(flush: false);
                         break;
                     }
                     continue;
                 }
+                var text = (await _recognize(pcm, _cancellation.Token)).Trim();
+                if (_cancellation.IsCancellationRequested || !_hasTarget()) { Stop(flush: false); break; }
                 var delta = _transcript.Append(text);
                 if (delta.Length == 0) continue;
                 if (!await _insert(delta, _cancellation.Token))

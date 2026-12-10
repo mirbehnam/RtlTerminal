@@ -88,19 +88,36 @@ internal sealed class StreamingVoiceSession : IDisposable
     }
 }
 
+// Replaces the tail of what was already typed with the current text: the changed
+// characters are erased (backspaces) and the new suffix is written. This is what
+// lets voice typing show partial words live, like the Voice input window does.
+internal static class VoiceStreamText
+{
+    internal static (int Erase, string Write) Update(string typed, string current)
+    {
+        if (typed.Length == 0) return (0, current);
+        var common = 0;
+        var max = Math.Min(typed.Length, current.Length);
+        while (common < max && typed[common] == current[common]) common++;
+        var erased = typed[common..];
+        var count = 0;
+        foreach (var _ in erased.EnumerateRunes()) count++;
+        return (count, current[common..]);
+    }
+}
+
 // Turns stream snapshots into the text that still has to be typed.
 internal sealed class StreamingVoiceTracker(StreamingVoiceSession session)
 {
-    private int _committed;
+    private string _typed = "";
 
-    internal async Task<string> RecognizeAsync(short[] pcm, CancellationToken cancellation)
+    internal async Task<(int Erase, string Write)> RecognizeAsync(short[] pcm, CancellationToken cancellation)
     {
         var snapshot = pcm.Length == 0
             ? await session.FinishAsync(cancellation)
             : await session.PushAsync(pcm, cancellation);
-        if (snapshot.Committed.Length <= _committed) return "";
-        var delta = snapshot.Committed[_committed..];
-        _committed = snapshot.Committed.Length;
-        return delta;
+        var update = VoiceStreamText.Update(_typed, snapshot.Text);
+        _typed = snapshot.Text;
+        return update;
     }
 }

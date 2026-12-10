@@ -36,6 +36,7 @@ internal sealed class VoiceInputWindow : Window
     private StreamingVoiceSession? _stream;
     private readonly SemaphoreSlim _streamGate = new(1, 1);
     private int _streamPosition;
+    private string _streamBase = "";
     private bool _streamRequested, _streamBusy, _streamCancelled;
     private VoiceModel? _selected;
     private VoiceRecording? _recording;
@@ -303,6 +304,8 @@ internal sealed class VoiceInputWindow : Window
                 return;
             }
             _inputLevel.Value = Math.Sqrt(current.InputLevel);
+            _voiceActivity.SetLevel(_inputLevel.Value);
+            if (Owner is MainWindow host) host.SetVoiceLevel(_inputLevel.Value);
             if (finished) ToggleRecord();
             else
             {
@@ -338,6 +341,8 @@ internal sealed class VoiceInputWindow : Window
     internal VoiceModel? Selected => _selected;
 
     internal void UpdateVoiceActivity(bool recording, bool processing) => _voiceActivity.SetActivity(recording, processing);
+
+    internal void UpdateVoiceLevel(double level) => _voiceActivity.SetLevel(level);
 
     private void HandleVoiceShortcut(object sender, KeyEventArgs args)
     {
@@ -440,7 +445,7 @@ internal sealed class VoiceInputWindow : Window
         engine.Items.Add(UiText.Get("Streaming mode"));
         engine.SelectedIndex = AppSettings.LoadVoiceEngine() == "segmented" ? 0 : 1;
         AddCaptureSetting("Dictation engine", engine);
-        var engineHint = new TextBlock { Text = UiText.Get("Live dictation streams audio to TinyASR and shows partial text."),
+        var engineHint = new TextBlock { Text = UiText.Get("Streaming mode sends audio to TinyASR and shows partial text."),
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
         engineHint.SetResourceReference(TextBlock.ForegroundProperty, "MutedForegroundBrush");
         panel.Children.Add(engineHint);
@@ -654,6 +659,8 @@ internal sealed class VoiceInputWindow : Window
                 _recordingIssue = null;
                 _inputLevel.Value = 0;
                 _stream = null; _streamPosition = 0; _streamBusy = false; _streamCancelled = false;
+                _streamBase = _transcript.Text;
+                _merger.Sync(_streamBase);
                 _streamRequested = _selected is { TinyAsr: true } selected && VoiceModels.Installed(selected) &&
                     AppSettings.LoadVoiceEngine() == "streaming";
                 if (_streamRequested) _ = StartStreamAsync(_selected);
@@ -716,7 +723,7 @@ internal sealed class VoiceInputWindow : Window
         }
         catch (Exception ex)
         {
-            _recordingIssue ??= UiText.Get("Live dictation is unavailable.") + " " + ex.Message;
+            _recordingIssue ??= UiText.Get("Streaming mode is unavailable.") + " " + ex.Message;
             _streamRequested = false;
         }
     }
@@ -775,7 +782,10 @@ internal sealed class VoiceInputWindow : Window
     {
         if (snapshot.Text.Length > 0)
         {
-            _transcript.Text = snapshot.Text;
+            var combined = _streamBase.Length == 0 ? snapshot.Text :
+                char.IsWhiteSpace(_streamBase[^1]) ? _streamBase + snapshot.Text : _streamBase + " " + snapshot.Text;
+            _transcript.Text = combined;
+            _merger.Sync(combined);
             _transcript.SelectionStart = _transcript.Text.Length;
             _transcript.ScrollToEnd();
             _recognizedSpeech = true;

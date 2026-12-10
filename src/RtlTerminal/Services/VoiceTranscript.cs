@@ -23,6 +23,14 @@ internal sealed class VoiceTranscript
 
     internal void Reset() => _committed.Clear();
 
+    // Replaces the committed text (e.g. after a streaming session wrote the
+    // transcript directly), so later segments de-duplicate against what is visible.
+    internal void Sync(string text)
+    {
+        _committed.Clear();
+        _committed.Append((text ?? "").Trim());
+    }
+
     /// <summary>Adds a final segment and returns the text to append (including its leading space, if any).</summary>
     internal string Append(string segment)
     {

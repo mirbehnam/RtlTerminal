@@ -108,6 +108,18 @@ internal static partial class Program
             var action = actions.Single(b => b.Content?.ToString() == name);
             if (action.ToolTip?.ToString() != shortcut || action.Height < 36 || action.Parent is not StackPanel group || !group.Children.OfType<TextBlock>().Any(t => t.Text == shortcut)) throw new Exception("Quick Input shortcut label/size missing: " + name);
         }
+        var voiceIcon = (VoiceActivityIcon)typeof(QuickInputWindow).GetField("voiceIcon", flags)!.GetValue(window)!;
+        DependencyObject? ancestor = voiceIcon;
+        Button? micButton = null;
+        for (var depth = 0; depth < 8 && ancestor is not null; depth++)
+        {
+            ancestor = System.Windows.Media.VisualTreeHelper.GetParent(ancestor);
+            if (ancestor is Button candidate) { micButton = candidate; break; }
+        }
+        var micTip = micButton?.ToolTip?.ToString() ?? "";
+        if (micButton is null || System.Windows.Automation.AutomationProperties.GetName(micButton) != UiText.Get("Voice input") ||
+            !micTip.Contains(MainWindow.VoiceTypingShortcut))
+            throw new Exception("Quick Input is missing its voice typing microphone button");
         var before = draft.Text(a => a.Path);
         var pending = window.ConfirmSingleLineAsync();
         var overlay = (Border)typeof(QuickInputWindow).GetField("confirmationOverlay", flags)!.GetValue(window)!;

@@ -51,8 +51,15 @@ place.
 
 | Engine | Behavior |
 | --- | --- |
-| **Streaming mode** (default) | Audio is pushed to a TinyASR *session* in small chunks; committed words stay and the open sentence's partial words are replaced on every update. The Voice input window shows the live text; voice typing inserts the committed words as they finalize. |
+| **Streaming mode** (default) | Audio is pushed to a TinyASR *session* in small chunks; committed words stay and the open sentence's partial words are replaced on every update. The Voice input window shows the live text; voice typing in a terminal or editor replaces the changed tail (backspaces + the new suffix), so words appear word by word there too. |
 | **Segment by pause** | The previous behavior: the recorder cuts speech at a pause and transcribes each segment with the file API. The pause (0.5 s by default) and minimum speech level apply only here. |
+
+Every microphone icon (toolbar, Voice input window and Quick Input) shows a ring
+that grows and shrinks with the input level while recording. The **Quick Input**
+window has its own microphone button: clicking it starts or stops voice typing
+into the draft at the caret (turning voice mode on if needed), and
+`Ctrl+Shift+Alt+H` toggles the same session from the terminal, an editor or
+Quick Input.
 
 In **Streaming mode** the pause and minimum speech level are automatic (TinyASR's
 own VAD and end-of-turn head) and cannot be changed; switching back to
@@ -76,8 +83,9 @@ models only; Phonon always uses **Segment by pause**.
   overlap and a single repeated word at a segment boundary, so a pause does not
   write the same words twice.
 - In **Streaming mode** the engine's own committed/partial split is used; the
-  dialog replaces the partial text on each update and voice typing inserts only
-  the committed delta.
+  dialog replaces the partial text on each update and voice typing erases and
+  rewrites only the changed tail, so partial words are visible live in the
+  terminal and final text is never rewritten.
 
 ## Validation (2026-12-10)
 
