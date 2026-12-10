@@ -58,7 +58,13 @@ Done|انجام شد|تم
 Speech models|مدل‌های گفتار|نماذج الكلام
 Search by language|جست‌وجوی زبان|البحث حسب اللغة
 Clear language search|پاک کردن جست‌وجوی زبان|مسح البحث عن اللغة
+Dictation engine|موتور دیکته|محرك الإملاء
+Segment by pause|بخش‌بندی با مکث|تقسيم حسب التوقف
+Streaming mode|حالت جریانی|الوضع التدفقي
+Streaming mode sends audio to TinyASR and shows partial text.|حالت جریانی صدا را به TinyASR می‌فرستد و متن ناقص را نشان می‌دهد.|الوضع التدفقي يرسل الصوت إلى TinyASR ويعرض النص الجزئي.
+Streaming mode is unavailable.|حالت جریانی در دسترس نیست.|الوضع التدفقي غير متاح.
 No matching models. Try Persian or English.|مدل منطبقی پیدا نشد. فارسی یا انگلیسی را امتحان کنید.|لا توجد نماذج مطابقة. جرّب الفارسية أو الإنجليزية.
+No matching models. Try another language.|مدل منطبقی پیدا نشد. زبان دیگری را امتحان کنید.|لا توجد نماذج مطابقة. جرّب لغة أخرى.
 Advanced settings|تنظیمات پیشرفته|إعدادات متقدمة
 Use a model already on this computer.|از مدل موجود روی این دستگاه استفاده کنید.|استخدم نموذجًا موجودًا على هذا الجهاز.
 CPU runtime packages|بسته‌های اجراگر CPU|حزم مشغّل المعالج

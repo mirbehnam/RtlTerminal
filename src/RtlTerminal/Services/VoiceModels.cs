@@ -6,15 +6,17 @@ using System.Globalization;
 namespace RtlTerminal;
 
 internal sealed record VoiceModel(string Id, string Name, string LanguageLabel, string[] LanguageCodes,
-    VoiceAsset[] Files, VoiceAsset Runtime, string[] Libraries)
+    VoiceAsset[] Files, VoiceAsset Runtime, string[] Libraries,
+    string[]? RecognitionLanguages = null, bool TinyAsr = false)
 {
     internal long DownloadBytes => Files.Sum(file => file.Size) + Runtime.Size + VoiceModels.DesktopRuntime.Size;
+    internal string[] RecognitionCodes => RecognitionLanguages ?? LanguageCodes;
 }
 
 internal static class VoiceModels
 {
     private const string PhononSource = "https://huggingface.co/enriqueag/phonon-2.5-onnx/resolve/5a76001bd8dfc058632290d2ef594236b7ca2bd4/";
-    private const string TinyAsrSource = "https://raw.githubusercontent.com/dkaraush/tinyasr/d3834d1ef2eaee087522bed93b2a01e93cf98518/models/";
+    private const string TinyAsrSource = "https://raw.githubusercontent.com/mirbehnam/tinyasr/d3834d1ef2eaee087522bed93b2a01e93cf98518/models/";
     private const string OrtArchive = "onnxruntime-win-x64-MD-Release-1.31.0";
     internal static readonly VoiceAsset DesktopRuntime = Asset(
         "https://download.microsoft.com/download/4/7/c/47c6134b-d61f-4024-83bd-b9c9ea951c25/",
@@ -30,15 +32,61 @@ internal static class VoiceModels
         ("vcruntime140.dll", 109088, "D5A99B38807C3DF803876CE5F1E71DC43CD7AC2C882582387E550941BC99CD00"),
         ("vcruntime140_1.dll", 39360, "68F948EA61695F85FF24D249077E312ABB23267B3ADC43679D35D781E9AA0244")
     ];
-    internal static readonly VoiceModel TinyAsr = new("tinyasr-en-fa", "TinyASR en-fa", "Persian and English", ["fa", "en"],
-        // https://github.com/dkaraush/tinyasr — engine and models are GPL-3.0-or-later.
-        [
-            Asset(TinyAsrSource, "en-fa.tzf.gz", 30111631, "026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc7cb9e36411"),
-            Asset(TinyAsrSource, "silero_vad.onnx.gz", 1936861, "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13")
-        ],
-        new VoiceAsset("tinyasr.dll", new Uri("https://github.com/dkaraush/tinyasr"), 1039360,
-            "52a2854739c0ae7c0e099c01b3c2b046fd45d2b3b2310b81a2e6a94edec979f0"),
-        ["tinyasr.dll"]);
+    private static readonly VoiceAsset TinyAsrEngine = new("tinyasr.dll",
+        new Uri("https://github.com/mirbehnam/tinyasr"), 1039360,
+        "52a2854739c0ae7c0e099c01b3c2b046fd45d2b3b2310b81a2e6a94edec979f0");
+    private static readonly VoiceAsset TinyAsrVad = Asset(TinyAsrSource, "silero_vad.onnx.gz", 1936861,
+        "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13");
+    internal static readonly VoiceModel Persian = TinyAsrModel("en-fa", "Persian, English", 30111631,
+        "026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc7cb9e36411", ["en", "fa"]);
+    internal static readonly VoiceModel Arabic = TinyAsrModel("ar", "Arabic (standard + 11 dialects)", 31288207,
+        "5fe1ead077de58c3ad899b9ca8f25bf64797872ca8f8a380d41a8ed927e8cbb4",
+        ["ar", "ar-EG", "ar-Levantine", "ar-Gulf", "ar-IQ", "ar-MA", "ar-DZ", "ar-TN", "ar-LY", "ar-SD", "ar-YE", "ar-MR"]);
+    internal static readonly VoiceModel EnglishRussianUkrainian = TinyAsrModel("en-ru-uk", "English, Russian, Ukrainian",
+        33400935, "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53", ["en", "ru", "uk"]);
+    internal static readonly VoiceModel EnglishSpanishItalianPortuguese = TinyAsrModel("en-es-it-pt",
+        "English, Spanish, Italian, Portuguese", 32201841,
+        "7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20", ["en", "es", "it", "pt"]);
+    internal static readonly VoiceModel EnglishKhmer = TinyAsrModel("en-km", "English, Khmer", 30127841,
+        "3c967ecf85208ef859f8610084df306b844f01a82f072aeda1413f960774d590", ["en", "km"]);
+    internal static readonly VoiceModel FrenchGerman = TinyAsrModel("fr-de", "French, German", 32274593,
+        "bad824503ae2250abab9004e36e863746e540209e01200a2294314e185a6b226", ["fr", "de"]);
+    internal static readonly VoiceModel Chinese = TinyAsrModel("zh", "Chinese (Simplified, Traditional)", 37248441,
+        "5c381dab6ed388ac485c957835e3fe0d67edaebf00c98163b0666dabab478eea", ["zh-Hans", "zh-Hant"]);
+    internal static readonly VoiceModel TurkishAzerbaijani = TinyAsrModel("tr-az", "Turkish, Azerbaijani", 31313514,
+        "84120b4649fa4d0d44888ef149d03cac9e4cdfd895d3dd17739f07cc63c85f67", ["tr", "az"]);
+    internal static readonly VoiceModel HindiMarathiUrdu = TinyAsrModel("hi-mr-ur", "Hindi, Marathi, Urdu", 31845599,
+        "5f537351717b1770462a9d5b5c073e02a8f861b7610afcf517f7b7127cff3840",
+        ["hi", "hi-Deva", "mr", "mr-Deva", "ur"]);
+    internal static readonly VoiceModel PolishCzechSlovak = TinyAsrModel("pl-cs-sk", "Polish, Czech, Slovak", 31813790,
+        "571550b959e5214de3d8426db75cf108eda63bb532795200c32f0838fbb91849", ["pl", "cs", "sk"]);
+    internal static readonly VoiceModel SouthSlavic = TinyAsrModel("bg-sr-hr-bs-sl-mk",
+        "Bulgarian, Serbian, Croatian, Bosnian, Slovenian, Macedonian", 36792926,
+        "633afa5ce0d5f8395bf340c40d74135e8c688e9039d7a29b2f3793ceb1fe55a9",
+        ["bg", "sr", "sr_latn", "hr", "bs", "sl", "mk"]);
+    internal static readonly VoiceModel Korean = TinyAsrModel("ko", "Korean", 37771646,
+        "90628502ceb88b0d06f7d47a0d01f2a2c5be7ff5df940050c8a58837396a24f0", ["ko"]);
+    internal static readonly VoiceModel Vietnamese = TinyAsrModel("vi", "Vietnamese", 36794081,
+        "3181dd5e2382c447fb09e204b90dd43f5cf93d44dab32ee20bb2b162cee139bb", ["vi"]);
+    internal static readonly VoiceModel Germanic = TinyAsrModel("nl-sv-no-da-is-af",
+        "Dutch, Swedish, Norwegian, Danish, Icelandic, Afrikaans", 38278216,
+        "f3953e13b986071c11fc333ae6d9ca973fc0a67e9364fb5203e4ac7082e8d234",
+        ["nl", "sv", "no-Bokmål", "no-Nynorsk", "da", "is", "af"]);
+    internal static readonly VoiceModel Japanese = TinyAsrModel("ja", "Japanese (Standard, Hiragana, Katakana)", 38764152,
+        "a45ae9ceefd835f445129186d305162ee40a2c7603b2c8bd762e4a51cbb303d7", ["ja", "ja-Hira", "ja-Kana"]);
+    internal static readonly VoiceModel Hebrew = TinyAsrModel("he", "Hebrew", 37799563,
+        "dcda824d137c690816796803af6dfccaab82beb3a1d9387e446803b12aa2d365", ["he"]);
+    internal static readonly VoiceModel KazakhKyrgyz = TinyAsrModel("kk-ky", "Kazakh, Kyrgyz", 37758501,
+        "9c24610d0ca9d413e818aadb44b9b0c478e5b8ed8dda276ebc942b4b1b5d02fe", ["kk", "ky"]);
+    internal static readonly VoiceModel ThaiLao = TinyAsrModel("th-lo", "Thai, Lao", 36804890,
+        "eb8454822468b5d6b84846cd51ad92b1714278d435cefb818f8b43de68916e5c", ["th", "lo"]);
+    internal static readonly VoiceModel Burmese = TinyAsrModel("my", "Burmese", 35838550,
+        "d0deec7b8c745e5f66424c3b98e745d300b0c5f881372a040216dfcbdffda7ce", ["my"]);
+    internal static readonly VoiceModel Uzbek = TinyAsrModel("uz", "Uzbek", 34192850,
+        "525696fb30a35ca5adb5615faec55553f451b9c2aa5401b33fa15bec2ae833b6",
+        ["uz-Latn", "uz-Latin-Russian", "uz-Cyrl"]);
+    internal static readonly VoiceModel IndonesianMalay = TinyAsrModel("id-ms", "Indonesian, Malay", 31307751,
+        "6182c427226c7ac59e92690fb86cde8414eba8ecb41af1d048bfb19d0e552756", ["id", "ms"]);
     internal static readonly VoiceModel Phonon = new("phonon-2.5", "Phonon 2.5 ONNX", "25 languages including English",
         // https://www.fermionresearch.com/models/phonon-2-5/
         ["en", "es", "fr", "de", "it", "pt", "nl", "pl", "ru", "uk", "ro", "cs", "sk", "bg", "hr",
@@ -52,15 +100,46 @@ internal static class VoiceModels
             OrtArchive + ".tar.bz2", 7193503, "14076e3cfa720b0a43a0afbd848904d3d6d33e0881d2997c7296b47a54f3cd9d",
             "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.31.0/"),
         ["onnxruntime.dll"]);
-    internal static readonly VoiceModel[] All = [TinyAsr, Phonon];
-    internal static string NormalizeLanguage(VoiceModel model, string? language) => ReferenceEquals(model, TinyAsr)
-        ? language switch { "en" => "en", "auto" => "auto", _ => "fa" }
-        : "fa";
-    internal static bool IsRightToLeft(VoiceModel model, string? language = null) => ReferenceEquals(model, TinyAsr)
-        ? NormalizeLanguage(model, language) != "en"
-        : model.LanguageCodes.Contains("fa");
+    internal static readonly VoiceModel[] All =
+    [
+        Persian, Arabic, EnglishRussianUkrainian, EnglishSpanishItalianPortuguese, EnglishKhmer,
+        FrenchGerman, Chinese, TurkishAzerbaijani, HindiMarathiUrdu, PolishCzechSlovak, SouthSlavic,
+        Korean, Vietnamese, Germanic, Japanese, Hebrew, KazakhKyrgyz, ThaiLao, Burmese, Uzbek,
+        IndonesianMalay, Phonon
+    ];
+    internal static string NormalizeLanguage(VoiceModel model, string? language)
+    {
+        if (!model.TinyAsr) return "auto";
+        if (language == "auto") return "auto";
+        if (language is not null && model.LanguageCodes.Contains(language)) return language;
+        return model.LanguageCodes.FirstOrDefault() ?? "auto";
+    }
+    internal static bool IsRightToLeft(VoiceModel model, string? language = null)
+    {
+        var selected = NormalizeLanguage(model, language);
+        if (selected == "auto") selected = model.LanguageCodes.FirstOrDefault() ?? "en";
+        return VoiceLanguages.Get(selected).RightToLeft;
+    }
+    internal static string RecognitionCodes(VoiceModel model, string? language)
+    {
+        if (!model.TinyAsr) return "";
+        var selected = NormalizeLanguage(model, language);
+        if (selected == "auto") return string.Join(',', model.RecognitionCodes);
+        var baseCode = VoiceLanguages.BaseCode(selected);
+        var codes = model.RecognitionCodes.Where(code => VoiceLanguages.BaseCode(code) == baseCode).ToArray();
+        return codes.Length > 0 ? string.Join(',', codes) : string.Join(',', model.RecognitionCodes);
+    }
     internal static string BundledRuntimePath => Path.Combine(
         AppContext.BaseDirectory, "Native", "tinyasr", "runtime", "x64", "tinyasr.dll");
+    private static VoiceModel TinyAsrModel(string stem, string name, long size, string hash, string[] recognition)
+    {
+        var baseCodes = recognition.Select(VoiceLanguages.BaseCode).Distinct()
+            .OrderBy(VoiceLanguages.Rank).ToArray();
+        var label = string.Join(", ", baseCodes.Select(code => VoiceLanguages.Get(code).Name));
+        return new VoiceModel("tinyasr-" + stem, "TinyASR " + name, label, baseCodes,
+            [Asset(TinyAsrSource, stem + ".tzf.gz", size, hash), TinyAsrVad],
+            TinyAsrEngine, ["tinyasr.dll"], recognition, true);
+    }
     private static readonly IReadOnlyDictionary<string, string> LanguageAliases = new Dictionary<string, string>
     {
         ["fa"] = "Farsi|فارسی|پارسی|الفارسية",
@@ -72,7 +151,33 @@ internal static class VoiceModels
         ["bg"] = "بلغاری|البلغارية", ["hr"] = "کرواتی|الكرواتية", ["sv"] = "سوئدی|السويدية",
         ["da"] = "دانمارکی|الدنماركية", ["fi"] = "فنلاندی|الفنلندية", ["et"] = "استونیایی|الإستونية",
         ["lv"] = "لتونیایی|اللاتفية", ["lt"] = "لیتوانیایی|الليتوانية", ["hu"] = "مجاری|المجرية",
-        ["sl"] = "اسلوونیایی|السلوفينية", ["mt"] = "مالتی|المالطية", ["el"] = "یونانی|اليونانية"
+        ["sl"] = "اسلوونیایی|السلوفينية", ["mt"] = "مالتی|المالطية", ["el"] = "یونانی|اليونانية",
+        ["ar"] = "Arabic|عربی|العربية|عربي",
+        ["he"] = "Hebrew|عبری|עברית",
+        ["ur"] = "Urdu|اردو|الأردية",
+        ["hi"] = "Hindi|هندی|हिन्दी|الهندية",
+        ["mr"] = "Marathi|مراتی|मराठी|الماراثية",
+        ["tr"] = "Turkish|ترکی|Türkçe|التركية",
+        ["az"] = "Azerbaijani|آذری|Azərbaycanca|الأذربيجانية",
+        ["zh"] = "Chinese|چینی|中文|الصينية",
+        ["ja"] = "Japanese|ژاپنی|日本語|اليابانية",
+        ["ko"] = "Korean|کره‌ای|한국어|الكورية",
+        ["vi"] = "Vietnamese|ویتنامی|Tiếng Việt|الفيتنامية",
+        ["th"] = "Thai|تایلندی|ไทย|التايلاندية",
+        ["lo"] = "Lao|لائوسی|ລາວ|اللاوية",
+        ["my"] = "Burmese|برمه‌ای|မြန်မာ|البورمية",
+        ["km"] = "Khmer|خمر|ខ្មែរ|الخميرية",
+        ["kk"] = "Kazakh|قزاقی|Қазақша|الكازاخية",
+        ["ky"] = "Kyrgyz|قرقیزی|Кыргызча|القرغيزية",
+        ["uz"] = "Uzbek|ازبکی|Oʻzbekcha|الأوزبكية",
+        ["id"] = "Indonesian|اندونزیایی|Bahasa Indonesia|الإندونيسية",
+        ["ms"] = "Malay|مالایی|Bahasa Melayu|الماليزية",
+        ["no"] = "Norwegian|نروژی|Norsk|النرويجية",
+        ["is"] = "Icelandic|ایسلندی|Íslenska|الأيسلندية",
+        ["af"] = "Afrikaans|آفریکانس|الأفريقانية",
+        ["bs"] = "Bosnian|بوسنیایی|Bosanski|البوسنية",
+        ["sr"] = "Serbian|صربی|Српски|الصربية",
+        ["mk"] = "Macedonian|مقدونی|Македонски|المقدونية"
     };
 
     internal static bool MatchesLanguage(VoiceModel model, string text)
@@ -83,9 +188,12 @@ internal static class VoiceModels
         return model.LanguageCodes.Any(code =>
         {
             if (string.Equals(query, code, StringComparison.OrdinalIgnoreCase)) return true;
-            var culture = CultureInfo.GetCultureInfo(code);
+            CultureInfo culture;
+            try { culture = CultureInfo.GetCultureInfo(code); }
+            catch (CultureNotFoundException) { culture = CultureInfo.InvariantCulture; }
+            var aliases = LanguageAliases.TryGetValue(code, out var alias) ? alias : "";
             return MatchesName(culture.EnglishName) || MatchesName(culture.NativeName) ||
-                LanguageAliases[code].Split('|').Any(MatchesName);
+                (aliases.Length > 0 && aliases.Split('|').Any(MatchesName));
         });
 
         bool MatchesName(string candidate)
@@ -190,7 +298,7 @@ internal static class VoiceModels
         if (needsRuntime)
         {
             var archives = new List<string>();
-            bool tinyAsr = ReferenceEquals(model, TinyAsr);
+            bool tinyAsr = model.TinyAsr;
             if (tinyAsr)
             {
                 await StageBundledAsync(model.Runtime, bundledRuntime ?? BundledRuntimePath, root, cancellation);

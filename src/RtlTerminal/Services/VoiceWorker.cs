@@ -22,7 +22,7 @@ internal sealed class VoiceWorker : IDisposable
         {
             cancellation.ThrowIfCancellationRequested();
             var source = VoiceModels.ModelSource(model, VoiceModels.Location(model));
-            var selectedLanguage = ReferenceEquals(model, VoiceModels.TinyAsr)
+            var selectedLanguage = model.TinyAsr
                 ? VoiceModels.NormalizeLanguage(model, language) : null;
             if (_process?.HasExited != false || !ReferenceEquals(_model, model) || _source != source ||
                 _language != selectedLanguage)
@@ -105,8 +105,9 @@ internal sealed class VoiceWorker : IDisposable
                 var text = "";
                 if (segment.Length > 0)
                 {
-                    recognize ??= ReferenceEquals(model, VoiceModels.TinyAsr)
-                        ? new TinyAsrRecognizer(source, root, language).Transcribe
+                    recognize ??= model.TinyAsr
+                        ? new TinyAsrRecognizer(source, root, VoiceModels.RecognitionCodes(model, language),
+                            model.Files[0].Name, model.Files[1].Name).Transcribe
                         : new PhononRecognizer(source, root).Transcribe;
                     text = recognize(segment);
                 }

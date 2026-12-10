@@ -21,6 +21,12 @@ public partial class App : Application
             _ = RunVoiceWorkerAsync(e.Args[1], e.Args.ElementAtOrDefault(2));
             return;
         }
+        if (e.Args.Length is 3 or 4 && e.Args[0] == "--voice-stream-worker")
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            _ = RunVoiceStreamWorkerAsync(e.Args[1], e.Args[2], e.Args.ElementAtOrDefault(3));
+            return;
+        }
         if (e.Args.Length == 3 && e.Args[0] == "--proxy-machine-helper" && int.TryParse(e.Args[2], out var parentPid))
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -110,6 +116,12 @@ public partial class App : Application
     private async Task RunVoiceWorkerAsync(string modelId, string? language)
     {
         try { Shutdown(await Task.Run(() => VoiceWorker.Run(modelId, language: language))); }
+        catch { Shutdown(2); }
+    }
+
+    private async Task RunVoiceStreamWorkerAsync(string modelId, string language, string? location)
+    {
+        try { Shutdown(await Task.Run(() => VoiceStreamWorker.Run(modelId, language, location))); }
         catch { Shutdown(2); }
     }
 

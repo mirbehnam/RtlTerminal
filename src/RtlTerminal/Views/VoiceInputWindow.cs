@@ -31,6 +31,12 @@ internal sealed class VoiceInputWindow : Window
     private readonly ComboBox _languageBox = new();
     private FrameworkElement? _languagePanel;
     private string _languageMode;
+    private string? _languageModelId;
+    private bool _languageUpdating;
+    private StreamingVoiceSession? _stream;
+    private readonly SemaphoreSlim _streamGate = new(1, 1);
+    private int _streamPosition;
+    private bool _streamRequested, _streamBusy, _streamCancelled;
     private VoiceModel? _selected;
     private VoiceRecording? _recording;
     private readonly Queue<short[]> _pendingSpeech = new();
@@ -48,7 +54,7 @@ internal sealed class VoiceInputWindow : Window
         _recognize = recognize;
         _recordingChanged = recordingChanged;
         _languageMode = AppSettings.LoadVoiceLanguage();
-        Title = UiText.Get("Voice input"); Width = 560; MinWidth = 460; MinHeight = 540; Height = 585;
+        Title = UiText.Get("Voice input"); Width = 560; MinWidth = 520; MinHeight = 580; Height = 620;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
         UseLayoutRounding = true;
@@ -67,13 +73,9 @@ internal sealed class VoiceInputWindow : Window
         DockPanel.SetDock(_advanced, Dock.Right);
         header.Children.Add(_advanced);
 
-        _languageBox.MinWidth = 112;
+        _languageBox.MinWidth = 140;
         _languageBox.Height = 28;
         _languageBox.VerticalAlignment = VerticalAlignment.Center;
-        _languageBox.Items.Add(UiText.Get("Persian"));
-        _languageBox.Items.Add(UiText.Get("English"));
-        _languageBox.Items.Add(UiText.Get("Automatic"));
-        _languageBox.SelectedIndex = _languageMode switch { "en" => 1, "auto" => 2, _ => 0 };
         _languageBox.ToolTip = UiText.Get("Recognition language");
         AutomationProperties.SetName(_languageBox, UiText.Get("Recognition language"));
         _languageBox.SelectionChanged += (_, _) => LanguageChanged();
@@ -149,7 +151,7 @@ internal sealed class VoiceInputWindow : Window
         DockPanel.SetDock(searchRow, Dock.Top);
         root.Children.Add(searchRow);
 
-        var list = new StackPanel { Margin = new Thickness(0, 0, 0, 9) };
+        var list = new StackPanel();
         var modelCards = new Dictionary<VoiceModel, Border>();
         foreach (var model in VoiceModels.All)
         {
@@ -168,7 +170,26 @@ internal sealed class VoiceInputWindow : Window
             DockPanel.SetDock(button, Dock.Right);
             row.Children.Add(button);
             var labels = new StackPanel();
-            labels.Children.Add(new TextBlock { Text = model.Name, FontWeight = FontWeights.SemiBold });
+            labels.Children.Add(new TextBlock { Text = model.Name, FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap });
+            if (model.TinyAsr)
+            {
+                var flags = new WrapPanel { Margin = new Thickness(0, 2, 0, 0) };
+                var languages = VoiceLanguages.ForModel(model);
+                foreach (var country in VoiceLanguages.Countries(model))
+                {
+                    if (VoiceLanguages.Flag(country) is not { } flag) continue;
+                    var names = string.Join(", ", languages
+                        .Where(language => string.Equals(language.Country, country, StringComparison.OrdinalIgnoreCase))
+                        .Select(language => language.Name));
+                    flags.Children.Add(new Image
+                    {
+                        Source = flag, Width = 22, Height = 15, Stretch = Stretch.Uniform,
+                        Margin = new Thickness(0, 0, 4, 2), ToolTip = names
+                    });
+                }
+                labels.Children.Add(flags);
+            }
             var details = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
             details.SetResourceReference(TextBlock.ForegroundProperty, "MutedForegroundBrush");
             labels.Children.Add(details);
@@ -178,7 +199,7 @@ internal sealed class VoiceInputWindow : Window
             list.Children.Add(card);
         }
         var noModels = new TextBlock { Name = "VoiceLanguageNoResults",
-            Text = UiText.Get("No matching models. Try Persian or English."), Visibility = Visibility.Collapsed,
+            Text = UiText.Get("No matching models. Try another language."), Visibility = Visibility.Collapsed,
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 0, 5) };
         noModels.SetResourceReference(ForegroundProperty, "MutedForegroundBrush");
         AutomationProperties.SetLiveSetting(noModels, AutomationLiveSetting.Polite);
@@ -203,8 +224,15 @@ internal sealed class VoiceInputWindow : Window
             search.Clear();
             args.Handled = true;
         };
-        DockPanel.SetDock(list, Dock.Top);
-        root.Children.Add(list);
+        var listHost = new ScrollViewer
+        {
+            MaxHeight = 200, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false,
+            Margin = new Thickness(0, 0, 0, 9)
+        };
+        listHost.Content = list;
+        DockPanel.SetDock(listHost, Dock.Top);
+        root.Children.Add(listHost);
 
         var footer = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
         _progress.SetResourceReference(ForegroundProperty, "AccentBrush");
@@ -278,7 +306,8 @@ internal sealed class VoiceInputWindow : Window
             if (finished) ToggleRecord();
             else
             {
-                QueueSpeech(current.TakeSegments());
+                if (_streamRequested) PumpStream(current);
+                else QueueSpeech(current.TakeSegments());
                 RefreshRecordingStatus();
             }
         };
@@ -292,7 +321,11 @@ internal sealed class VoiceInputWindow : Window
                 args.Cancel = true;
             }
         };
-        Closed += (_, _) => { _timer.Stop(); _recording?.Dispose(); _recordingChanged?.Invoke(false); };
+        Closed += (_, _) =>
+        {
+            _timer.Stop(); _recording?.Dispose(); _recordingChanged?.Invoke(false);
+            _streamCancelled = true; _stream?.Dispose(); _stream = null;
+        };
         var savedModel = AppSettings.LoadVoiceModel();
         previous ??= VoiceModels.All.FirstOrDefault(model => model.Id == savedModel);
         _selected = previous is not null && VoiceModels.Installed(previous) ? previous : VoiceModels.All.FirstOrDefault(VoiceModels.Installed);
@@ -315,11 +348,71 @@ internal sealed class VoiceInputWindow : Window
 
     private void LanguageChanged()
     {
-        _languageMode = _languageBox.SelectedIndex switch { 1 => "en", 2 => "auto", _ => "fa" };
-        AppSettings.SaveVoiceLanguage(_languageMode);
+        if (_languageUpdating) return;
+        if (_languageBox.SelectedItem is not ComboBoxItem { Tag: string code }) return;
+        _languageMode = code;
+        AppSettings.SaveVoiceLanguage(code);
         if (_selected is { } model)
             _transcript.FlowDirection = VoiceModels.IsRightToLeft(model, _languageMode)
                 ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+    }
+
+    private void UpdateLanguageChoices()
+    {
+        if (_selected is not { TinyAsr: true } model || model.LanguageCodes.Length <= 1)
+        {
+            if (_languagePanel is not null) _languagePanel.Visibility = Visibility.Collapsed;
+            if (_languageBox.Items.Count > 0)
+            {
+                _languageUpdating = true;
+                _languageBox.Items.Clear();
+                _languageUpdating = false;
+                _languageModelId = null;
+            }
+            if (_selected is { } selected)
+            {
+                _languageMode = VoiceModels.NormalizeLanguage(selected, AppSettings.LoadVoiceLanguage());
+                _transcript.FlowDirection = VoiceModels.IsRightToLeft(selected, _languageMode)
+                    ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+            }
+            return;
+        }
+        if (_languagePanel is not null) _languagePanel.Visibility = Visibility.Visible;
+        if (_languageModelId == model.Id) return;
+        _languageModelId = model.Id;
+        _languageMode = VoiceModels.NormalizeLanguage(model, AppSettings.LoadVoiceLanguage());
+        _languageUpdating = true;
+        try
+        {
+            _languageBox.Items.Clear();
+            ComboBoxItem? selectedItem = null;
+            foreach (var language in VoiceLanguages.ForModel(model))
+            {
+                var item = new ComboBoxItem { Tag = language.Code, Content = LanguageContent(language) };
+                _languageBox.Items.Add(item);
+                if (language.Code == _languageMode) selectedItem = item;
+            }
+            var automatic = new ComboBoxItem { Tag = "auto", Content = UiText.Get("Automatic") };
+            _languageBox.Items.Add(automatic);
+            if (_languageMode == "auto") selectedItem = automatic;
+            _languageBox.SelectedItem = selectedItem ?? _languageBox.Items[0];
+        }
+        finally { _languageUpdating = false; }
+        _transcript.FlowDirection = VoiceModels.IsRightToLeft(model, _languageMode)
+            ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+    }
+
+    private static StackPanel LanguageContent(VoiceLanguageInfo language)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        if (VoiceLanguages.Flag(language.Country) is { } flag)
+            panel.Children.Add(new Image
+            {
+                Source = flag, Width = 20, Height = 14, Stretch = Stretch.Uniform,
+                Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center
+            });
+        panel.Children.Add(new TextBlock { Text = language.Name, VerticalAlignment = VerticalAlignment.Center });
+        return panel;
     }
 
     private async Task OpenAdvancedAsync()
@@ -336,12 +429,31 @@ internal sealed class VoiceInputWindow : Window
         ApplyStyles(picker);
         WindowCaptionTheme.Attach(picker);
         var panel = new StackPanel { Margin = new Thickness(20) };
-        picker.Content = panel;
+        picker.Content = new ScrollViewer
+        {
+            Content = panel, MaxHeight = 520, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+        };
         var capture = AppSettings.LoadVoiceCapture();
+        var engine = new ComboBox { MinWidth = 190, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        engine.Items.Add(UiText.Get("Segment by pause"));
+        engine.Items.Add(UiText.Get("Streaming mode"));
+        engine.SelectedIndex = AppSettings.LoadVoiceEngine() == "segmented" ? 0 : 1;
+        AddCaptureSetting("Dictation engine", engine);
+        var engineHint = new TextBlock { Text = UiText.Get("Live dictation streams audio to TinyASR and shows partial text."),
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+        engineHint.SetResourceReference(TextBlock.ForegroundProperty, "MutedForegroundBrush");
+        panel.Children.Add(engineHint);
+
         var pause = new ComboBox { MinWidth = 105, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         foreach (var milliseconds in VoiceCaptureSettings.PauseChoices)
             pause.Items.Add((milliseconds / 1000d).ToString("0.#", CultureInfo.CurrentCulture) + " " + UiText.Get("sec"));
         pause.SelectedIndex = Array.IndexOf(VoiceCaptureSettings.PauseChoices, capture.PauseMilliseconds);
+        var pauseAuto = new TextBlock { Text = UiText.Get("Automatic"), VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(12, 0, 0, 0), Visibility = Visibility.Collapsed };
+        var pauseHost = new StackPanel { Orientation = Orientation.Horizontal };
+        pauseHost.Children.Add(pause);
+        pauseHost.Children.Add(pauseAuto);
         var threshold = new Slider
         {
             Minimum = VoiceCaptureSettings.MinimumThresholdDb, Maximum = VoiceCaptureSettings.MaximumThresholdDb,
@@ -351,15 +463,20 @@ internal sealed class VoiceInputWindow : Window
         var thresholdValue = new TextBlock { VerticalAlignment = VerticalAlignment.Center, MinWidth = 48 };
         threshold.ValueChanged += (_, _) => UpdateThresholdLabel();
         UpdateThresholdLabel();
+        var levelAuto = new TextBlock { Text = UiText.Get("Automatic"), VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(12, 0, 0, 0), Visibility = Visibility.Collapsed };
         var sensitivity = new StackPanel { Orientation = Orientation.Horizontal };
         sensitivity.Children.Add(threshold);
         sensitivity.Children.Add(thresholdValue);
-        AddCaptureSetting("Pause before transcribing", pause);
+        sensitivity.Children.Add(levelAuto);
+        AddCaptureSetting("Pause before transcribing", pauseHost, pause);
         AddCaptureSetting("Minimum speech level", sensitivity, threshold);
         var sensitivityHint = new TextBlock { Text = UiText.Get("Lower the level for a quiet microphone."), TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 8) };
         sensitivityHint.SetResourceReference(TextBlock.ForegroundProperty, "MutedForegroundBrush");
         panel.Children.Add(sensitivityHint);
+        engine.SelectionChanged += (_, _) => ApplyEngine();
+        ApplyEngine();
         AddCaptureSetting("Voice typing shortcut", new TextBlock { Text = MainWindow.VoiceTypingShortcut, FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center });
         panel.Children.Add(new TextBlock
@@ -415,10 +532,25 @@ internal sealed class VoiceInputWindow : Window
         close.Margin = new Thickness(0, 6, 0, 0);
         panel.Children.Add(close);
         var result = picker.ShowDialog();
-        var updated = new VoiceCaptureSettings(VoiceCaptureSettings.PauseChoices[pause.SelectedIndex], (int)threshold.Value);
-        if (updated != capture) AppSettings.SaveVoiceCapture(updated);
+        if (engine.SelectedIndex != 1)
+        {
+            var updated = new VoiceCaptureSettings(
+                VoiceCaptureSettings.PauseChoices[Math.Max(0, pause.SelectedIndex)], (int)threshold.Value);
+            if (updated != capture) AppSettings.SaveVoiceCapture(updated);
+        }
+        AppSettings.SaveVoiceEngine(engine.SelectedIndex == 0 ? "segmented" : "streaming");
         if (result == true && chosen is not null && source is not null)
             await SelectModelAsync(chosen, source);
+
+        void ApplyEngine()
+        {
+            bool live = engine.SelectedIndex == 1;
+            pause.IsEnabled = threshold.IsEnabled = !live;
+            pause.Visibility = threshold.Visibility = thresholdValue.Visibility =
+                live ? Visibility.Collapsed : Visibility.Visible;
+            pauseAuto.Visibility = levelAuto.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
+            sensitivityHint.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
+        }
 
         void UpdateThresholdLabel() => thresholdValue.Text = ((int)threshold.Value).ToString(CultureInfo.CurrentCulture) + " dB";
 
@@ -521,6 +653,10 @@ internal sealed class VoiceInputWindow : Window
                 _recognizedSpeech = false;
                 _recordingIssue = null;
                 _inputLevel.Value = 0;
+                _stream = null; _streamPosition = 0; _streamBusy = false; _streamCancelled = false;
+                _streamRequested = _selected is { TinyAsr: true } selected && VoiceModels.Installed(selected) &&
+                    AppSettings.LoadVoiceEngine() == "streaming";
+                if (_streamRequested) _ = StartStreamAsync(_selected);
                 _elapsed.Restart(); _timer.Start();
                 RefreshRecordingStatus();
                 UpdateActions();
@@ -550,12 +686,103 @@ internal sealed class VoiceInputWindow : Window
         catch (Exception ex) { _recordingIssue ??= ex.Message; }
         finally
         {
+            short[] remaining = [];
+            if (_streamRequested)
+            {
+                var total = recording.SampleCount;
+                if (total > _streamPosition)
+                {
+                    remaining = recording.Copy(_streamPosition, total - _streamPosition);
+                    _streamPosition = total;
+                }
+            }
             recording.Dispose();
             _recordingChanged?.Invoke(false);
-            QueueSpeech(finalSegments);
+            _streamCancelled = true;
+            if (_streamRequested && _stream is not null) _ = FinishStreamAsync(remaining);
+            else QueueSpeech(finalSegments);
             RefreshRecordingStatus();
             UpdateActions();
         }
+    }
+
+    private async Task StartStreamAsync(VoiceModel model)
+    {
+        try
+        {
+            var stream = await StreamingVoiceSession.StartAsync(model, _languageMode);
+            if (_streamCancelled) { stream.Dispose(); return; }
+            _stream = stream;
+        }
+        catch (Exception ex)
+        {
+            _recordingIssue ??= UiText.Get("Live dictation is unavailable.") + " " + ex.Message;
+            _streamRequested = false;
+        }
+    }
+
+    private void PumpStream(VoiceRecording recording)
+    {
+        if (_stream is null || _streamBusy) return;
+        var total = recording.SampleCount;
+        if (total <= _streamPosition) return;
+        var chunk = recording.Copy(_streamPosition, total - _streamPosition);
+        _streamPosition = total;
+        _streamBusy = true;
+        _ = PushStreamAsync(chunk);
+    }
+
+    private async Task PushStreamAsync(short[] chunk)
+    {
+        try
+        {
+            if (_stream is not { } stream) return;
+            await _streamGate.WaitAsync();
+            try { ApplyStream(await stream.PushAsync(chunk)); }
+            finally { _streamGate.Release(); }
+        }
+        catch (Exception ex)
+        {
+            _recordingIssue ??= UiText.Get("Transcription failed.") + " " + ex.Message;
+            _stream?.Dispose();
+            _stream = null;
+            _streamRequested = false;
+        }
+        finally { _streamBusy = false; }
+    }
+
+    private async Task FinishStreamAsync(short[] chunk)
+    {
+        var stream = _stream;
+        _stream = null;
+        _streamRequested = false;
+        if (stream is null) return;
+        try
+        {
+            await _streamGate.WaitAsync();
+            try
+            {
+                if (chunk.Length > 0) ApplyStream(await stream.PushAsync(chunk));
+                ApplyStream(await stream.FinishAsync());
+            }
+            finally { _streamGate.Release(); }
+        }
+        catch (Exception ex) { _recordingIssue ??= UiText.Get("Transcription failed.") + " " + ex.Message; }
+        finally { stream.Dispose(); }
+    }
+
+    private void ApplyStream(VoiceStreamSnapshot snapshot)
+    {
+        if (snapshot.Text.Length > 0)
+        {
+            _transcript.Text = snapshot.Text;
+            _transcript.SelectionStart = _transcript.Text.Length;
+            _transcript.ScrollToEnd();
+            _recognizedSpeech = true;
+        }
+        if (snapshot.Language is { Length: > 0 } language)
+            _transcript.FlowDirection = VoiceLanguages.Get(language).RightToLeft
+                ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
     }
 
     private void QueueSpeech(IEnumerable<short[]> segments)
@@ -578,12 +805,12 @@ internal sealed class VoiceInputWindow : Window
                 try
                 {
                     var text = await _recognize(model,
-                        ReferenceEquals(model, VoiceModels.TinyAsr) ? _languageMode : null, pcm);
+                        model.TinyAsr ? _languageMode : null, pcm);
                     var delta = _merger.Append(text);
                     if (delta.Length == 0) continue;
                     _recognizedSpeech = true;
                     _transcript.FlowDirection = VoiceModels.IsRightToLeft(model,
-                        ReferenceEquals(model, VoiceModels.TinyAsr) ? _languageMode : null)
+                        model.TinyAsr ? _languageMode : null)
                         ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
                     var start = _transcript.SelectionStart;
                     var length = _transcript.SelectionLength;
@@ -626,20 +853,15 @@ internal sealed class VoiceInputWindow : Window
             bool selected = ready && ReferenceEquals(model, _selected);
             var label = selected ? "Selected" : ready ? "Use model" : local ? "Set up runtime" : "Download";
             var detail = local ? UiText.Get("Local model") : ready ? UiText.Get("Downloaded") : FormatSize(model.DownloadBytes);
-            _modelDetails[model].Text = UiText.Get(model.LanguageLabel) + " · " + detail;
+            _modelDetails[model].Text = model.TinyAsr ? detail : UiText.Get(model.LanguageLabel) + " · " + detail;
             button.Content = UiText.Get(label);
             AutomationProperties.SetName(button, model.Name + " · " + UiText.Get(label));
             button.IsEnabled = idle && _recording is null && VoiceNative.IsSupported && !selected;
         }
         _progress.Visibility = idle ? Visibility.Collapsed : Visibility.Visible;
         _inputLevel.Visibility = _recording is null ? Visibility.Collapsed : Visibility.Visible;
-        if (_languagePanel is not null)
-            _languagePanel.Visibility = _selected is not null && ReferenceEquals(_selected, VoiceModels.TinyAsr)
-                ? Visibility.Visible : Visibility.Collapsed;
+        UpdateLanguageChoices();
         _languageBox.IsEnabled = idle && _recording is null;
-        if (_selected is { } activeModel)
-            _transcript.FlowDirection = VoiceModels.IsRightToLeft(activeModel, _languageMode)
-                ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         _record.IsEnabled = _recording is not null ||
             (idle && _selected is not null && VoiceModels.Installed(_selected) && VoiceNative.IsSupported);
         _advanced.IsEnabled = idle && _recording is null && VoiceNative.IsSupported;

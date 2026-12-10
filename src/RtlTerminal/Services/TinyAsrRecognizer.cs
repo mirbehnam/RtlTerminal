@@ -11,18 +11,26 @@ internal sealed unsafe class TinyAsrRecognizer : IDisposable
     private const uint ExpectedVersion = 9;
     private const long MaximumModelBytes = 96L * 1024 * 1024;
     private const long MaximumVadBytes = 8L * 1024 * 1024;
-    private const string ModelFile = "en-fa.tzf.gz";
-    private const string VadFile = "silero_vad.onnx.gz";
+    private readonly string _modelFile, _vadFile, _languageText;
     private readonly nint _models;
     private readonly byte[] _language;
     private readonly delegate* unmanaged[Cdecl]<nint, void> _free;
     private readonly delegate* unmanaged[Cdecl]<nint, float*, nuint, byte*, uint, nint> _fileNew;
     private readonly delegate* unmanaged[Cdecl]<nint, nint> _fileNext;
     private readonly delegate* unmanaged[Cdecl]<nint, void> _fileFree;
+    private readonly delegate* unmanaged[Cdecl]<nint, byte*, byte*, nint, uint, int, nint> _sessionNew;
+    private readonly delegate* unmanaged[Cdecl]<nint, float*, nuint, nint> _sessionPush;
+    private readonly delegate* unmanaged[Cdecl]<nint, nint> _sessionFinish;
+    private readonly delegate* unmanaged[Cdecl]<nint, nint> _sessionLang;
+    private readonly delegate* unmanaged[Cdecl]<nint, void> _sessionFree;
 
-    internal TinyAsrRecognizer(string source, string runtime, string? language = null)
+    internal TinyAsrRecognizer(string source, string runtime, string? language = null, string? modelFile = null,
+        string? vadFile = null)
     {
-        _language = Encoding.ASCII.GetBytes(language switch { "en" => "en\0", "auto" => "fa,en\0", _ => "fa\0" });
+        _modelFile = modelFile ?? "en-fa.tzf.gz";
+        _vadFile = vadFile ?? "silero_vad.onnx.gz";
+        _languageText = string.IsNullOrWhiteSpace(language) ? "fa" : language;
+        _language = Encoding.ASCII.GetBytes(_languageText + "\0");
         var library = VoiceNative.LoadPinned(Path.Combine(runtime, "tinyasr.dll"));
         var version = (delegate* unmanaged[Cdecl]<uint>)Export("tinyasr_version");
         if (version() != ExpectedVersion)
@@ -33,9 +41,14 @@ internal sealed unsafe class TinyAsrRecognizer : IDisposable
         _fileNew = (delegate* unmanaged[Cdecl]<nint, float*, nuint, byte*, uint, nint>)Export("tinyasr_file_new");
         _fileNext = (delegate* unmanaged[Cdecl]<nint, nint>)Export("tinyasr_file_next");
         _fileFree = (delegate* unmanaged[Cdecl]<nint, void>)Export("tinyasr_file_free");
+        _sessionNew = (delegate* unmanaged[Cdecl]<nint, byte*, byte*, nint, uint, int, nint>)Export("tinyasr_session_new");
+        _sessionPush = (delegate* unmanaged[Cdecl]<nint, float*, nuint, nint>)Export("tinyasr_session_push");
+        _sessionFinish = (delegate* unmanaged[Cdecl]<nint, nint>)Export("tinyasr_session_finish");
+        _sessionLang = (delegate* unmanaged[Cdecl]<nint, nint>)Export("tinyasr_session_lang");
+        _sessionFree = (delegate* unmanaged[Cdecl]<nint, void>)Export("tinyasr_session_free");
 
-        var asr = ReadGzip(Path.Combine(source, ModelFile), MaximumModelBytes);
-        var vad = ReadGzip(Path.Combine(source, VadFile), MaximumVadBytes);
+        var asr = ReadGzip(Path.Combine(source, _modelFile), MaximumModelBytes);
+        var vad = ReadGzip(Path.Combine(source, _vadFile), MaximumVadBytes);
         nint models;
         fixed (byte* asrBytes = asr)
         fixed (byte* vadBytes = vad)
@@ -75,6 +88,29 @@ internal sealed unsafe class TinyAsrRecognizer : IDisposable
         finally { _fileFree(file); }
     }
 
+    // Live session (TinyASR's streaming API): audio in, events out.
+    internal nint CreateSession()
+    {
+        var start = Encoding.ASCII.GetBytes(_languageText.Split(',')[0].Trim() + "\0");
+        fixed (byte* language = _language)
+        fixed (byte* startLanguage = start)
+            return _sessionNew(_models, language, startLanguage, 0, 4, 0);
+    }
+
+    internal string Push(nint session, float[] pcm)
+    {
+        fixed (float* samples = pcm) return Marshal.PtrToStringUTF8(_sessionPush(session, samples, (nuint)pcm.Length)) ?? "";
+    }
+
+    internal string Finish(nint session) => Marshal.PtrToStringUTF8(_sessionFinish(session)) ?? "";
+
+    internal string? SessionLanguage(nint session) => Marshal.PtrToStringUTF8(_sessionLang(session));
+
+    internal void FreeSession(nint session)
+    {
+        if (session != 0) _sessionFree(session);
+    }
+
     internal static void AppendWords(StringBuilder text, string json)
     {
         using var document = JsonDocument.Parse(json);
@@ -108,4 +144,82 @@ internal sealed unsafe class TinyAsrRecognizer : IDisposable
     {
         if (_models != 0) _free(_models);
     }
+}
+
+internal sealed record VoiceStreamSnapshot(string Text, string Committed, string? Language);
+
+// Live session text assembly (Telegram-style): committed words stay, the open
+// sentence's partial words are replaced on every update.
+internal sealed class TinyAsrStreamSession : IDisposable
+{
+    private readonly TinyAsrRecognizer _recognizer;
+    private readonly nint _session;
+    private readonly StringBuilder _committed = new();
+    private string _partial = "";
+    private string? _language;
+
+    internal TinyAsrStreamSession(TinyAsrRecognizer recognizer)
+    {
+        _recognizer = recognizer;
+        _session = recognizer.CreateSession();
+        if (_session == 0) throw new InvalidOperationException("TinyASR could not start a live session.");
+    }
+
+    internal VoiceStreamSnapshot Push(short[] pcm)
+    {
+        var audio = new float[pcm.Length];
+        for (int i = 0; i < pcm.Length; i++) audio[i] = pcm[i] / 32768f;
+        Apply(_recognizer.Push(_session, audio));
+        return Snapshot();
+    }
+
+    internal VoiceStreamSnapshot Finish()
+    {
+        Apply(_recognizer.Finish(_session));
+        _partial = "";
+        return Snapshot();
+    }
+
+    private void Apply(string json)
+    {
+        if (string.IsNullOrEmpty(json)) return;
+        using var document = JsonDocument.Parse(json);
+        foreach (var item in document.RootElement.EnumerateArray())
+        {
+            var type = item.TryGetProperty("type", out var typeProperty) ? typeProperty.GetString() : null;
+            switch (type)
+            {
+                case "commit":
+                    if (item.TryGetProperty("words", out var committed))
+                        TinyAsrRecognizer.AppendWords(_committed, committed.GetRawText());
+                    _partial = "";
+                    break;
+                case "partial":
+                    var open = new StringBuilder();
+                    if (item.TryGetProperty("open", out var openWords)) TinyAsrRecognizer.AppendWords(open, openWords.GetRawText());
+                    if (item.TryGetProperty("tail", out var tailWords)) TinyAsrRecognizer.AppendWords(open, tailWords.GetRawText());
+                    _partial = open.ToString();
+                    break;
+                case "replace":
+                    _committed.Clear();
+                    if (item.TryGetProperty("words", out var replacement))
+                        TinyAsrRecognizer.AppendWords(_committed, replacement.GetRawText());
+                    _partial = "";
+                    break;
+                case "language":
+                    if (item.TryGetProperty("lang", out var language)) _language = language.GetString();
+                    break;
+            }
+        }
+    }
+
+    private VoiceStreamSnapshot Snapshot()
+    {
+        var committed = _committed.ToString();
+        var text = _partial.Length == 0 ? committed :
+            committed.Length == 0 ? _partial : committed + " " + _partial;
+        return new VoiceStreamSnapshot(text, committed, _language ?? _recognizer.SessionLanguage(_session));
+    }
+
+    public void Dispose() => _recognizer.FreeSession(_session);
 }

@@ -89,38 +89,51 @@ internal static partial class Program
             var search = Descendants(root).OfType<TextBox>().Single(box => box.Name == "VoiceLanguageSearch");
             var languageBox = Descendants(root).OfType<ComboBox>().Single(box =>
                 AutomationProperties.GetName(box) == UiText.Get("Recognition language"));
+            bool selectable = dialog.Selected is { TinyAsr: true } selected &&
+                selected.LanguageCodes.Length > 1;
+            var expectedTags = selectable ? dialog.Selected!.LanguageCodes.Concat(["auto"]).ToArray() : [];
+            var tags = languageBox.Items.OfType<ComboBoxItem>().Select(item => item.Tag as string).ToArray();
             if (languageBox.Parent is not FrameworkElement languagePanel ||
-                (languagePanel.Visibility == Visibility.Visible) != ReferenceEquals(dialog.Selected, VoiceModels.TinyAsr) ||
-                languageBox.Items.Count != 3 || !Equals(languageBox.Items[0], UiText.Get("Persian")) ||
-                !Equals(languageBox.Items[1], UiText.Get("English")) || !Equals(languageBox.Items[2], UiText.Get("Automatic")))
-                throw new Exception("The language selector must match the selected model and offer Persian, English and Automatic.");
+                (languagePanel.Visibility == Visibility.Visible) != selectable || !tags.SequenceEqual(expectedTags))
+                throw new Exception("The language selector must match the selected model and offer its languages.");
             dialog.UpdateVoiceActivity(recording: false, processing: true);
             var dialogActivity = Descendants(root).OfType<VoiceActivityIcon>().Single();
             if (((FrameworkElement)dialogActivity.FindName("ProcessingRing")).Visibility != Visibility.Visible)
                 throw new Exception("The dialog must show processing even if the toolbar is hidden.");
             dialog.UpdateVoiceActivity(recording: false, processing: false);
             var message = Descendants(root).OfType<TextBlock>().Single(block => block.Name == "VoiceLanguageNoResults");
-            var tiny = Descendants(root).OfType<Border>().Single(border => AutomationProperties.GetName(border) == VoiceModels.TinyAsr.Name);
-            var phonon = Descendants(root).OfType<Border>().Single(border => AutomationProperties.GetName(border) == VoiceModels.Phonon.Name);
+            Border Card(string name) => Descendants(root).OfType<Border>()
+                .Single(border => AutomationProperties.GetName(border) == name);
+            var persian = Card(VoiceModels.Persian.Name);
+            var arabic = Card(VoiceModels.Arabic.Name);
+            var german = Card(VoiceModels.FrenchGerman.Name);
+            var phonon = Card(VoiceModels.Phonon.Name);
             search.Text = "فارسی";
-            if (tiny.Visibility != Visibility.Visible || phonon.Visibility != Visibility.Collapsed ||
-                !Descendants(tiny).OfType<TextBlock>().Any(label => label.Text.StartsWith(
-                    UiText.Get(VoiceModels.TinyAsr.LanguageLabel), StringComparison.Ordinal)))
-                throw new Exception("Persian search must show the Persian-labeled TinyASR model.");
+            if (persian.Visibility != Visibility.Visible || arabic.Visibility != Visibility.Collapsed ||
+                german.Visibility != Visibility.Collapsed || phonon.Visibility != Visibility.Collapsed ||
+                !Descendants(persian).OfType<Image>().Any(image => image.ToolTip is string names && names.Contains("فارسی")))
+                throw new Exception("Persian search must show the Persian model with its flag.");
+            search.Text = "عربی";
+            if (arabic.Visibility != Visibility.Visible || persian.Visibility != Visibility.Collapsed ||
+                german.Visibility != Visibility.Collapsed || phonon.Visibility != Visibility.Collapsed)
+                throw new Exception("Arabic search must show the Arabic model only.");
             search.Text = "آلمانی";
-            if (tiny.Visibility != Visibility.Collapsed || phonon.Visibility != Visibility.Visible)
-                throw new Exception("A Persian query for a supported European language did not show Phonon.");
+            if (german.Visibility != Visibility.Visible || phonon.Visibility != Visibility.Visible ||
+                persian.Visibility != Visibility.Collapsed || arabic.Visibility != Visibility.Collapsed)
+                throw new Exception("A Persian query for German must show the German and Phonon models.");
             search.Text = "English";
             root.UpdateLayout();
             if (search.GetRectFromCharacterIndex(0).X < 24 ||
                 !Descendants(root).OfType<TextBlock>().Any(block => block.Text == MainWindow.VoiceTypingShortcut))
                 throw new Exception("Search text must clear its icon and show the voice typing shortcut nearby.");
-            search.Text = "ar";
-            if (message.Visibility != Visibility.Visible || tiny.Visibility != Visibility.Collapsed ||
+            search.Text = "xx";
+            if (message.Visibility != Visibility.Visible || persian.Visibility != Visibility.Collapsed ||
+                arabic.Visibility != Visibility.Collapsed || german.Visibility != Visibility.Collapsed ||
                 phonon.Visibility != Visibility.Collapsed)
                 throw new Exception("An unsupported language code must show the no-results state.");
             search.Clear();
-            if (message.Visibility != Visibility.Collapsed || tiny.Visibility != Visibility.Visible ||
+            if (message.Visibility != Visibility.Collapsed || persian.Visibility != Visibility.Visible ||
+                arabic.Visibility != Visibility.Visible || german.Visibility != Visibility.Visible ||
                 phonon.Visibility != Visibility.Visible)
                 throw new Exception("Clearing language search must restore all model cards.");
             dialog.Close();
@@ -144,11 +157,7 @@ internal static partial class Program
 
     private static void ProbeVoiceInstall(string[] args)
     {
-        var model = args[0] switch
-        {
-            "tinyasr" => VoiceModels.TinyAsr,
-            _ => VoiceModels.Phonon
-        };
+        var model = ResolveModel(args[0]);
         static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
         var local = Optional(args.ElementAtOrDefault(3));
         VoiceModels.InstallAsync(model, _ => { }, default, args[1],
@@ -164,23 +173,69 @@ internal static partial class Program
     }
     private static void CheckTinyAsrModel()
     {
-        var tiny = VoiceModels.TinyAsr;
-        if (tiny.Id != "tinyasr-en-fa" || tiny.Name != "TinyASR en-fa" ||
-            tiny.Files.Length != 2 || tiny.Files[0].Name != "en-fa.tzf.gz" ||
-            tiny.Files[1].Name != "silero_vad.onnx.gz" || tiny.Runtime.Name != "tinyasr.dll" ||
-            !tiny.Libraries.SequenceEqual(["tinyasr.dll"]) || !tiny.LanguageCodes.SequenceEqual(["fa", "en"]) ||
-            tiny.Files.Any(file => file.Size <= 0 || file.Sha256.Length != 64) ||
-            tiny.Runtime.Size <= 0 || tiny.Runtime.Sha256.Length != 64)
-            throw new Exception("TinyASR model metadata is incomplete.");
-        if (!VoiceModels.MatchesLanguage(tiny, "فارسی") || !VoiceModels.MatchesLanguage(tiny, "Persian") ||
-            !VoiceModels.MatchesLanguage(tiny, "English") || VoiceModels.MatchesLanguage(tiny, "آلمانی") ||
-            !VoiceModels.IsRightToLeft(tiny) || VoiceModels.IsRightToLeft(VoiceModels.Phonon))
-            throw new Exception("TinyASR language matching or text direction is invalid.");
-        if (VoiceModels.NormalizeLanguage(tiny, null) != "fa" || VoiceModels.NormalizeLanguage(tiny, "en") != "en" ||
-            VoiceModels.NormalizeLanguage(tiny, "auto") != "auto" || VoiceModels.NormalizeLanguage(tiny, "other") != "fa" ||
-            !VoiceModels.IsRightToLeft(tiny, "fa") || VoiceModels.IsRightToLeft(tiny, "en") ||
-            !VoiceModels.IsRightToLeft(tiny, "auto"))
-            throw new Exception("TinyASR language selection or text direction is invalid.");
+        var registry = @"Software\RtlTerminal.Tests\VoiceDefaults-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            if (AppSettings.LoadVoiceLanguage(registry) != "auto" || AppSettings.LoadVoiceEngine(registry) != "streaming")
+                throw new Exception("Voice must default to automatic language and the streaming engine.");
+            AppSettings.SaveVoiceLanguage("fa", registry);
+            AppSettings.SaveVoiceEngine("segmented", registry);
+            if (AppSettings.LoadVoiceLanguage(registry) != "fa" || AppSettings.LoadVoiceEngine(registry) != "segmented")
+                throw new Exception("Voice language or engine was not persisted.");
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(registry, false); }
+
+        var persian = VoiceModels.Persian;
+        if (persian.Id != "tinyasr-en-fa" || persian.Name != "TinyASR Persian, English" || !persian.TinyAsr ||
+            persian.Files.Length != 2 || persian.Files[0].Name != "en-fa.tzf.gz" ||
+            persian.Files[1].Name != "silero_vad.onnx.gz" || persian.Runtime.Name != "tinyasr.dll" ||
+            !persian.Libraries.SequenceEqual(["tinyasr.dll"]) ||
+            !persian.LanguageCodes.SequenceEqual(["fa", "en"]) ||
+            !persian.RecognitionCodes.SequenceEqual(["en", "fa"]) ||
+            persian.Files.Any(file => file.Size <= 0 || file.Sha256.Length != 64) ||
+            persian.Runtime.Size <= 0 || persian.Runtime.Sha256.Length != 64)
+            throw new Exception("TinyASR Persian model metadata is incomplete.");
+        var tinyModels = VoiceModels.All.Where(model => model.TinyAsr).ToArray();
+        if (tinyModels.Length != 21 || VoiceModels.All.Length != 22 ||
+            !ReferenceEquals(VoiceModels.All[0], VoiceModels.Persian) ||
+            !ReferenceEquals(VoiceModels.All[1], VoiceModels.Arabic) ||
+            !ReferenceEquals(VoiceModels.All[2], VoiceModels.EnglishRussianUkrainian) ||
+            tinyModels.Any(model => model.Files.Length != 2 || model.Files[0].Sha256.Length != 64 ||
+                model.Files[1].Name != "silero_vad.onnx.gz" || model.RecognitionCodes.Length == 0 ||
+                model.LanguageCodes.Length == 0 || model.LanguageCodes.Any(code => VoiceLanguages.Get(code).Name == code)))
+            throw new Exception("The TinyASR catalog is incomplete.");
+        if (!VoiceLanguages.Countries(VoiceModels.Persian).SequenceEqual(["ir", "gb"]) ||
+            !VoiceLanguages.Countries(VoiceModels.Arabic).SequenceEqual(["sa"]) ||
+            VoiceLanguages.Countries(VoiceModels.SouthSlavic).Length != 6 ||
+            VoiceLanguages.Countries(VoiceModels.Germanic).Length != 6 ||
+            !VoiceLanguages.Countries(VoiceModels.HindiMarathiUrdu).SequenceEqual(["in", "pk"]))
+            throw new Exception("The model flags do not match their languages.");
+        if (!VoiceModels.MatchesLanguage(VoiceModels.Persian, "فارسی") ||
+            !VoiceModels.MatchesLanguage(VoiceModels.Arabic, "عربی") ||
+            !VoiceModels.MatchesLanguage(VoiceModels.Arabic, "Arabic") ||
+            !VoiceModels.MatchesLanguage(VoiceModels.FrenchGerman, "آلمانی") ||
+            VoiceModels.MatchesLanguage(VoiceModels.Persian, "آلمانی") ||
+            VoiceModels.MatchesLanguage(VoiceModels.Persian, "xx"))
+            throw new Exception("TinyASR language matching is invalid.");
+        if (VoiceModels.NormalizeLanguage(VoiceModels.Persian, null) != "fa" ||
+            VoiceModels.NormalizeLanguage(VoiceModels.Persian, "en") != "en" ||
+            VoiceModels.NormalizeLanguage(VoiceModels.Persian, "auto") != "auto" ||
+            VoiceModels.NormalizeLanguage(VoiceModels.Persian, "ar") != "fa" ||
+            VoiceModels.NormalizeLanguage(VoiceModels.Arabic, "fa") != "ar" ||
+            VoiceModels.NormalizeLanguage(VoiceModels.Arabic, "auto") != "auto" ||
+            VoiceModels.NormalizeLanguage(VoiceModels.EnglishRussianUkrainian, null) != "en" ||
+            VoiceModels.RecognitionCodes(VoiceModels.Persian, "fa") != "fa" ||
+            VoiceModels.RecognitionCodes(VoiceModels.Persian, "auto") != "en,fa" ||
+            !VoiceModels.RecognitionCodes(VoiceModels.Arabic, "ar").Contains("ar-EG") ||
+            VoiceModels.RecognitionCodes(VoiceModels.HindiMarathiUrdu, "hi") != "hi,hi-Deva" ||
+            VoiceModels.RecognitionCodes(VoiceModels.SouthSlavic, "sr") != "sr,sr_latn")
+            throw new Exception("TinyASR language selection is invalid.");
+        if (!VoiceModels.IsRightToLeft(VoiceModels.Persian) || !VoiceModels.IsRightToLeft(VoiceModels.Persian, "fa") ||
+            VoiceModels.IsRightToLeft(VoiceModels.Persian, "en") || !VoiceModels.IsRightToLeft(VoiceModels.Arabic) ||
+            !VoiceModels.IsRightToLeft(VoiceModels.HindiMarathiUrdu, "ur") ||
+            VoiceModels.IsRightToLeft(VoiceModels.HindiMarathiUrdu, "hi") ||
+            VoiceModels.IsRightToLeft(VoiceModels.Phonon))
+            throw new Exception("TinyASR text direction is invalid.");
 
         var merger = new VoiceTranscript();
         if (merger.Append("one two three four") != "one two three four" ||
@@ -188,8 +243,8 @@ internal static partial class Program
             merger.Append("this is a test") != " this is a test" ||
             merger.Append("this is a test") != "")
             throw new Exception("The transcript merger did not drop a repeated suffix/overlap.");
-        var persian = new VoiceTranscript();
-        if (persian.Append("سلام دنیا") != "سلام دنیا" || persian.Append("دنیا خوب است") != " خوب است")
+        var persianMerger = new VoiceTranscript();
+        if (persianMerger.Append("سلام دنیا") != "سلام دنیا" || persianMerger.Append("دنیا خوب است") != " خوب است")
             throw new Exception("The transcript merger did not drop a repeated Persian boundary word.");
         var single = new VoiceTranscript();
         if (single.Append("hello") != "hello" || single.Append("hello") != "" ||
@@ -221,7 +276,7 @@ internal static partial class Program
             catch (InvalidDataException) { }
         }
         finally { root.Delete(recursive: true); }
-        Console.WriteLine("PASS TinyASR metadata, language modes, transcript merging, word joining and bounded model decompression");
+        Console.WriteLine("PASS TinyASR catalog, flags, language modes, transcript merging, word joining and bounded model decompression");
     }
 
     private static async Task CheckVoiceInput()
@@ -317,8 +372,8 @@ internal static partial class Program
     {
         byte[] bytes = [1, 2, 3];
         string hash = Convert.ToHexString(SHA256.HashData(bytes));
-        var bin = VoiceModels.TinyAsr.Files[0] with { Size = bytes.Length, Sha256 = hash };
-        var single = VoiceModels.TinyAsr with { Files = [bin] };
+        var bin = VoiceModels.Persian.Files[0] with { Size = bytes.Length, Sha256 = hash };
+        var single = VoiceModels.Persian with { Files = [bin] };
         var local = Path.Combine(root, "renamed model.bin");
         var saved = Path.Combine(root, "state");
         await File.WriteAllBytesAsync(local, bytes);
@@ -383,17 +438,37 @@ internal static partial class Program
         }
     }
 
+    private static async Task ProbeVoiceStream(string[] args)
+    {
+        Console.OutputEncoding = Encoding.UTF8;
+        var model = ResolveModel(args[0]);
+        var pcm = ReadPcm16Wave(args[2]);
+        using var session = await StreamingVoiceSession.StartAsync(model, args.ElementAtOrDefault(3) ?? "auto", args[1]);
+        VoiceStreamSnapshot last = new("", "", null);
+        for (int offset = 0; offset < pcm.Length; offset += 1600)
+            last = await session.PushAsync(pcm[offset..Math.Min(offset + 1600, pcm.Length)]);
+        var final = await session.FinishAsync();
+        Console.WriteLine($"STREAM partial before finish: {last.Text}");
+        Console.WriteLine($"STREAM final: {final.Text} (committed {final.Committed.Length} chars, language {final.Language})");
+        if (string.IsNullOrWhiteSpace(final.Text)) throw new Exception("Live dictation returned no text.");
+        Console.WriteLine("PASS live streaming dictation through the TinyASR session API");
+    }
+
     private static void ProbeVoiceCpu(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
         var pcm = ReadPcm16Wave(args[2]);
-        var model = args[0] switch
-        {
-            "tinyasr" => VoiceModels.TinyAsr,
-            _ => VoiceModels.Phonon
-        };
+        var model = ResolveModel(args[0]);
         ProbeVoiceWorker(model, args[1], pcm, args.ElementAtOrDefault(3));
     }
+
+    private static VoiceModel ResolveModel(string name) =>
+        VoiceModels.All.FirstOrDefault(model => model.Id == name) ?? name switch
+        {
+            "tinyasr" or "persian" => VoiceModels.Persian,
+            "arabic" => VoiceModels.Arabic,
+            _ => VoiceModels.Phonon
+        };
 
     private static void ProbeVoiceWorker(VoiceModel model, string root, short[] pcm, string? executable)
     {
@@ -416,7 +491,7 @@ internal static partial class Program
                 var audio = pcm;
                 if (executable is not null && attempt == 1)
                 {
-                    int divisor = ReferenceEquals(model, VoiceModels.TinyAsr) ? 2 :
+                    int divisor = model.TinyAsr ? 2 :
                         Math.Max(1, (pcm.Max(sample => Math.Abs((int)sample)) + 127) / 128);
                     audio = pcm.Select(sample => (short)(sample / divisor)).ToArray();
                 }

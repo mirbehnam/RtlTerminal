@@ -1,119 +1,108 @@
-# Voice input — TinyASR en-fa
+# Voice input — TinyASR models
 
-TinyASR en-fa adds a compact, offline Persian/English speech model to
-**Voice input**. It is a separate option from Phonon 2.5 ONNX. The upstream
-`en-fa` model is bilingual. **Voice input** offers three language modes:
+RTL Terminal ships a small native TinyASR engine and lets you download every
+TinyASR model from inside the app. Phonon 2.5 ONNX remains available as the
+multilingual fallback.
 
-- **Persian** (default): requests `fa` only, so short Persian phrases cannot be
-  misread as English.
-- **English**: requests `en` only.
-- **Automatic**: requests both `fa` and `en`; each pause-delimited segment is
-  decoded in each language and the more confident result wins. Very short or
-  ambiguous phrases can still be misread, so Persian or English is safer when the
-  language is known.
+## Models, order and flags
 
-A language still cannot change word-by-word inside one segment.
+- Source: [mirbehnam/tinyasr](https://github.com/mirbehnam/tinyasr) (a
+  GPL-3.0-or-later TinyASR fork), pinned to commit
+  `d3834d1ef2eaee087522bed93b2a01e93cf98518`.
+- Every model is downloaded on demand, checked against its published size and
+  SHA-256, and stored in `%LOCALAPPDATA%\RtlTerminal\Voice\<model>`.
+- The list is ordered **Persian → Arabic → English → the rest**, and each card
+  shows a flag for every language the model supports (one flag per country, so
+  Hindi and Marathi share India's flag and the twelve Arabic dialects share one).
+- The model list scrolls; **Advanced settings** scrolls as well.
+- Flag images are bundled (public-domain flags from flagcdn.com) so the list works offline.
 
-The transcript merger is adapted from Telegram Android's
-`DictationTranscript` (the same dictation package that uses TinyASR): repeated
-suffix/prefix text and whole echoes from consecutive segments are removed instead
-of being appended twice, and joined text keeps normal spacing and sentence case.
+| Model | Languages | Size (MiB) |
+| --- | --- | ---: |
+| `en-fa` | Persian, English | 28.7 |
+| `ar` | Arabic (standard + 11 dialects) | 29.8 |
+| `en-ru-uk` | English, Russian, Ukrainian | 31.9 |
+| `en-es-it-pt` | English, Spanish, Italian, Portuguese | 30.7 |
+| `en-km` | English, Khmer | 28.7 |
+| `fr-de` | French, German | 30.8 |
+| `zh` | Chinese (Simplified, Traditional) | 35.5 |
+| `tr-az` | Turkish, Azerbaijani | 29.9 |
+| `hi-mr-ur` | Hindi, Marathi, Urdu | 30.4 |
+| `pl-cs-sk` | Polish, Czech, Slovak | 30.3 |
+| `bg-sr-hr-bs-sl-mk` | Bulgarian, Serbian, Croatian, Bosnian, Slovenian, Macedonian | 35.1 |
+| `ko` | Korean | 36.0 |
+| `vi` | Vietnamese | 35.1 |
+| `nl-sv-no-da-is-af` | Dutch, Swedish, Norwegian, Danish, Icelandic, Afrikaans | 36.5 |
+| `ja` | Japanese (Standard, Hiragana, Katakana) | 37.0 |
+| `he` | Hebrew | 36.1 |
+| `kk-ky` | Kazakh, Kyrgyz | 36.0 |
+| `th-lo` | Thai, Lao | 35.1 |
+| `my` | Burmese | 34.2 |
+| `uz` | Uzbek (Latin, Mixed, Cyrillic) | 32.6 |
+| `id-ms` | Indonesian, Malay | 29.9 |
 
-## What ships and what downloads
+The engine (`tinyasr.dll`, about 1 MiB) is bundled; each model folder also gets
+the Silero VAD file (`silero_vad.onnx.gz`, 1.8 MiB) and the VC++ runtime when
+needed. **Advanced settings → use a model already on this computer** accepts a
+folder with the model `.tzf.gz` and the VAD; files are verified and used in
+place.
 
-| Item | Size | Where it lives |
-| --- | ---: | --- |
-| TinyASR native engine (`tinyasr.dll`) | 1,039,360 bytes (about 1.0 MiB) | Bundled with RTL Terminal under `Native/tinyasr/runtime/x64` |
-| Persian/English model (`en-fa.tzf.gz`) | 30,111,631 bytes (about 28.7 MiB) | Downloaded on first use |
-| Silero VAD (`silero_vad.onnx.gz`) | 1,936,861 bytes (about 1.8 MiB) | Downloaded on first use |
-| Microsoft VC++ desktop runtime | 6,764,349 bytes | Downloaded once if Phonon has not already supplied it |
+## Engines
 
-The model files are **not** part of the installer or the repository. They are
-fetched from the pinned upstream commit
-`d3834d1ef2eaee087522bed93b2a01e93cf98518` of
-[dkaraush/tinyasr](https://github.com/dkaraush/tinyasr), checked against the
-published sizes and SHA-256 hashes, and stored next to the engine in
-`%LOCALAPPDATA%\RtlTerminal\Voice\tinyasr-en-fa`. The base application grows by
-about 1 MiB; the model and VAD are user-initiated downloads.
+| Engine | Behavior |
+| --- | --- |
+| **Streaming mode** (default) | Audio is pushed to a TinyASR *session* in small chunks; committed words stay and the open sentence's partial words are replaced on every update. The Voice input window shows the live text; voice typing inserts the committed words as they finalize. |
+| **Segment by pause** | The previous behavior: the recorder cuts speech at a pause and transcribes each segment with the file API. The pause (0.5 s by default) and minimum speech level apply only here. |
 
-The engine and models are GPL-3.0-or-later. RTL Terminal is GPL-3.0-only, so the
-combined distribution is compatible. The engine source, license and rebuild
-instructions are in `src/RtlTerminal/Native/tinyasr`.
+In **Streaming mode** the pause and minimum speech level are automatic (TinyASR's
+own VAD and end-of-turn head) and cannot be changed; switching back to
+**Segment by pause** restores the saved values. Streaming is used for TinyASR
+models only; Phonon always uses **Segment by pause**.
 
-## How it works
+## Language
 
-- `TinyAsrRecognizer` loads the pinned engine from the model folder and checks
-  `tinyasr_version()` (currently 9).
-- It decompresses both `.gz` files in memory with bounded output, passes them to
-  `tinyasr_load`, and keeps the loaded models for the worker's lifetime.
-- Recording still uses the existing recorder and pause segmentation (the default
-  pause is now 0.5 s). Each finished utterance is sent to the existing
-  out-of-process `VoiceWorker`; the `tinyasr_file_*` API runs with the selected
-  language mode and beam width 4. Persian and English segments can mix; language
-  does not change inside one segment. No network access is used for recognition.
-- The native word JSON is joined into the transcript, preserving `join` flags and
-  punctuation. Persian cards use right-to-left transcript direction.
-- `VoiceTranscript` merges each segment into one committed transcript. It drops a
-  whole echo, a repeated suffix of three or more words, a three-or-more-word
-  suffix/prefix overlap, and a single repeated word at a segment boundary (when
-  the previous text has not ended a sentence). This is the part adapted from
-  Telegram's `DictationTranscript`.
-- Installation accepts either the managed download or a user-selected local
-  folder containing both `.gz` files. Local files are verified and used in place;
-  the installer never copies model weights.
-- The bundled engine is copied into the model folder and verified again before
-  activation. Phonon installations are not modified.
-- Nava Q5 has been removed from the model list. Files left by an older install in
-  `%LOCALAPPDATA%\RtlTerminal\Voice\nava-q5` are not deleted automatically and can
-  be removed manually.
+- **Automatic** is the default: the engine decodes in every language the selected
+  model has and keeps the most confident result.
+- The language selector next to the model heading lists the selected model's
+  languages (flags and native names) plus **Automatic**. Choosing one passes the
+  model's exact codes for that language, including dialects and variants.
+- The choice is remembered. Automatic can misread very short or ambiguous
+  phrases; pick a single language when it is known.
+
+## Transcript handling
+
+- In **Segment by pause**, `VoiceTranscript` merges each segment into one
+  committed transcript and drops a whole echo, a repeated suffix, a three-word
+  overlap and a single repeated word at a segment boundary, so a pause does not
+  write the same words twice.
+- In **Streaming mode** the engine's own committed/partial split is used; the
+  dialog replaces the partial text on each update and voice typing inserts only
+  the committed delta.
 
 ## Validation (2026-12-10)
 
-- Release solution build: 0 warnings, 0 errors.
-- Offline voice tests cover the model contract, Persian/English language
-  matching, language modes, transcript merging (echo, suffix/prefix overlap and a
-  single repeated boundary word), word joining, bounded gzip decoding, the UI
-  cards, the 0.5 s default pause and existing download/segmentation regressions.
-- The language selector is tested through `VoiceModels.NormalizeLanguage` and
-  `VoiceModels.IsRightToLeft`: Persian/Automatic use right-to-left text, English
-  uses left-to-right.
-- A real installation used the pinned model/VAD from a local folder and the
-  bundled engine. A Persian Edge TTS sample (5.21 s) recognized:
-  «سلام، این یک آزمایش برای تشخیص گفتار فارسی است.»
-  The first request took 0.74 s including model load; the second took 0.19 s.
-  Repeating at half amplitude produced the same text.
-- Segment-level mixed-language probe through the real worker:
-  Persian → «سلام. امروز هوا خوب است.», English → “This is a quick English
-  sentence.”, Persian → «دوباره فارسی صحبت می‌کنیم.» Subsequent segments took
-  0.12–0.14 s each.
-- Calibration with Persian and English TTS segments showed why the default is
-  **Persian**, not Automatic: short Persian phrases such as «فایل را باز کن» could
-  score higher as English and produce “Fire Boscone” in Automatic mode.
-- A single Persian sentence that embedded the words `test`, `config` and
-  `settings` without a pause was decoded entirely as Persian and produced
-  «تست»، «کنفیگ» و «سرینگ». Word-by-word code-switching inside one segment is not
-  provided by this model.
-- The installed model folder without model weights measured about 1.9 MiB
-  (engine plus VC++ runtime). Model files are additional only when downloaded.
+- Release build: 0 warnings, 0 errors.
+- Offline voice tests cover the 21-model catalog, order, flags, language
+  normalization and exact recognition codes, defaults (Automatic language,
+  Streaming engine), the transcript merger, the UI cards and the scrollable
+  model list.
+- Real streaming probe through the live worker: Persian, English and Automatic
+  sessions returned the expected committed text with partial text before the
+  final pass.
+- Real installs from the pinned fork files recognized the Persian and Arabic
+  samples exactly; the published build contains the engine and license only.
+- The engine version is checked at load time (currently 9).
 
 ## Limits
 
 - Windows x64 only, matching the existing voice feature.
-- The integration still uses the finished-recording API per pause-delimited
-  segment, not TinyASR's live streaming session API. The transcript merger fixes
-  duplicate/echo text across segments; it cannot recover audio that a segmenter
-  cut in the middle of a word.
-- The language mode is chosen before a recording; the selector is disabled while
-  recording. To mix languages in one recording, choose **Automatic**: a pause
-  (0.5 s by default, adjustable in Advanced settings) closes one segment and
-  starts another. The chosen mode is remembered.
-- Language is chosen once per segment, not per word. An English word or phrase
-  spoken without a pause inside a Persian sentence may be transliterated into
-  Persian script.
-- Automatic mode can misread short or ambiguous phrases. Use Persian or English
-  for exact control; the choice is remembered.
-- The optional `tinypar` paragraph model is not used. Punctuation comes from the
-  ASR model itself.
-- Updating the model or engine requires updating the pinned hashes and rerunning
-  the real probe. No automatic upstream tracking is performed.
-- The model files remain subject to the upstream GPL-3.0-or-later license.
+- The language and engine are chosen before a recording; the selector is
+  disabled while recording.
+- Automatic language selection can misread short phrases.
+- The optional `tinypar` paragraph model and `tinylid` language identification
+  are not used.
+- Updating the model list requires updating the pinned sizes and hashes.
+- Nava Q5 has been removed. Files left by an older install in
+  `%LOCALAPPDATA%\RtlTerminal\Voice\nava-q5` are not deleted automatically and
+  can be removed manually.
+- Model files remain subject to the upstream GPL-3.0-or-later license.

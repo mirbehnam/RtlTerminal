@@ -19,6 +19,7 @@ internal sealed unsafe class VoiceRecording : IDisposable
     internal int SampleCount => _written;
     internal bool HasInputSignal => VoiceSegments.HasInputSignal(_samples.AsSpan(0, _written));
     internal IEnumerable<short[]> TakeSegments(bool final = false) => _segments.Take(_samples, _written, final);
+    internal short[] Copy(int from, int count) => _samples.AsSpan(from, count).ToArray();
 
     internal VoiceRecording()
     {

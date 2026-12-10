@@ -118,16 +118,29 @@ public static class AppSettings
         key.SetValue("VoiceModel", model);
     }
 
-    internal static string LoadVoiceLanguage()
+    internal static string LoadVoiceLanguage(string? settingsKey = null)
     {
-        using var key = Registry.CurrentUser.OpenSubKey(SettingsKey);
-        return (key?.GetValue("VoiceLanguage") as string) switch { "en" => "en", "auto" => "auto", _ => "fa" };
+        using var key = Registry.CurrentUser.OpenSubKey(settingsKey ?? SettingsKey);
+        var value = key?.GetValue("VoiceLanguage") as string;
+        return string.IsNullOrWhiteSpace(value) ? "auto" : value;
     }
 
-    internal static void SaveVoiceLanguage(string language)
+    internal static void SaveVoiceLanguage(string language, string? settingsKey = null)
     {
-        using var key = Registry.CurrentUser.CreateSubKey(SettingsKey);
-        key.SetValue("VoiceLanguage", language is "en" or "auto" ? language : "fa");
+        using var key = Registry.CurrentUser.CreateSubKey(settingsKey ?? SettingsKey);
+        key.SetValue("VoiceLanguage", string.IsNullOrWhiteSpace(language) ? "auto" : language);
+    }
+
+    internal static string LoadVoiceEngine(string? settingsKey = null)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(settingsKey ?? SettingsKey);
+        return (key?.GetValue("VoiceEngine") as string) switch { "segmented" => "segmented", _ => "streaming" };
+    }
+
+    internal static void SaveVoiceEngine(string engine, string? settingsKey = null)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(settingsKey ?? SettingsKey);
+        key.SetValue("VoiceEngine", engine == "segmented" ? "segmented" : "streaming");
     }
 
     public static void SaveBellSettings(TerminalBellSettings settings)

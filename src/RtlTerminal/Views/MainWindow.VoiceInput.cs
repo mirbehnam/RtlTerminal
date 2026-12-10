@@ -144,16 +144,38 @@ public partial class MainWindow
             return;
         }
         _voiceTypingError = null;
-        var typing = new VoiceTypingSession(valid, (pcm, cancellation) => RecognizeVoiceAsync(model,
-                ReferenceEquals(model, VoiceModels.TinyAsr) ? AppSettings.LoadVoiceLanguage() : null, pcm, cancellation),
-            (text, cancellation) => insert(QuickInputText.SingleLine(text), cancellation));
+        bool streaming = model.TinyAsr && AppSettings.LoadVoiceEngine() == "streaming";
+        StreamingVoiceSession? stream = null;
+        StreamingVoiceTracker? tracker = null;
+        if (streaming)
+        {
+            try
+            {
+                // The worker answers on the thread pool; waiting on the UI thread here must not
+                // capture the dispatcher context, or the continuation can never run.
+                stream = Task.Run(() => StreamingVoiceSession.StartAsync(model, AppSettings.LoadVoiceLanguage()))
+                    .GetAwaiter().GetResult();
+                tracker = new StreamingVoiceTracker(stream);
+            }
+            catch (Exception ex)
+            {
+                streaming = false;
+                stream = null;
+                _voiceTypingError = UiText.Get("Live dictation is unavailable.") + " " + ex.Message;
+            }
+        }
+        var typing = new VoiceTypingSession(valid, (pcm, cancellation) => streaming
+                ? tracker!.RecognizeAsync(pcm, cancellation)
+                : RecognizeVoiceAsync(model, model.TinyAsr ? AppSettings.LoadVoiceLanguage() : null, pcm, cancellation),
+            (text, cancellation) => insert(QuickInputText.SingleLine(text), cancellation), streaming);
         typing.RecordingChanged += SetVoiceRecording;
         typing.Completed += error =>
         {
             if (!ReferenceEquals(_voiceTyping, typing)) return;
             target.LostKeyboardFocus -= LoseTarget;
             _voiceTyping = null;
-            _voiceTypingError = error;
+            _voiceTypingError = error ?? _voiceTypingError;
+            stream?.Dispose();
             UpdateVoiceTypingIndicator();
         };
         void LoseTarget(object sender, KeyboardFocusChangedEventArgs args) => typing.Stop(flush: false);

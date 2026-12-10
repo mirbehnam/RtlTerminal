@@ -13,26 +13,39 @@ internal sealed class VoiceTypingSession
     private readonly Func<bool> _hasTarget;
     private readonly Func<short[], CancellationToken, Task<string>> _recognize;
     private readonly Func<string, CancellationToken, Task<bool>> _insert;
+    private readonly bool _streaming;
     private VoiceRecording? _recording;
     private bool _working, _finished;
+    private int _cursor;
     internal bool Recording => _recording is not null;
     internal event Action<bool>? RecordingChanged;
     internal event Action<string?>? Completed;
 
     internal VoiceTypingSession(Func<bool> hasTarget, Func<short[], CancellationToken, Task<string>> recognize,
-        Func<string, CancellationToken, Task<bool>> insert)
+        Func<string, CancellationToken, Task<bool>> insert, bool streaming = false)
     {
         _hasTarget = hasTarget;
         _recognize = recognize;
         _insert = insert;
+        _streaming = streaming;
         _timer.Tick += (_, _) => Poll();
     }
 
     internal void Start()
     {
         _recording = new VoiceRecording();
+        _cursor = 0;
         _timer.Start();
         RecordingChanged?.Invoke(true);
+    }
+
+    private short[] NextChunk(VoiceRecording recording)
+    {
+        var total = recording.SampleCount;
+        if (total <= _cursor) return [];
+        var chunk = recording.Copy(_cursor, total - _cursor);
+        _cursor = total;
+        return chunk;
     }
 
     private void Poll()
@@ -41,6 +54,11 @@ internal sealed class VoiceTypingSession
         try
         {
             if (_recording!.Poll()) Stop();
+            else if (_streaming)
+            {
+                var chunk = NextChunk(_recording);
+                if (chunk.Length > 0) EnqueueOne(chunk);
+            }
             else Enqueue(_recording.TakeSegments());
         }
         catch (Exception ex) { Stop(flush: false, error: ex.Message); }
@@ -65,7 +83,13 @@ internal sealed class VoiceTypingSession
                     try
                     {
                         recording.Stop();
-                        foreach (var pcm in recording.TakeSegments(final: true)) _pending.Enqueue(pcm);
+                        if (_streaming)
+                        {
+                            var chunk = NextChunk(recording);
+                            if (chunk.Length > 0) _pending.Enqueue(chunk);
+                            _pending.Enqueue([]); // signals the stream's final pass
+                        }
+                        else foreach (var pcm in recording.TakeSegments(final: true)) _pending.Enqueue(pcm);
                     }
                     catch (Exception ex) { error ??= ex.Message; }
                 }
@@ -84,6 +108,12 @@ internal sealed class VoiceTypingSession
         if (!_working && _pending.Count > 0) _ = ProcessAsync();
     }
 
+    private void EnqueueOne(short[] pcm)
+    {
+        _pending.Enqueue(pcm);
+        if (!_working && _pending.Count > 0) _ = ProcessAsync();
+    }
+
     private async Task ProcessAsync()
     {
         _working = true;
@@ -94,6 +124,16 @@ internal sealed class VoiceTypingSession
                 if (_cancellation.IsCancellationRequested || !_hasTarget()) { Stop(flush: false); break; }
                 var text = (await _recognize(pcm, _cancellation.Token)).Trim();
                 if (_cancellation.IsCancellationRequested || !_hasTarget()) { Stop(flush: false); break; }
+                if (_streaming)
+                {
+                    if (text.Length == 0) continue;
+                    if (!await _insert(text, _cancellation.Token))
+                    {
+                        Stop(flush: false);
+                        break;
+                    }
+                    continue;
+                }
                 var delta = _transcript.Append(text);
                 if (delta.Length == 0) continue;
                 if (!await _insert(delta, _cancellation.Token))

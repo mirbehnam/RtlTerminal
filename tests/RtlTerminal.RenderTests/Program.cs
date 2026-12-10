@@ -33,6 +33,14 @@ internal static partial class Program
                 Environment.GetCommandLineArgs().ElementAtOrDefault(voiceWorker + 3));
             return;
         }
+        var streamWorker = Array.IndexOf(Environment.GetCommandLineArgs(), "--voice-stream-worker");
+        if (streamWorker >= 0)
+        {
+            Environment.ExitCode = VoiceStreamWorker.Run(Environment.GetCommandLineArgs()[streamWorker + 1],
+                Environment.GetCommandLineArgs()[streamWorker + 2],
+                Environment.GetCommandLineArgs().ElementAtOrDefault(streamWorker + 3));
+            return;
+        }
         if (Environment.GetCommandLineArgs().Contains("--voice-input-tests"))
         {
             CheckVoiceDialog();
@@ -41,6 +49,8 @@ internal static partial class Program
         }
         var voiceProbe = Array.IndexOf(Environment.GetCommandLineArgs(), "--voice-cpu-probe");
         if (voiceProbe >= 0) { ProbeVoiceCpu(Environment.GetCommandLineArgs().Skip(voiceProbe + 1).ToArray()); return; }
+        var streamProbe = Array.IndexOf(Environment.GetCommandLineArgs(), "--voice-stream-probe");
+        if (streamProbe >= 0) { ProbeVoiceStream(Environment.GetCommandLineArgs().Skip(streamProbe + 1).ToArray()).GetAwaiter().GetResult(); return; }
         var voiceInstall = Array.IndexOf(Environment.GetCommandLineArgs(), "--voice-install-probe");
         if (voiceInstall >= 0) { ProbeVoiceInstall(Environment.GetCommandLineArgs().Skip(voiceInstall + 1).ToArray()); return; }
         if (Environment.GetCommandLineArgs().Contains("--cli-lab-tests")) { CheckCliLab(); return; }
