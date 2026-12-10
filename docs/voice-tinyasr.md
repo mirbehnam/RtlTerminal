@@ -41,9 +41,11 @@ multilingual fallback.
 | `uz` | Uzbek (Latin, Mixed, Cyrillic) | 32.6 |
 | `id-ms` | Indonesian, Malay | 29.9 |
 
-The engine (`tinyasr.dll`, about 1 MiB) is bundled; each model folder also gets
-the Silero VAD file (`silero_vad.onnx.gz`, 1.8 MiB) and the VC++ runtime when
-needed. **Advanced settings → use a model already on this computer** accepts a
+The engines (`tinyasr.dll`, about 1 MiB, and `tinylid.dll`, about 0.2 MiB) are
+bundled; each model folder also gets the Silero VAD file
+(`silero_vad.onnx.gz`, 1.8 MiB) and the VC++ runtime when needed, and the shared
+TinyLID model (`tinylid.bin.gz`, 3.7 MiB) is downloaded once globally.
+**Advanced settings → use a model already on this computer** accepts a
 folder with the model `.tzf.gz` and the VAD; files are verified and used in
 place.
 
@@ -69,13 +71,26 @@ models only; Phonon always uses **Segment by pause**.
 
 ## Language
 
-- **Automatic** is the default: the engine decodes in every language the selected
-  model has and keeps the most confident result.
+- **Automatic** is the default. In **Streaming mode** it no longer trusts the ASR
+  decoder to pick between scripts: the separate **TinyLID** language identifier
+  (58 languages, about 0.2 MiB engine bundled, a 3.9 MiB model downloaded once
+  into `%LOCALAPPDATA%\RtlTerminal\Voice\tinylid` and SHA-256-verified) judges
+  the speech itself, following Telegram's dictation rules:
+  - the session starts in the last language TinyLID was sure of (otherwise the
+    selected model's first language — Persian for the Persian model);
+  - verdicts are taken at 1, 2, 5, 10 and 20 s of speech (pauses cut out) and
+    after pauses, sure at 85% / 75% / 60% / 50% respectively;
+  - a sure different language restarts the session and replays the buffered
+    audio in that language; once a language is confirmed, moving away needs 80%;
+  - at stop, an unconfirmed recording gets one final verdict on all the speech
+    (unsure: the languages TinyLID rates at least 10% are replayed together).
+  If the TinyLID model is unavailable (for example offline during setup),
+  Automatic falls back to the engine picking between the model's languages.
+- In **Segment by pause**, Automatic still lets the engine pick per segment.
 - The language selector next to the model heading lists the selected model's
-  languages (flags and native names) plus **Automatic**. Choosing one passes the
-  model's exact codes for that language, including dialects and variants.
-- The choice is remembered. Automatic can misread very short or ambiguous
-  phrases; pick a single language when it is known.
+  languages (flags and native names) plus **Automatic**. Choosing one pins the
+  session to that language (exact codes, including dialects and variants) and
+  disables identification. The choice is remembered.
 
 ## Transcript handling
 
@@ -105,8 +120,13 @@ models only; Phonon always uses **Segment by pause**.
 - Real streaming probe through the live worker: Persian, English and Automatic
   sessions returned the expected committed text with partial text before the
   final pass.
+- TinyLID regression probes: the short Persian phrases «سلام، خوبی؟» and
+  «فایل را باز کن» (previously decoded as English in Automatic) now stay Persian;
+  an English sample on the Persian model switches and replays correctly, and a
+  following Persian sample switches back.
 - Real installs from the pinned fork files recognized the Persian and Arabic
-  samples exactly; the published build contains the engine and license only.
+  samples exactly; the published build contains the engines and licenses only,
+  no model files.
 - The engine version is checked at load time (currently 9).
 
 ## Limits
@@ -114,9 +134,10 @@ models only; Phonon always uses **Segment by pause**.
 - Windows x64 only, matching the existing voice feature.
 - The language and engine are chosen before a recording; the selector is
   disabled while recording.
-- Automatic language selection can misread short phrases.
-- The optional `tinypar` paragraph model and `tinylid` language identification
-  are not used.
+- Automatic language selection can still misread very short or ambiguous
+  phrases; pick a single language when it is known. TinyLID applies to
+  Streaming mode only.
+- The optional `tinypar` paragraph model is not used.
 - Updating the model list requires updating the pinned sizes and hashes.
 - Nava Q5 has been removed. Files left by an older install in
   `%LOCALAPPDATA%\RtlTerminal\Voice\nava-q5` are not deleted automatically and

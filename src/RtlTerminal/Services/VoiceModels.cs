@@ -37,6 +37,14 @@ internal static class VoiceModels
         "52a2854739c0ae7c0e099c01b3c2b046fd45d2b3b2310b81a2e6a94edec979f0");
     private static readonly VoiceAsset TinyAsrVad = Asset(TinyAsrSource, "silero_vad.onnx.gz", 1936861,
         "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13");
+    internal static readonly VoiceAsset TinyLidEngine = new("tinylid.dll",
+        new Uri("https://github.com/dkaraush/tinylid"), 167936,
+        "f88f06ae703fac4fbd56e293e94f91d47a54a6376d88e1c0d7e07902a9fa0dc4");
+    internal static readonly VoiceAsset TinyLidModelFile = Asset(TinyAsrSource, "tinylid.bin.gz", 3873157,
+        "bdbe2aa4284e50a3e925e9d691288dfc1a5e30ae17a4239683029a191ba773c5");
+    internal static string TinyLidPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "RtlTerminal", "Voice", "tinylid", "tinylid.bin.gz");
     internal static readonly VoiceModel Persian = TinyAsrModel("en-fa", "Persian, English", 30111631,
         "026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc7cb9e36411", ["en", "fa"]);
     internal static readonly VoiceModel Arabic = TinyAsrModel("ar", "Arabic (standard + 11 dialects)", 31288207,
@@ -131,6 +139,8 @@ internal static class VoiceModels
     }
     internal static string BundledRuntimePath => Path.Combine(
         AppContext.BaseDirectory, "Native", "tinyasr", "runtime", "x64", "tinyasr.dll");
+    internal static string BundledTinyLidPath => Path.Combine(
+        AppContext.BaseDirectory, "Native", "tinylid", "runtime", "x64", "tinylid.dll");
     private static VoiceModel TinyAsrModel(string stem, string name, long size, string hash, string[] recognition)
     {
         var baseCodes = recognition.Select(VoiceLanguages.BaseCode).Distinct()
@@ -138,7 +148,7 @@ internal static class VoiceModels
         var label = string.Join(", ", baseCodes.Select(code => VoiceLanguages.Get(code).Name));
         return new VoiceModel("tinyasr-" + stem, "TinyASR " + name, label, baseCodes,
             [Asset(TinyAsrSource, stem + ".tzf.gz", size, hash), TinyAsrVad],
-            TinyAsrEngine, ["tinyasr.dll"], recognition, true);
+            TinyAsrEngine, ["tinyasr.dll", "tinylid.dll"], recognition, true);
     }
     private static readonly IReadOnlyDictionary<string, string> LanguageAliases = new Dictionary<string, string>
     {
@@ -281,7 +291,8 @@ internal static class VoiceModels
     }
 
     internal static async Task InstallAsync(VoiceModel model, Action<long> report, CancellationToken cancellation,
-        string? location = null, string? localSource = null, string? runtimePackages = null, string? bundledRuntime = null)
+        string? location = null, string? localSource = null, string? runtimePackages = null, string? bundledRuntime = null,
+        string? bundledTinyLidRuntime = null)
     {
         var root = location ?? Location(model);
         Directory.CreateDirectory(root);
@@ -302,6 +313,14 @@ internal static class VoiceModels
             if (tinyAsr)
             {
                 await StageBundledAsync(model.Runtime, bundledRuntime ?? BundledRuntimePath, root, cancellation);
+                await StageBundledAsync(TinyLidEngine, bundledTinyLidRuntime ?? BundledTinyLidPath, root, cancellation);
+                try { await EnsureTinyLidModelAsync(cancellation); }
+                catch (Exception ex) when (!cancellation.IsCancellationRequested &&
+                    ex is IOException or System.Net.Http.HttpRequestException or InvalidDataException or UnauthorizedAccessException)
+                {
+                    // Language identification is optional: automatic dictation
+                    // falls back to the engine picking between the model's languages.
+                }
                 complete += model.Runtime.Size;
                 report(complete);
             }
@@ -365,6 +384,15 @@ internal static class VoiceModels
     }
 
     private static string Marker(VoiceModel model) => "v1-" + model.Runtime.Sha256 + ".ready";
+
+    // One shared TinyLID model for every TinyASR model, downloaded once.
+    private static async Task EnsureTinyLidModelAsync(CancellationToken cancellation)
+    {
+        var target = TinyLidPath;
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        if (File.Exists(target) && await VoiceDownloads.MatchesAsync(TinyLidModelFile, target, cancellation)) return;
+        await VoiceDownloads.FetchAsync(TinyLidModelFile, target, static _ => { }, cancellation);
+    }
 
     private static async Task StageBundledAsync(VoiceAsset asset, string source, string root,
         CancellationToken cancellation)

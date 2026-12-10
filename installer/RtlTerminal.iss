@@ -44,6 +44,8 @@ Source: "{#PublishDirectory}\{#AppExeName}"; DestDir: "{app}"; Flags: ignorevers
 Source: "{#PublishDirectory}\ConPty\*"; DestDir: "{app}\ConPty"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#PublishDirectory}\Native\tinyasr\runtime\x64\tinyasr.dll"; DestDir: "{app}\Native\tinyasr\runtime\x64"; Flags: ignoreversion
 Source: "{#PublishDirectory}\Native\tinyasr\LICENSE"; DestDir: "{app}\Native\tinyasr"; Flags: ignoreversion
+Source: "{#PublishDirectory}\Native\tinylid\runtime\x64\tinylid.dll"; DestDir: "{app}\Native\tinylid\runtime\x64"; Flags: ignoreversion
+Source: "{#PublishDirectory}\Native\tinylid\LICENSE"; DestDir: "{app}\Native\tinylid"; Flags: ignoreversion
 Source: "{#PublishDirectory}\Assets\Fonts\*"; DestDir: "{app}\Assets\Fonts"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]

@@ -89,10 +89,12 @@ internal sealed unsafe class TinyAsrRecognizer : IDisposable
     }
 
     // Live session (TinyASR's streaming API): audio in, events out.
-    internal nint CreateSession()
+    internal nint CreateSession(string? codes = null)
     {
-        var start = Encoding.ASCII.GetBytes(_languageText.Split(',')[0].Trim() + "\0");
-        fixed (byte* language = _language)
+        var languageText = string.IsNullOrWhiteSpace(codes) ? _languageText : codes;
+        var languageBytes = Encoding.ASCII.GetBytes(languageText + "\0");
+        var start = Encoding.ASCII.GetBytes(languageText.Split(',')[0].Trim() + "\0");
+        fixed (byte* language = languageBytes)
         fixed (byte* startLanguage = start)
             return _sessionNew(_models, language, startLanguage, 0, 4, 0);
     }
@@ -158,10 +160,10 @@ internal sealed class TinyAsrStreamSession : IDisposable
     private string _partial = "";
     private string? _language;
 
-    internal TinyAsrStreamSession(TinyAsrRecognizer recognizer)
+    internal TinyAsrStreamSession(TinyAsrRecognizer recognizer, string? codes = null)
     {
         _recognizer = recognizer;
-        _session = recognizer.CreateSession();
+        _session = recognizer.CreateSession(codes);
         if (_session == 0) throw new InvalidOperationException("TinyASR could not start a live session.");
     }
 

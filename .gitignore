@@ -24,3 +24,4 @@ artifacts/
 
 # Rust native speech-engine build outputs
 src/RtlTerminal/Native/tinyasr/target/
+src/RtlTerminal/Native/tinylid/target/

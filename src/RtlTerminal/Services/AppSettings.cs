@@ -157,6 +157,21 @@ public static class AppSettings
         key.SetValue("VoiceTerminalReplace", replace ? 1 : 0, RegistryValueKind.DWord);
     }
 
+    // The last language TinyLID was sure of: the next automatic session starts there.
+    internal static string? LoadTinyLidLanguage(string? settingsKey = null)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(settingsKey ?? SettingsKey);
+        var value = key?.GetValue("TinyLidLanguage") as string;
+        return string.IsNullOrWhiteSpace(value) ? null : value;
+    }
+
+    internal static void SaveTinyLidLanguage(string language, string? settingsKey = null)
+    {
+        if (string.IsNullOrWhiteSpace(language)) return;
+        using var key = Registry.CurrentUser.CreateSubKey(settingsKey ?? SettingsKey);
+        key.SetValue("TinyLidLanguage", language);
+    }
+
     public static void SaveBellSettings(TerminalBellSettings settings)
     {
         using var key = Registry.CurrentUser.CreateSubKey(SettingsKey);

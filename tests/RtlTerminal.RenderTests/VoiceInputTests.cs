@@ -182,7 +182,8 @@ internal static partial class Program
         var local = Optional(args.ElementAtOrDefault(3));
         VoiceModels.InstallAsync(model, _ => { }, default, args[1],
             localSource: local, runtimePackages: Optional(args.ElementAtOrDefault(4)),
-            bundledRuntime: Optional(args.ElementAtOrDefault(5))).GetAwaiter().GetResult();
+            bundledRuntime: Optional(args.ElementAtOrDefault(5)),
+            bundledTinyLidRuntime: Optional(args.ElementAtOrDefault(6))).GetAwaiter().GetResult();
         if (!VoiceModels.Installed(model, args[1])) throw new Exception("The CPU package was not activated.");
         if (local is not null &&
             (VoiceModels.ModelSource(model, args[1]) != Path.GetFullPath(local) ||
@@ -212,7 +213,7 @@ internal static partial class Program
         if (persian.Id != "tinyasr-en-fa" || persian.Name != "TinyASR Persian, English" || !persian.TinyAsr ||
             persian.Files.Length != 2 || persian.Files[0].Name != "en-fa.tzf.gz" ||
             persian.Files[1].Name != "silero_vad.onnx.gz" || persian.Runtime.Name != "tinyasr.dll" ||
-            !persian.Libraries.SequenceEqual(["tinyasr.dll"]) ||
+            !persian.Libraries.SequenceEqual(["tinyasr.dll", "tinylid.dll"]) ||
             !persian.LanguageCodes.SequenceEqual(["fa", "en"]) ||
             !persian.RecognitionCodes.SequenceEqual(["en", "fa"]) ||
             persian.Files.Any(file => file.Size <= 0 || file.Sha256.Length != 64) ||
@@ -302,6 +303,26 @@ internal static partial class Program
             safePeriod != (0, "") || safePeriodTyped != "hello world." ||
             safeThrottled != (0, "") || throttledTyped != "hello bad")
             throw new Exception("Safe streaming replacements were not bounded and throttled.");
+
+        var silence = TinyLidRecognizer.SpeechOnly(new short[16000]);
+        var tone = new short[32000];
+        for (var i = 8000; i < 24000; i++) tone[i] = (short)(12000 * Math.Sin(i * 0.05));
+        var speech = TinyLidRecognizer.SpeechOnly(tone);
+        if (silence.Length != 0 || speech.Length < 16000 ||
+            TinyLidRecognizer.MinConfidence(500) != 2 || TinyLidRecognizer.MinConfidence(1500) != 0.85f ||
+            TinyLidRecognizer.MinConfidence(3000) != 0.75f || TinyLidRecognizer.MinConfidence(7000) != 0.6f ||
+            TinyLidRecognizer.MinConfidence(20000) != 0.5f ||
+            TinyLidRecognizer.Verdict(["fa", "en", "other"], [0.9f, 0.05f, 0.05f], 0.85f)?.Sure != true ||
+            TinyLidRecognizer.Verdict(["fa", "en", "other"], [0.4f, 0.3f, 0.3f], 0.85f)?.Sure != false ||
+            TinyLidRecognizer.Verdict(["fa", "en", "other"], [0.1f, 0.1f, 0.8f], 0.5f)?.Sure != false)
+            throw new Exception("TinyLID speech trimming or verdict thresholds are invalid.");
+        try
+        {
+            AppSettings.SaveTinyLidLanguage("fa", registry);
+            if (AppSettings.LoadTinyLidLanguage(registry) != "fa")
+                throw new Exception("The last sure TinyLID language was not persisted.");
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(registry, false); }
 
         var words = new StringBuilder();
         TinyAsrRecognizer.AppendWords(words,
