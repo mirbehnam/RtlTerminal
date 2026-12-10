@@ -603,7 +603,11 @@ internal sealed class VoiceInputWindow : Window
 
     private async Task SelectModelAsync(VoiceModel model, string? localSource = null)
     {
-        if (localSource is null && VoiceModels.Installed(model))
+        // Older installs may lack the optional TinyLID engine: run the setup once
+        // so it gets staged (weights are reused, nothing is downloaded again).
+        bool needsTinyLid = model.TinyAsr &&
+            !File.Exists(Path.Combine(VoiceModels.Location(model), "tinylid.dll"));
+        if (localSource is null && VoiceModels.Installed(model) && !needsTinyLid)
         {
             _selected = model;
             AppSettings.SaveVoiceModel(model.Id);

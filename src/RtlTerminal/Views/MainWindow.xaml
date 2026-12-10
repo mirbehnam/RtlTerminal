@@ -676,6 +676,11 @@
                 ToolTipService.InitialShowDelay="250">
             <local:VoiceActivityIcon x:Name="ToolbarVoiceIcon" Width="24" Height="24" />
         </Button>
+        <ComboBox x:Name="VoiceLanguageComboBox" DockPanel.Dock="Right" Height="24" MinWidth="118" Margin="3,0,0,0"
+                  VerticalAlignment="Center" Visibility="Collapsed"
+                  ToolTip="{local:UiText Key='Recognition language'}"
+                  AutomationProperties.Name="{local:UiText Key='Recognition language'}"
+                  SelectionChanged="VoiceLanguageCombo_SelectionChanged" />
         <Grid ClipToBounds="True">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
         <Menu x:Name="MainMenu" Grid.Column="0" Height="28" FontFamily="Segoe UI" FontSize="12"
@@ -745,6 +750,9 @@
             <MenuItem x:Name="ToolsMenuItem" Header="{local:UiText Key='_Tools'}">
                 <MenuItem Header="{local:UiText Key='Quick Input...'}" InputGestureText="Ctrl+Shift+Space" Click="QuickInput_Click">
                     <MenuItem.Icon><Path Data="M2,2 H14 V14 H2 Z M5,5 H11 M5,8 H11 M5,11 H8" Width="14" Height="14" Stretch="Uniform" Stroke="{DynamicResource ChromeForegroundBrush}" StrokeThickness="1.3"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="{local:UiText Key='Voice input'}" InputGestureText="Ctrl+Shift+Alt+H" Click="VoiceInputMenuItem_Click">
+                    <MenuItem.Icon><local:VoiceActivityIcon Width="14" Height="14"/></MenuItem.Icon>
                 </MenuItem>
                 <MenuItem Header="{local:UiText Key='Proxy Manager...'}" Click="ProxyManager_Click" />
                 <MenuItem Header="{local:UiText Key='_Macros'}" SubmenuOpened="MacroMenu_Opened">

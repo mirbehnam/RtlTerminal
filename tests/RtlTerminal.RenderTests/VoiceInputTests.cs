@@ -20,11 +20,14 @@ internal static partial class Program
         var registry = @"Software\RtlTerminal.Tests\VoiceMode-" + Guid.NewGuid().ToString("N");
         try
         {
-            if (AppSettings.LoadVoiceMode(registry)) throw new Exception("Voice mode must be disabled by default.");
-            AppSettings.SaveVoiceMode(true, registry);
-            if (!AppSettings.LoadVoiceMode(registry)) throw new Exception("Enabling voice mode must persist.");
+            if (!AppSettings.LoadVoiceMode(registry)) throw new Exception("Voice mode must be enabled by default.");
             AppSettings.SaveVoiceMode(false, registry);
             if (AppSettings.LoadVoiceMode(registry)) throw new Exception("Disabling voice mode must persist.");
+            AppSettings.SaveVoiceMode(true, registry);
+            if (!AppSettings.LoadVoiceMode(registry)) throw new Exception("Enabling voice mode must persist.");
+            if (AppSettings.LoadVoiceInputOpened(registry)) throw new Exception("Voice input must start unopened by default.");
+            AppSettings.SaveVoiceInputOpened(true, registry);
+            if (!AppSettings.LoadVoiceInputOpened(registry)) throw new Exception("The voice input opened flag must persist.");
         }
         finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(registry, false); }
         if (Application.Current is null) _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -47,6 +50,15 @@ internal static partial class Program
                 microphone.ToolTip is not string tip || !tip.Contains(MainWindow.VoiceTypingShortcut) ||
                 AutomationProperties.GetAcceleratorKey(microphone) != MainWindow.VoiceTypingShortcut)
                 throw new Exception("The labeled microphone must be next to Quick Input.");
+            var languageCombo = (ComboBox)window.FindName("VoiceLanguageComboBox");
+            if (languageCombo.Visibility != Visibility.Collapsed ||
+                toolbar.Children.IndexOf(languageCombo) != toolbar.Children.IndexOf(microphone) + 1)
+                throw new Exception("The language combo must sit hidden immediately left of the microphone.");
+            if (!Descendants(window).OfType<MenuItem>().Any(item => Equals(item.Header, UiText.Get("Voice input"))))
+                throw new Exception("Tools menu is missing the Voice input item.");
+            typeof(MainWindow).GetField("_activeVoiceModel",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .SetValue(window, VoiceModels.Persian);
             var indicator = typeof(MainWindow).GetMethod("SetVoiceRecording",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
             var processing = typeof(MainWindow).GetMethod("SetVoiceProcessing",
@@ -57,11 +69,19 @@ internal static partial class Program
             indicator.Invoke(window, [true]);
             if (glyph.Stroke != window.FindResource("VoiceRecordingBrush") || ring.Visibility != Visibility.Collapsed)
                 throw new Exception("Recording alone must turn the microphone red and leave the processing ring hidden.");
+            var comboTags = languageCombo.Items.OfType<ComboBoxItem>().Select(item => item.Tag as string).ToArray();
+            var comboSelected = (languageCombo.SelectedItem as ComboBoxItem)?.Tag as string;
+            if (languageCombo.Visibility != Visibility.Visible ||
+                !comboTags.SequenceEqual(["fa", "en", "auto"]) ||
+                comboSelected != VoiceModels.NormalizeLanguage(VoiceModels.Persian, AppSettings.LoadVoiceLanguage()))
+                throw new Exception("Recording must show the model's language combo with its current language selected.");
             processing.Invoke(window, [true]);
             if (glyph.Stroke != window.FindResource("VoiceRecordingBrush") || ring.Visibility != Visibility.Visible ||
                 microphone.ToolTip is not string busyTip || !busyTip.Contains(UiText.Get("Recording and transcribing")))
                 throw new Exception("Simultaneous recording and processing must show both indicators.");
             indicator.Invoke(window, [false]);
+            if (languageCombo.Visibility != Visibility.Collapsed)
+                throw new Exception("Ending capture must hide the language combo.");
             if (glyph.Stroke == window.FindResource("VoiceRecordingBrush") || ring.Visibility != Visibility.Visible)
                 throw new Exception("Ending capture must turn off red while allowing pending processing to finish.");
             processing.Invoke(window, [false]);
@@ -185,6 +205,8 @@ internal static partial class Program
             bundledRuntime: Optional(args.ElementAtOrDefault(5)),
             bundledTinyLidRuntime: Optional(args.ElementAtOrDefault(6))).GetAwaiter().GetResult();
         if (!VoiceModels.Installed(model, args[1])) throw new Exception("The CPU package was not activated.");
+        if (model.TinyAsr && !File.Exists(Path.Combine(args[1], "tinylid.dll")))
+            throw new Exception("The optional TinyLID engine was not staged.");
         if (local is not null &&
             (VoiceModels.ModelSource(model, args[1]) != Path.GetFullPath(local) ||
                 model.Files.Any(asset => File.Exists(Path.Combine(args[1], asset.Name)))))
@@ -197,13 +219,13 @@ internal static partial class Program
         var registry = @"Software\RtlTerminal.Tests\VoiceDefaults-" + Guid.NewGuid().ToString("N");
         try
         {
-            if (AppSettings.LoadVoiceLanguage(registry) != "auto" || AppSettings.LoadVoiceEngine(registry) != "streaming" ||
+            if (AppSettings.LoadVoiceLanguage(registry) != "fa" || AppSettings.LoadVoiceEngine(registry) != "streaming" ||
                 AppSettings.LoadVoiceTerminalReplace(registry))
-                throw new Exception("Voice must default to automatic language, the streaming engine and no terminal replacements.");
-            AppSettings.SaveVoiceLanguage("fa", registry);
+                throw new Exception("Voice must default to Persian, the streaming engine and no terminal replacements.");
+            AppSettings.SaveVoiceLanguage("en", registry);
             AppSettings.SaveVoiceEngine("segmented", registry);
             AppSettings.SaveVoiceTerminalReplace(true, registry);
-            if (AppSettings.LoadVoiceLanguage(registry) != "fa" || AppSettings.LoadVoiceEngine(registry) != "segmented" ||
+            if (AppSettings.LoadVoiceLanguage(registry) != "en" || AppSettings.LoadVoiceEngine(registry) != "segmented" ||
                 !AppSettings.LoadVoiceTerminalReplace(registry))
                 throw new Exception("Voice language, engine or terminal replacement setting was not persisted.");
         }
@@ -213,7 +235,7 @@ internal static partial class Program
         if (persian.Id != "tinyasr-en-fa" || persian.Name != "TinyASR Persian, English" || !persian.TinyAsr ||
             persian.Files.Length != 2 || persian.Files[0].Name != "en-fa.tzf.gz" ||
             persian.Files[1].Name != "silero_vad.onnx.gz" || persian.Runtime.Name != "tinyasr.dll" ||
-            !persian.Libraries.SequenceEqual(["tinyasr.dll", "tinylid.dll"]) ||
+            !persian.Libraries.SequenceEqual(["tinyasr.dll"]) ||
             !persian.LanguageCodes.SequenceEqual(["fa", "en"]) ||
             !persian.RecognitionCodes.SequenceEqual(["en", "fa"]) ||
             persian.Files.Any(file => file.Size <= 0 || file.Sha256.Length != 64) ||

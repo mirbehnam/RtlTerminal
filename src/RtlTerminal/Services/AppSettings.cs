@@ -41,10 +41,11 @@ public static class AppSettings
         key.SetValue("DirectoryChooserOnlyAtStartup", enabled ? 1 : 0);
     }
 
+    // Voice mode is on unless the user explicitly turned it off in Settings.
     internal static bool LoadVoiceMode(string registryPath = SettingsKey)
     {
         using var key = Registry.CurrentUser.OpenSubKey(registryPath);
-        return key?.GetValue("VoiceModeEnabled") is 1;
+        return key?.GetValue("VoiceModeEnabled") is not int value || value != 0;
     }
 
     internal static void SaveVoiceMode(bool enabled, string registryPath = SettingsKey)
@@ -118,17 +119,31 @@ public static class AppSettings
         key.SetValue("VoiceModel", model);
     }
 
+    // Unset means the selected model's first language (Persian when the model has
+    // it), resolved by VoiceModels.NormalizeLanguage; "auto" stays an explicit choice.
     internal static string LoadVoiceLanguage(string? settingsKey = null)
     {
         using var key = Registry.CurrentUser.OpenSubKey(settingsKey ?? SettingsKey);
         var value = key?.GetValue("VoiceLanguage") as string;
-        return string.IsNullOrWhiteSpace(value) ? "auto" : value;
+        return string.IsNullOrWhiteSpace(value) ? "fa" : value;
     }
 
     internal static void SaveVoiceLanguage(string language, string? settingsKey = null)
     {
         using var key = Registry.CurrentUser.CreateSubKey(settingsKey ?? SettingsKey);
-        key.SetValue("VoiceLanguage", string.IsNullOrWhiteSpace(language) ? "auto" : language);
+        key.SetValue("VoiceLanguage", string.IsNullOrWhiteSpace(language) ? "fa" : language);
+    }
+
+    internal static bool LoadVoiceInputOpened(string? settingsKey = null)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(settingsKey ?? SettingsKey);
+        return key?.GetValue("VoiceInputOpened") is 1;
+    }
+
+    internal static void SaveVoiceInputOpened(bool opened = true, string? settingsKey = null)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(settingsKey ?? SettingsKey);
+        key.SetValue("VoiceInputOpened", opened ? 1 : 0, RegistryValueKind.DWord);
     }
 
     internal static string LoadVoiceEngine(string? settingsKey = null)

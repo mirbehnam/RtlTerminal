@@ -57,6 +57,15 @@ internal sealed class StreamingVoiceSession : IDisposable
         return await ReadAsync("TEXT", cancellation);
     }
 
+    // Switches the language for audio from now on (manual pick in the toolbar
+    // combo): the worker starts a new segment, already-typed text stays as is.
+    internal async Task<VoiceStreamSnapshot> SetLanguageAsync(string code, CancellationToken cancellation = default)
+    {
+        await _input.WriteLineAsync("LANG " + code);
+        await _input.FlushAsync(cancellation);
+        return await ReadAsync("TEXT", cancellation);
+    }
+
     internal async Task<VoiceStreamSnapshot> FinishAsync(CancellationToken cancellation = default)
     {
         await _input.WriteLineAsync("FINISH");
@@ -187,6 +196,7 @@ internal sealed class StreamingVoiceTracker(StreamingVoiceSession session, Voice
     private string _typed = "";
     private string _lastCommitted = "";
     private long _lastReplaceAt;
+    private int _segment;
 
     internal async Task<(int Erase, string Write, string Preview, string? Language)> RecognizeAsync(
         short[] pcm, CancellationToken cancellation)
@@ -194,6 +204,15 @@ internal sealed class StreamingVoiceTracker(StreamingVoiceSession session, Voice
         var snapshot = pcm.Length == 0
             ? await session.FinishAsync(cancellation)
             : await session.PushAsync(pcm, cancellation);
+        if (snapshot.Segment != _segment)
+        {
+            // Manual language switch: text from the new segment appends after
+            // what was already typed; it does not replace it.
+            _segment = snapshot.Segment;
+            _typed = "";
+            _lastCommitted = "";
+            _lastReplaceAt = 0;
+        }
         var now = Environment.TickCount64;
         var (erase, write) = VoiceStreamText.Next(_typed, snapshot.Text, snapshot.Committed, _lastCommitted, mode,
             _lastReplaceAt, now, pcm.Length == 0, out var newTyped);

@@ -1,9 +1,11 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace RtlTerminal;
@@ -20,6 +22,11 @@ public partial class MainWindow
     private string? _voiceTypingError;
     private Popup? _voicePreviewPopup;
     private TextBlock? _voicePreviewBlock;
+    private VoiceModel? _activeVoiceModel;
+    private StreamingVoiceSession? _activeVoiceStream;
+    private string? _voiceLanguageComboModelId;
+    private bool _voiceLanguageComboUpdating;
+    private long _voiceToolbarStopAt;
 
     internal static bool MatchesVoiceTypingShortcut(KeyEventArgs key) =>
         GetEffectiveKey(key) == Key.H && key.KeyboardDevice.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift | ModifierKeys.Alt);
@@ -82,10 +89,25 @@ public partial class MainWindow
         UpdateVoiceTypingIndicator();
     }
 
+    private void VoiceInputMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        EnableVoiceMode();
+        ShowVoiceInput();
+    }
+
+    // First ever click opens the Voice input dialog (model/language setup);
+    // after that, a click starts or stops dictation in the active pane at once.
     private void VoiceInput_Click(object sender, RoutedEventArgs e)
     {
         if (_voiceTyping is { } typing) { typing.Stop(); return; }
-        ShowVoiceInput();
+        if (Environment.TickCount64 - _voiceToolbarStopAt < 800) return;
+        if (!AppSettings.LoadVoiceInputOpened()) { ShowVoiceInput(); return; }
+        if (ActivePane is { View: { } view })
+        {
+            view.Focus();
+            ToggleVoiceTyping(view);
+        }
+        else ShowVoiceInput();
     }
 
     private void VoiceInput_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -93,6 +115,7 @@ public partial class MainWindow
         if (_voiceTyping is not { Recording: true } typing) return;
         // Stop before the button can take focus away from the dictation target.
         e.Handled = true;
+        _voiceToolbarStopAt = Environment.TickCount64;
         typing.Stop();
     }
 
@@ -101,6 +124,7 @@ public partial class MainWindow
         if (!_voiceModeEnabled || _windowClosed || _voiceDialog is not null) return;
         var dialog = new VoiceInputWindow((model, language, pcm) => RecognizeVoiceAsync(model, language, pcm), _selectedVoiceModel, SetVoiceRecording) { Owner = this };
         _voiceDialog = dialog;
+        AppSettings.SaveVoiceInputOpened();
         bool? accepted;
         try { accepted = dialog.ShowDialog(); }
         finally { _voiceDialog = null; SetVoiceRecording(false); }
@@ -159,9 +183,7 @@ public partial class MainWindow
         else return;
         if (!valid()) return;
 
-        var preferred = _selectedVoiceModel?.Id ?? AppSettings.LoadVoiceModel();
-        var model = VoiceModels.All.FirstOrDefault(m => m.Id == preferred && VoiceModels.Installed(m)) ??
-            VoiceModels.All.FirstOrDefault(VoiceModels.Installed);
+        var model = PreferredVoiceModel();
         if (model is null || !VoiceNative.IsSupported)
         {
             // An owned editor can already be modal. Keep its draft and direct the user to setup.
@@ -170,6 +192,7 @@ public partial class MainWindow
             return;
         }
         _voiceTypingError = null;
+        _activeVoiceModel = model;
         bool streaming = model.TinyAsr && AppSettings.LoadVoiceEngine() == "streaming";
         // Editors replace text programmatically, so full replacement is safe there.
         // A terminal receives only keystrokes: finished words only, unless the user
@@ -187,12 +210,14 @@ public partial class MainWindow
                 // capture the dispatcher context, or the continuation can never run.
                 stream = Task.Run(() => StreamingVoiceSession.StartAsync(model, AppSettings.LoadVoiceLanguage()))
                     .GetAwaiter().GetResult();
+                _activeVoiceStream = stream;
                 tracker = new StreamingVoiceTracker(stream, replaceMode);
             }
             catch (Exception ex)
             {
                 streaming = false;
                 stream = null;
+                _activeVoiceStream = null;
                 _voiceTypingError = UiText.Get("Streaming mode is unavailable.") + " " + ex.Message;
             }
         }
@@ -209,6 +234,8 @@ public partial class MainWindow
             if (!ReferenceEquals(_voiceTyping, typing)) return;
             target.LostKeyboardFocus -= LoseTarget;
             _voiceTyping = null;
+            _activeVoiceModel = null;
+            _activeVoiceStream = null;
             _voiceTypingError = error ?? _voiceTypingError;
             stream?.Dispose();
             SetVoicePreview("", null);
@@ -290,6 +317,84 @@ public partial class MainWindow
         VoiceLevelChanged?.Invoke(level);
     }
 
+    private VoiceModel? PreferredVoiceModel()
+    {
+        var preferred = _selectedVoiceModel?.Id ?? AppSettings.LoadVoiceModel();
+        return VoiceModels.All.FirstOrDefault(m => m.Id == preferred && VoiceModels.Installed(m)) ??
+            VoiceModels.All.FirstOrDefault(VoiceModels.Installed);
+    }
+
+    // While recording, a combo sits immediately left of the toolbar microphone
+    // with the selected model's languages (default: its first, Persian when present).
+    private void UpdateVoiceLanguageCombo()
+    {
+        var model = _activeVoiceModel ?? PreferredVoiceModel();
+        var show = _voiceRecording && model is { TinyAsr: true } && model.LanguageCodes.Length > 1;
+        VoiceLanguageComboBox.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show || model is null) return;
+        if (_voiceLanguageComboModelId != model.Id)
+        {
+            _voiceLanguageComboModelId = model.Id;
+            _voiceLanguageComboUpdating = true;
+            try
+            {
+                VoiceLanguageComboBox.Items.Clear();
+                foreach (var language in VoiceLanguages.ForModel(model))
+                    VoiceLanguageComboBox.Items.Add(new ComboBoxItem
+                    {
+                        Tag = language.Code, Content = VoiceLanguageContent(language)
+                    });
+                VoiceLanguageComboBox.Items.Add(new ComboBoxItem
+                {
+                    Tag = "auto", Content = UiText.Get("Automatic")
+                });
+            }
+            finally { _voiceLanguageComboUpdating = false; }
+        }
+        var wanted = VoiceModels.NormalizeLanguage(model, AppSettings.LoadVoiceLanguage());
+        foreach (ComboBoxItem item in VoiceLanguageComboBox.Items)
+        {
+            if (item.Tag as string != wanted || ReferenceEquals(VoiceLanguageComboBox.SelectedItem, item)) continue;
+            _voiceLanguageComboUpdating = true;
+            try { VoiceLanguageComboBox.SelectedItem = item; }
+            finally { _voiceLanguageComboUpdating = false; }
+            break;
+        }
+    }
+
+    private static StackPanel VoiceLanguageContent(VoiceLanguageInfo language)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        if (VoiceLanguages.Flag(language.Country) is { } flag)
+            panel.Children.Add(new Image
+            {
+                Source = flag, Width = 20, Height = 14, Stretch = Stretch.Uniform,
+                Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center
+            });
+        panel.Children.Add(new TextBlock { Text = language.Name, VerticalAlignment = VerticalAlignment.Center });
+        return panel;
+    }
+
+    private async void VoiceLanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_voiceLanguageComboUpdating) return;
+        if (VoiceLanguageComboBox.SelectedItem is not ComboBoxItem { Tag: string code }) return;
+        AppSettings.SaveVoiceLanguage(code);
+        // Segmented mode reads the saved language for the next segment; a live
+        // stream switches language for audio from now on.
+        if (_activeVoiceStream is not { } stream) return;
+        try
+        {
+            var snapshot = await stream.SetLanguageAsync(code);
+            SetVoicePreview("", snapshot.Language);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or ObjectDisposedException)
+        {
+            _voiceTypingError = UiText.Get("Streaming mode is unavailable.") + " " + ex.Message;
+            UpdateVoiceTypingIndicator();
+        }
+    }
+
     // Partial words that are not typed into the terminal yet, shown next to the
     // toolbar microphone (last ten words). Finished words go to the terminal.
     private void SetVoicePreview(string preview, string? language)
@@ -363,6 +468,7 @@ public partial class MainWindow
             (_voiceTypingError is null ? "" : Environment.NewLine + _voiceTypingError);
         AutomationProperties.SetName(VoiceInputButton, title);
         AutomationProperties.SetAcceleratorKey(VoiceInputButton, VoiceTypingShortcut);
+        UpdateVoiceLanguageCombo();
     }
 
     private void SetVoiceProcessing(bool processing)

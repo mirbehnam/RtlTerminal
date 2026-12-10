@@ -83,13 +83,48 @@ internal sealed class VoiceWorker : IDisposable
         var root = testLocation ?? VoiceModels.Location(model);
         using var reader = new BinaryReader(Console.OpenStandardInput());
         using var writer = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
-        Func<short[], string>? recognize = null;
+        TinyAsrRecognizer? tinyAsr = null;
+        PhononRecognizer? phonon = null;
+        TinyLidRecognizer? lid = null;
+        string? stickyBase = null;
+        var lidConfirmed = false;
+        var lidAudio = new List<short>();
+        var allCodes = model.TinyAsr ? VoiceModels.RecognitionCodes(model, language) : "";
+        var autoCodes = allCodes.Contains(',');
         try
         {
             if (!VoiceModels.Installed(model, root)) throw new IOException("Download the selected model before recording.");
             var source = VoiceModels.ModelSource(model, root) ?? throw new IOException("The selected model files are unavailable.");
             if (source == VoiceModels.LocalSource(model, root))
                 VoiceModels.VerifyLocalAsync(model, source, default).GetAwaiter().GetResult();
+            string UpdateStickyBase()
+            {
+                // Automatic segmented dictation uses the same sticky TinyLID logic
+                // as streaming: judge the accumulated speech, switch only on a sure
+                // verdict (80% to leave a confirmed language), then decode this
+                // segment in the sticky language instead of re-picking per segment.
+                // Unlike streaming there is no replay here (text is inserted per
+                // segment), so the sticky language starts at the model's primary
+                // language and a very sure first verdict (<1 s of speech) may
+                // still correct it before the first segment is decoded.
+                var speech = TinyLidRecognizer.SpeechOnly(lidAudio);
+                var speechMs = Math.Min(speech.Length * 1000 / VoiceRecording.SampleRate, 30_000);
+                if (speechMs < 500 || lid is null) return stickyBase!;
+                var probs = lid.Restrict(lid.Predict(speech), string.Join(',', model.LanguageCodes));
+                var minP = speechMs < 1000 ? 0.85f : TinyLidRecognizer.MinConfidence(speechMs);
+                var verdict = TinyLidRecognizer.Verdict(lid.Languages, probs, minP);
+                if (verdict?.Sure != true) return stickyBase!;
+                var grouped = VoiceLanguages.BaseCode(verdict.Language);
+                if (!model.LanguageCodes.Contains(grouped)) return stickyBase!;
+                AppSettings.SaveTinyLidLanguage(grouped);
+                if (grouped == stickyBase) lidConfirmed = true;
+                else if (!lidConfirmed || verdict.Probability >= TinyLidRecognizer.SwitchConfirmed)
+                {
+                    stickyBase = grouped;
+                    lidConfirmed = true;
+                }
+                return stickyBase!;
+            }
             while (true)
             {
                 int sampleCount;
@@ -105,11 +140,36 @@ internal sealed class VoiceWorker : IDisposable
                 var text = "";
                 if (segment.Length > 0)
                 {
-                    recognize ??= model.TinyAsr
-                        ? new TinyAsrRecognizer(source, root, VoiceModels.RecognitionCodes(model, language),
-                            model.Files[0].Name, model.Files[1].Name).Transcribe
-                        : new PhononRecognizer(source, root).Transcribe;
-                    text = recognize(segment);
+                    if (model.TinyAsr)
+                    {
+                        if (tinyAsr is null)
+                        {
+                            var initialCodes = allCodes;
+                            if (autoCodes)
+                            {
+                                lid = VoiceStreamWorker.TryLoadTinyLid(root);
+                                if (lid is not null)
+                                {
+                                    stickyBase = model.LanguageCodes[0];
+                                    initialCodes = VoiceStreamWorker.CodesForBase(model, stickyBase);
+                                }
+                            }
+                            tinyAsr = new TinyAsrRecognizer(source, root, initialCodes,
+                                model.Files[0].Name, model.Files[1].Name);
+                        }
+                        var codes = allCodes;
+                        if (autoCodes && lid is not null && stickyBase is not null)
+                        {
+                            lidAudio.AddRange(segment);
+                            codes = VoiceStreamWorker.CodesForBase(model, UpdateStickyBase());
+                        }
+                        text = tinyAsr.Transcribe(segment, codes);
+                    }
+                    else
+                    {
+                        phonon ??= new PhononRecognizer(source, root);
+                        text = phonon.Transcribe(segment);
+                    }
                 }
                 writer.WriteLine("+" + Convert.ToBase64String(Encoding.UTF8.GetBytes(text)));
             }
@@ -118,6 +178,12 @@ internal sealed class VoiceWorker : IDisposable
         {
             writer.WriteLine("-" + Convert.ToBase64String(Encoding.UTF8.GetBytes(ex.Message)));
             return 2;
+        }
+        finally
+        {
+            lid?.Dispose();
+            tinyAsr?.Dispose();
+            phonon?.Dispose();
         }
     }
 

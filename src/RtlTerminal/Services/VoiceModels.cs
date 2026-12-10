@@ -148,7 +148,9 @@ internal static class VoiceModels
         var label = string.Join(", ", baseCodes.Select(code => VoiceLanguages.Get(code).Name));
         return new VoiceModel("tinyasr-" + stem, "TinyASR " + name, label, baseCodes,
             [Asset(TinyAsrSource, stem + ".tzf.gz", size, hash), TinyAsrVad],
-            TinyAsrEngine, ["tinyasr.dll", "tinylid.dll"], recognition, true);
+            // TinyLID is optional (automatic-language identification only): it must
+            // never gate whether an already-installed model counts as installed.
+            TinyAsrEngine, ["tinyasr.dll"], recognition, true);
     }
     private static readonly IReadOnlyDictionary<string, string> LanguageAliases = new Dictionary<string, string>
     {
@@ -300,6 +302,18 @@ internal static class VoiceModels
             FileAccess.ReadWrite, FileShare.None);
         if (localSource is not null) await RegisterLocalAsync(model, localSource, root, cancellation);
 
+        if (model.TinyAsr)
+        {
+            // Optional TinyLID engine/model: stage best-effort even for installs
+            // that predate it, without ever failing the model install itself.
+            try { await StageBundledAsync(TinyLidEngine, bundledTinyLidRuntime ?? BundledTinyLidPath, root, cancellation); }
+            catch (Exception ex) when (!cancellation.IsCancellationRequested &&
+                ex is IOException or InvalidDataException or UnauthorizedAccessException) { }
+            try { await EnsureTinyLidModelAsync(cancellation); }
+            catch (Exception ex) when (!cancellation.IsCancellationRequested &&
+                ex is IOException or System.Net.Http.HttpRequestException or InvalidDataException or UnauthorizedAccessException) { }
+        }
+
         bool needsRuntime = !RuntimeInstalled(model, root);
         var needsWeights = ModelSource(model, root) is null;
         if (!needsRuntime && !needsWeights) return;
@@ -313,14 +327,6 @@ internal static class VoiceModels
             if (tinyAsr)
             {
                 await StageBundledAsync(model.Runtime, bundledRuntime ?? BundledRuntimePath, root, cancellation);
-                await StageBundledAsync(TinyLidEngine, bundledTinyLidRuntime ?? BundledTinyLidPath, root, cancellation);
-                try { await EnsureTinyLidModelAsync(cancellation); }
-                catch (Exception ex) when (!cancellation.IsCancellationRequested &&
-                    ex is IOException or System.Net.Http.HttpRequestException or InvalidDataException or UnauthorizedAccessException)
-                {
-                    // Language identification is optional: automatic dictation
-                    // falls back to the engine picking between the model's languages.
-                }
                 complete += model.Runtime.Size;
                 report(complete);
             }

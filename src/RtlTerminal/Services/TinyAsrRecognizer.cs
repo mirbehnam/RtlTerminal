@@ -66,12 +66,13 @@ internal sealed unsafe class TinyAsrRecognizer : IDisposable
         nint Export(string name) => NativeLibrary.GetExport(library, name);
     }
 
-    internal string Transcribe(short[] pcm)
+    internal string Transcribe(short[] pcm, string? codes = null)
     {
         var audio = VoiceNative.Pad(pcm, 8000);
+        var languageBytes = codes is null ? _language : Encoding.ASCII.GetBytes(codes + "\0");
         nint file;
         fixed (float* samples = audio)
-        fixed (byte* language = _language)
+        fixed (byte* language = languageBytes)
             file = _fileNew(_models, samples, (nuint)audio.Length, language, 4);
         if (file == 0) throw new InvalidOperationException("TinyASR could not transcribe this recording.");
         try
@@ -148,7 +149,7 @@ internal sealed unsafe class TinyAsrRecognizer : IDisposable
     }
 }
 
-internal sealed record VoiceStreamSnapshot(string Text, string Committed, string? Language);
+internal sealed record VoiceStreamSnapshot(string Text, string Committed, string? Language, int Segment = 0);
 
 // Live session text assembly (Telegram-style): committed words stay, the open
 // sentence's partial words are replaced on every update.
@@ -159,6 +160,7 @@ internal sealed class TinyAsrStreamSession : IDisposable
     private readonly StringBuilder _committed = new();
     private string _partial = "";
     private string? _language;
+    internal int Segment { get; set; }
 
     internal TinyAsrStreamSession(TinyAsrRecognizer recognizer, string? codes = null)
     {
@@ -220,7 +222,7 @@ internal sealed class TinyAsrStreamSession : IDisposable
         var committed = _committed.ToString();
         var text = _partial.Length == 0 ? committed :
             committed.Length == 0 ? _partial : committed + " " + _partial;
-        return new VoiceStreamSnapshot(text, committed, _language ?? _recognizer.SessionLanguage(_session));
+        return new VoiceStreamSnapshot(text, committed, _language ?? _recognizer.SessionLanguage(_session), Segment);
     }
 
     public void Dispose() => _recognizer.FreeSession(_session);

@@ -58,7 +58,14 @@ place.
 
 Every microphone icon (toolbar, Voice input window and Quick Input) shows a small
 equalizer-style visualizer cluster under the microphone that grows and shrinks
-with the input level while recording. The **Quick Input**
+with the input level while recording. **Tools → Voice input** opens the Voice
+input dialog. The toolbar microphone opens that dialog only the first time it is
+ever clicked; afterwards a click toggles dictation into the active pane
+immediately. While recording, a language combo appears immediately left of the
+toolbar microphone, listing the selected model's languages (plus Automatic)
+with the current one preselected; changing it applies to the next segment or,
+in Streaming mode, to the audio from that moment on as a new segment. Voice
+mode is enabled by default. The **Quick Input**
 window has its own microphone button: clicking it starts or stops voice typing
 into the draft at the caret (turning voice mode on if needed), and
 `Ctrl+Shift+Alt+H` toggles the same session from the terminal, an editor or
@@ -86,7 +93,11 @@ models only; Phonon always uses **Segment by pause**.
     (unsure: the languages TinyLID rates at least 10% are replayed together).
   If the TinyLID model is unavailable (for example offline during setup),
   Automatic falls back to the engine picking between the model's languages.
-- In **Segment by pause**, Automatic still lets the engine pick per segment.
+- In **Segment by pause**, Automatic uses the same sticky TinyLID logic per
+  segment (starting from the model's primary language, since inserted segments
+  cannot be replayed), so short segments no longer flip between languages.
+- The default language when none was ever chosen is the selected model's first
+  language — Persian when the model has it — not Automatic.
 - The language selector next to the model heading lists the selected model's
   languages (flags and native names) plus **Automatic**. Choosing one pins the
   session to that language (exact codes, including dialects and variants) and
@@ -124,6 +135,11 @@ models only; Phonon always uses **Segment by pause**.
   «فایل را باز کن» (previously decoded as English in Automatic) now stay Persian;
   an English sample on the Persian model switches and replays correctly, and a
   following Persian sample switches back.
+- Segmented regression probe (0.5 s pause, Automatic, through the real worker):
+  all seven segments of a Persian paragraph now decode as Persian, including
+  the first short one and the previously garbled fifth; an English-first
+  recording switches before its first segment is decoded. A manual mid-stream
+  language switch (`LANG`) starts a new segment in the chosen language.
 - Real installs from the pinned fork files recognized the Persian and Arabic
   samples exactly; the published build contains the engines and licenses only,
   no model files.
@@ -132,11 +148,11 @@ models only; Phonon always uses **Segment by pause**.
 ## Limits
 
 - Windows x64 only, matching the existing voice feature.
-- The language and engine are chosen before a recording; the selector is
-  disabled while recording.
+- The engine is chosen before a recording. The dialog's language selector is
+  disabled while recording; the toolbar combo switches the language of the
+  following audio/segments.
 - Automatic language selection can still misread very short or ambiguous
-  phrases; pick a single language when it is known. TinyLID applies to
-  Streaming mode only.
+  phrases; pick a single language when it is known.
 - The optional `tinypar` paragraph model is not used.
 - Updating the model list requires updating the pinned sizes and hashes.
 - Nava Q5 has been removed. Files left by an older install in

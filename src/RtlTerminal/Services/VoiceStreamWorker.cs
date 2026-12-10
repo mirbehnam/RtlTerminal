@@ -56,6 +56,9 @@ internal static class VoiceStreamWorker
                     case "PUSH":
                         writer.WriteLine("TEXT " + Encode(controller.Push(Decode(payload))));
                         break;
+                    case "LANG":
+                        writer.WriteLine("TEXT " + Encode(controller.SetLanguage(payload.Trim())));
+                        break;
                     case "FINISH":
                         writer.WriteLine("FINAL " + Encode(controller.Finish()));
                         return 0;
@@ -79,7 +82,7 @@ internal static class VoiceStreamWorker
         }
     }
 
-    private static TinyLidRecognizer? TryLoadTinyLid(string runtime)
+    internal static TinyLidRecognizer? TryLoadTinyLid(string runtime)
     {
         try
         {
@@ -121,10 +124,11 @@ internal static class VoiceStreamWorker
         private readonly TinyAsrRecognizer _recognizer;
         private readonly VoiceModel _model;
         private readonly TinyLidRecognizer? _lid;
-        private readonly bool _auto;
+        private bool _auto;
         private readonly List<short> _audio = new();
         private TinyAsrStreamSession _session;
         private string _currentBase;
+        private int _segmentId;
         private bool _confirmed;
         private int _stepIndex;
         private int _answeredMs, _prevSpeechMs, _lastRawMs;
@@ -152,6 +156,35 @@ internal static class VoiceStreamWorker
         {
             if (_auto && !_confirmed) FinalSwitch();
             return _session.Finish();
+        }
+
+        // Manual pick from the toolbar combo: the new language applies to audio
+        // from now on (already-typed text stays), as a new segment.
+        internal VoiceStreamSnapshot SetLanguage(string code)
+        {
+            _session.Dispose();
+            _segmentId++;
+            _audio.Clear();
+            _stepIndex = 0; _answeredMs = 0; _prevSpeechMs = 0; _lastRawMs = 0; _lastSpeechAt = 0;
+            string codes;
+            if (code == "auto")
+            {
+                _auto = _lid is not null;
+                _confirmed = false;
+                _currentBase = _model.LanguageCodes[0];
+                codes = string.Join(',', _model.RecognitionCodes);
+            }
+            else
+            {
+                _auto = false;
+                _confirmed = true;
+                _currentBase = VoiceLanguages.BaseCode(code);
+                AppSettings.SaveTinyLidLanguage(_currentBase);
+                codes = CodesForBase(_model, _currentBase);
+                if (codes.Length == 0) codes = code;
+            }
+            _session = new TinyAsrStreamSession(_recognizer, codes) { Segment = _segmentId };
+            return new VoiceStreamSnapshot("", "", code == "auto" ? null : _currentBase, _segmentId);
         }
 
         private VoiceStreamSnapshot MaybeSwitch(VoiceStreamSnapshot snapshot)
@@ -225,7 +258,7 @@ internal static class VoiceStreamWorker
         {
             _session.Dispose();
             _currentBase = baseCode;
-            _session = new TinyAsrStreamSession(_recognizer, codes);
+            _session = new TinyAsrStreamSession(_recognizer, codes) { Segment = _segmentId };
             var snapshot = new VoiceStreamSnapshot("", "", baseCode);
             for (var offset = 0; offset < _audio.Count; offset += 3200)
             {
