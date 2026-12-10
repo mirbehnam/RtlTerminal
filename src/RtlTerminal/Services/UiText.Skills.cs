@@ -4,6 +4,24 @@ public sealed partial class UiText
 {
     private const string SkillTranslationData = """
 Skill Library|کتابخانهٔ مهارت‌ها|مكتبة المهارات
+Install skill|نصب مهارت|تثبيت مهارة
+Uninstall skill|حذف مهارت|إلغاء تثبيت المهارة
+Uninstall|حذف نصب|إلغاء التثبيت
+Current project|پروژهٔ فعلی|المشروع الحالي
+Global|سراسری|عام
+Choose project or global installation|انتخاب نصب پروژه‌ای یا سراسری|اختر التثبيت للمشروع أو عاماً
+Choose where to install this skill|محل نصب مهارت را انتخاب کنید|اختر مكان تثبيت المهارة
+Available in all projects for the selected agents|در همهٔ پروژه‌ها برای ایجنت‌های انتخاب‌شده در دسترس است|متاح في جميع المشاريع للوكلاء المحددين
+Only selected managed copies will be removed|فقط نصب‌های مدیریت‌شدهٔ انتخابی حذف می‌شوند|ستُزال النسخ المدارة المحددة فقط
+Files only — scripts and dependencies will not run|فقط فایل‌ها؛ اسکریپت یا وابستگی اجرا نمی‌شود|ملفات فقط؛ لن تُنفذ سكربتات أو تبعيات
+Open Skill Library from a Windows project terminal to use this option|برای این گزینه، کتابخانه را از تب پروژه در ویندوز باز کنید|افتح المكتبة من طرفية مشروع Windows لاستخدام هذا الخيار
+No supported installed agents were found|ایجنت نصب‌شدهٔ پشتیبانی‌شده‌ای پیدا نشد|لم يُعثر على وكلاء مثبتين مدعومين
+Some installations could not be completed|بعضی نصب‌ها انجام نشدند|تعذر إكمال بعض التثبيتات
+Checking requirements...|در حال بررسی پیش‌نیازها|جارٍ فحص المتطلبات
+Default Python environment|محیط پیش‌فرض پایتون|بيئة Python الافتراضية
+Requires manual verification|نیازمند بررسی دستی|يتطلب تحققاً يدوياً
+Could not verify this requirement|این پیش‌نیاز قابل بررسی نبود|تعذر التحقق من هذا المتطلب
+Project virtual environment requires separate verification|محیط مجازی پروژه به بررسی جداگانه نیاز دارد|تتطلب البيئة الافتراضية للمشروع تحققاً منفصلاً
 Discover and manage AI agent skills|کشف و مدیریت مهارت‌های ایجنت‌ها|اكتشف مهارات الوكلاء وأدرها
 Refresh Catalog|تازه‌سازی کاتالوگ|تحديث الفهرس
 Fetch and verify the native catalog|دریافت و بررسی کاتالوگ اصلی|جلب الفهرس الأصلي والتحقق منه

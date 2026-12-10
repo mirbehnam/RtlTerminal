@@ -15,6 +15,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
     private readonly SkillLibraryController controller;
     private readonly ToastPresenter toast = new();
     private readonly Func<Task>? openDoctor;
+    private string? projectDirectory;
     private readonly Dictionary<string, double> scrollPositions = [];
     private string section = "Discover", query = "";
     private string? category, publisher, agent, compatibility;
@@ -22,21 +23,38 @@ internal partial class SkillLibraryView : UserControl, IDisposable
     private int page;
     private SkillEntry? detail;
     private JsonElement? pack;
-    private SkillTarget? target;
     private SkillCatalog? renderedCatalog;
     private SkillTarget[]? renderedTargets;
     private SkillInstallRecord[]? renderedInstalled;
     private readonly List<Button> mutationButtons = [];
     private readonly Dictionary<string, Button> navigation = [];
-    internal SkillLibraryView(SkillLibraryController? controller = null, Func<Task>? openDoctor = null)
+    internal SkillLibraryView(SkillLibraryController? controller = null, Func<Task>? openDoctor = null, string? projectDirectory = null)
     {
         Interlocked.Increment(ref SkillActivity.Views);
         this.controller = controller ?? new(); this.openDoctor = openDoctor;
+        this.projectDirectory = projectDirectory;
         InitializeComponent(); Grid.SetRowSpan(toast, 4); Root.Children.Add(toast);
         AutomationProperties.SetLiveSetting(StatusText, AutomationLiveSetting.Polite);
         AutomationProperties.SetLiveSetting(ErrorText, AutomationLiveSetting.Polite);
         this.controller.Changed += Changed; UiText.Changed += LanguageChanged;
         LanguageChanged(); Loaded += FirstLoaded;
+    }
+    internal void SetProjectDirectory(string? directory) { projectDirectory = directory; Render(); }
+    private async Task OpenDetailAsync(SkillEntry entry)
+    {
+        detail = entry; Render(); Scroll.ScrollToTop();
+        await controller.CheckRequirementsAsync(entry, projectDirectory);
+        if (!disposed && ReferenceEquals(detail, entry)) Render();
+    }
+    private Task OpenInstallDialogAsync(SkillEntry entry)
+    {
+        var dialog = new SkillInstallDialog(controller, entry, projectDirectory, Resources) { Owner = Window.GetWindow(this) };
+        dialog.ShowDialog(); if (!disposed) Render(); return Task.CompletedTask;
+    }
+    private Task OpenUninstallDialogAsync(SkillEntry entry)
+    {
+        var dialog = new SkillInstallDialog(controller, entry, projectDirectory, Resources, uninstall: true) { Owner = Window.GetWindow(this) };
+        dialog.ShowDialog(); if (!disposed) Render(); return Task.CompletedTask;
     }
     private async void FirstLoaded(object sender, RoutedEventArgs e)
     {
@@ -194,9 +212,16 @@ internal partial class SkillLibraryView : UserControl, IDisposable
             text.Children.Add(Text(entry.Publisher, 11, literal: true));
             var description = Text(entry.Description, 12, literal: true); description.Margin = new Thickness(0, 7, 0, 0); description.MaxHeight = 48; description.TextTrimming = TextTrimming.CharacterEllipsis; text.Children.Add(description); content.Children.Add(text);
             var bottom = new DockPanel(); Grid.SetRow(bottom, 2);
-            var details = Action("Details", () => { detail = entry; Render(); Scroll.ScrollToTop(); return Task.CompletedTask; }); DockPanel.SetDock(details, Dock.Right); bottom.Children.Add(details);
-            var state = controller.Installed.Any(i => i.SkillId == entry.Id) ? "Installed" : entry.Status == "active" ? "Install" : entry.Status;
-            var install = Action(state, () => { detail = entry; Render(); Scroll.ScrollToTop(); return Task.CompletedTask; }); install.ToolTip = UiText.Get(SkillInstallService.BlockReason(entry) ?? "Review the skill and choose an agent before installing");
+            var details = Action("Details", () => OpenDetailAsync(entry)); DockPanel.SetDock(details, Dock.Right); bottom.Children.Add(details);
+            var installed = controller.InstalledFor(entry, projectDirectory).Length > 0;
+            var state = installed ? "Uninstall" : entry.Status == "active" ? "Install" : entry.Status;
+            if (installed)
+            {
+                var check = Text("✓", 16, true); check.SetResourceReference(TextBlock.ForegroundProperty, "AiInstalledBadgeForegroundBrush"); DockPanel.SetDock(check, Dock.Right); bottom.Children.Add(check);
+            }
+            var install = Action(state, () => installed ? OpenUninstallDialogAsync(entry) : OpenInstallDialogAsync(entry));
+            if (installed) install.SetResourceReference(ForegroundProperty, "AiFailedBadgeForegroundBrush");
+            install.ToolTip = UiText.Get(installed ? "Uninstall" : SkillInstallService.BlockReason(entry) ?? "Choose project or global installation");
             if (SkillInstallService.BlockReason(entry) is not null && state == "Install") { install.IsEnabled = false; ToolTipService.SetShowOnDisabled(install, true); }
             bottom.Children.Add(install); content.Children.Add(bottom); grid.Children.Add(Card(content));
         }
@@ -267,7 +292,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
             }
             panel.Children.Add(Text(controller.Catalog is { } c ? SkillInstallService.RevisionState(record, c) : "Catalog unavailable", 12));
             if (controller.Catalog?.Skills.FirstOrDefault(s => s.Id == record.SkillId) is { } entry)
-                panel.Children.Add(Action("Details", () => { detail = entry; Render(); return Task.CompletedTask; }));
+                panel.Children.Add(Action("Details", () => OpenDetailAsync(entry)));
             var remove = Action("Remove", () => { ConfirmRemoval(record); return Task.CompletedTask; }); mutationButtons.Add(remove); panel.Children.Add(remove);
             Body.Children.Add(Card(panel));
         }
@@ -275,7 +300,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
     }
     private void RenderDetail(SkillEntry entry)
     {
-        Body.Children.Add(Action("Back", () => { detail = null; target = null; Render(); return Task.CompletedTask; }));
+        Body.Children.Add(Action("Back", () => { detail = null; Render(); return Task.CompletedTask; }));
         Body.Children.Add(Heading(entry.DisplayName)); Body.Children.Add(Text(entry.Publisher + "  ·  " + CategoryName(entry.Category) + "  ·  " + UiText.Get(entry.Status), 13, literal: true));
         Body.Children.Add(Text(entry.Description, 15, literal: true));
         Body.Children.Add(Text(string.Join("   ", entry.Data.Array("tags").Select(t => t.GetString())), 12, literal: true));
@@ -283,25 +308,15 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         links.Children.Add(Action("Documentation", () => OpenUrl(entry.Data.Text("documentationUrl")))); links.Children.Add(Action("Repository", () => OpenUrl(entry.Source.Text("repository")))); Body.Children.Add(links);
         var installPanel = new StackPanel(); installPanel.Children.Add(Text("Install for an agent", 17, true));
         installPanel.Children.Add(Text("Installation copies verified files only · No scripts or dependencies are executed", 12));
-        var targets = new WrapPanel();
-        var detect = Action("Check installed agents", controller.CheckAgentsAsync); targets.Children.Add(detect); mutationButtons.Add(detect);
-        foreach (var item in controller.Targets)
-        {
-            var button = Action(item.AgentName, () => { target = item; Render(); return Task.CompletedTask; });
-            button.SetResourceReference(ForegroundProperty, item == target ? "AccentBrush" : "ChromeForegroundBrush"); targets.Children.Add(button);
-        }
-        installPanel.Children.Add(targets);
+        var installedHere = controller.InstalledFor(entry, projectDirectory).Length > 0;
         var reason = SkillInstallService.BlockReason(entry);
-        if (reason is not null) installPanel.Children.Add(Text(reason, 12));
-        if (target is not null)
-        {
-            installPanel.Children.Add(CopyableText.Create(Path.Combine(target.Root, entry.Name), toast, true));
-            installPanel.Children.Add(Text("Windows · User scope · Runtime compatibility is not verified", 12));
-            var install = Action("Review installation", () => { ConfirmInstall(entry, target); return Task.CompletedTask; });
-            install.IsEnabled = reason is null && entry.Compatibility(target.AgentId) != "incompatible" && !controller.Mutating;
-            if (install.IsEnabled) mutationButtons.Add(install); installPanel.Children.Add(install);
-        }
-        installPanel.Children.Add(Text("MiMo, Antigravity, custom configuration roots and WSL installation require a supported provider", 12)); Body.Children.Add(Card(installPanel));
+        var installAction = Action(installedHere ? "Uninstall" : "Install", () => installedHere ? OpenUninstallDialogAsync(entry) : OpenInstallDialogAsync(entry));
+        if (installedHere) installAction.SetResourceReference(ForegroundProperty, "AiFailedBadgeForegroundBrush");
+        installAction.IsEnabled = installedHere || reason is null;
+        if (installAction.IsEnabled) mutationButtons.Add(installAction);
+        installPanel.Children.Add(installAction);
+        if (reason is not null && !installedHere) installPanel.Children.Add(Text(reason, 12));
+        Body.Children.Add(Card(installPanel));
         var compatibilityPanel = new StackPanel();
         foreach (var definition in AgentCatalog.All) compatibilityPanel.Children.Add(Text(definition.Name + "  ·  " + UiText.Get(entry.Compatibility(definition.Id)), 13, literal: true));
         foreach (var evidence in entry.Data.GetProperty("compatibility").Array("agents"))
@@ -312,8 +327,22 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         var requirements = new StackPanel(); var deps = entry.Data.GetProperty("dependencies");
         requirements.Children.Add(Text(UiText.Get("Assessment") + ": " + deps.Text("status"), 12, literal: true));
         foreach (var kind in new[] { "required", "optional" }) foreach (var dep in deps.Array(kind))
-            requirements.Children.Add(Text(UiText.Get(kind) + " · " + dep.Text("name") + " " + dep.Text("versionConstraint") + "\n" + dep.Text("notes"), 13, literal: true));
+        {
+            var result = controller.Requirements.GetValueOrDefault(entry.Id + "|" + projectDirectory)?.FirstOrDefault(r => r.Id == dep.Text("id"));
+            var row = new DockPanel { Margin = new Thickness(0, 3, 0, 5) };
+            var icon = Text(result is null ? "○" : result.State == SkillRequirementState.Passed ? "✓" : result.State == SkillRequirementState.Missing ? "✕" : "?", 16, true);
+            icon.Width = 26; icon.SetResourceReference(TextBlock.ForegroundProperty, result is null ? "MutedForegroundBrush" : result.State == SkillRequirementState.Passed ? "AiInstalledBadgeForegroundBrush" : result.State == SkillRequirementState.Missing ? "AiFailedBadgeForegroundBrush" : "AiAbsentBadgeForegroundBrush");
+            icon.ToolTip = UiText.Get(result?.Detail ?? "Checking requirements..."); row.Children.Add(icon);
+            row.Children.Add(Text(UiText.Get(kind) + " · " + dep.Text("name") + " " + dep.Text("versionConstraint") + "\n" + UiText.Get(result?.Detail ?? "Checking requirements..."), 13, literal: true));
+            requirements.Children.Add(row);
+        }
         if (deps.Array("required").Length == 0 && deps.Array("optional").Length == 0) requirements.Children.Add(Text(deps.Text("status") == "audited" ? "No dependencies declared in the audited metadata" : "Dependencies have not been verified", 12));
+        else requirements.Children.Add(Action("Refresh", async () =>
+        {
+            controller.Requirements.Remove(entry.Id + "|" + projectDirectory); Render();
+            await controller.CheckRequirementsAsync(entry, projectDirectory);
+            if (!disposed && ReferenceEquals(detail, entry)) Render();
+        }));
         if (openDoctor is not null) requirements.Children.Add(Action("Open AI Setup Doctor", openDoctor));
         Body.Children.Add(Section("Requirements", requirements, true));
         var security = entry.Data.GetProperty("security"); var license = entry.Data.GetProperty("license"); var securityPanel = new StackPanel();
@@ -330,22 +359,6 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         foreach (var value in new[] { entry.Source.Text("repository"), entry.Source.Text("path"), entry.Revision, entry.ContentId, entry.Source.Text("entryPoint") }) source.Children.Add(CopyableText.Create(value, toast, true));
         Pair(source, "File count", entry.Integrity.GetProperty("fileCount").ToString()); Pair(source, "Catalog version", controller.Catalog?.Version ?? "");
         Body.Children.Add(Section("Source Information", source, false));
-    }
-    private void ConfirmInstall(SkillEntry entry, SkillTarget selected)
-    {
-        Body.Children.Clear(); Body.Children.Add(Heading("Review installation")); Body.Children.Add(Text(entry.DisplayName + " · " + selected.AgentName, 20, true, literal: true));
-        Body.Children.Add(CopyableText.Create(Path.Combine(selected.Root, entry.Name), toast, true));
-        Body.Children.Add(Text("This skill may instruct an agent to use tools or execute code when you invoke it later", 15));
-        Body.Children.Add(Text("No skill scripts or dependencies will run during installation", 13));
-        Pair(Body, "License", entry.Data.GetProperty("license").Text("spdx")); Pair(Body, "Security review", entry.Data.GetProperty("security").Text("reviewStatus"));
-        Pair(Body, "Contains scripts", entry.Data.GetProperty("security").GetProperty("containsScripts").ToString());
-        Pair(Body, "Network", entry.Data.GetProperty("security").Text("networkRequirements")); Pair(Body, "Elevated privileges", entry.Data.GetProperty("security").Text("elevatedPrivileges"));
-        Body.Children.Add(Text("Review Requirements and license evidence in Details before continuing", 13));
-        Body.Children.Add(Text("Windows verifies bytes and paths; POSIX executable modes and runtime behavior are not verified", 13));
-        var consent = new CheckBox { Content = UiText.Get("I have reviewed the license, requirements and security information"), Margin = new Thickness(0, 16, 0, 16) }; consent.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush"); Body.Children.Add(consent);
-        var actions = new WrapPanel(); var install = Action("Install", async () => { await controller.InstallAsync(entry, selected); if (!disposed) Render(); }); install.IsEnabled = false;
-        consent.Click += (_, _) => install.IsEnabled = consent.IsChecked == true && !controller.Mutating;
-        actions.Children.Add(install); actions.Children.Add(Action("Cancel", () => { Render(); return Task.CompletedTask; })); Body.Children.Add(actions); Scroll.ScrollToTop();
     }
     private void ConfirmRemoval(SkillInstallRecord record)
     {

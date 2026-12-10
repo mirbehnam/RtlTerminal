@@ -63,6 +63,40 @@ internal static partial class Program
                 using var stream = File.Create(Path.Combine(output, name + ".png")); encoder.Save(stream);
             }
             Capture("discover-dark");
+            var project = Path.Combine(directory, "project"); Directory.CreateDirectory(project);
+            var targetRegistry = new SkillInstallService(transport, Path.Combine(directory, "data"), Path.Combine(directory, "home"));
+            var fakeTargets = RtlTerminal.AI.AgentCatalog.All.Select(a => targetRegistry.Target(a.Id)).OfType<SkillTarget>().ToArray();
+            typeof(SkillLibraryController).GetProperty("Targets", flags)!.SetValue(controller, fakeTargets);
+            var installEntry = controller.Catalog!.Skills.First(s => s.Name == "frontend-design");
+            var dialog = new SkillInstallDialog(controller, installEntry, project, view.Resources, loadAgents: () => Task.CompletedTask) { Owner = window };
+            try
+            {
+                dialog.Show(); dialog.UpdateLayout();
+                typeof(SkillInstallDialog).GetField("globalOption", flags)!.GetValue(dialog)!.GetType().GetProperty("IsChecked")!.SetValue(typeof(SkillInstallDialog).GetField("globalOption", flags)!.GetValue(dialog), true);
+                var checkboxes = FindVisuals<CheckBox>(dialog).ToArray();
+                if (checkboxes.Length != fakeTargets.Length || checkboxes.Any(c => !c.IsEnabled)) throw new Exception("Global chooser did not show one enabled checkbox per detected supported agent.");
+                checkboxes[0].IsChecked = true;
+                ((RadioButton)typeof(SkillInstallDialog).GetField("projectOption", flags)!.GetValue(dialog)!).IsChecked = true;
+                var radios = FindVisuals<RadioButton>(dialog).ToArray();
+                if (radios.Count(r => r.GroupName == "ProjectAgent" && r.IsChecked == true) != 1) throw new Exception("Project installation must select one agent.");
+                ((RadioButton)typeof(SkillInstallDialog).GetField("globalOption", flags)!.GetValue(dialog)!).IsChecked = true;
+                if (!FindVisuals<CheckBox>(dialog).Any(c => c.IsChecked == true)) throw new Exception("Global choices were lost while switching scopes.");
+                foreach (var box in FindVisuals<CheckBox>(dialog)) box.IsChecked = false;
+                dialog.UpdateLayout(); var dialogRoot = (FrameworkElement)dialog;
+                var bitmap = new RenderTargetBitmap((int)Math.Ceiling(dialogRoot.ActualWidth), (int)Math.Ceiling(dialogRoot.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+                bitmap.Render(dialogRoot); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                using var stream = File.Create(Path.Combine(output, "install-global-dialog.png")); encoder.Save(stream);
+            }
+            finally { dialog.Close(); }
+            var registered = new SkillInstallRecord(Guid.NewGuid().ToString("N"), installEntry.Id, installEntry.DisplayName, installEntry.Publisher,
+                installEntry.SourceIdentity, installEntry.Revision, installEntry.ContentId, controller.Catalog.Version, "codex", "Windows", "User",
+                Path.Combine(directory, "home", ".agents", "skills", installEntry.Name), DateTimeOffset.UtcNow, installEntry.Integrity);
+            typeof(SkillLibraryController).GetProperty("Installed", flags)!.SetValue(controller, new[] { registered });
+            typeof(SkillLibraryView).GetMethod("Render", flags, Type.EmptyTypes)!.Invoke(view, null); window.UpdateLayout();
+            var uninstall = FindVisuals<Button>(view).FirstOrDefault(b => Equals(b.Content, "Uninstall"));
+            if (uninstall?.Foreground != view.FindResource("AiFailedBadgeForegroundBrush") || !FindVisuals<TextBlock>(view).Any(t => t.Text == "✓" && t.Foreground == view.FindResource("AiInstalledBadgeForegroundBrush"))) throw new Exception("Managed installation must show a green check and red Uninstall action.");
+            typeof(SkillLibraryController).GetProperty("Installed", flags)!.SetValue(controller, System.Array.Empty<SkillInstallRecord>());
+            typeof(SkillLibraryView).GetMethod("Render", flags, Type.EmptyTypes)!.Invoke(view, null); window.UpdateLayout();
             var requests = transport.Requests;
             var input = FindVisuals<TextBox>(view).First(); var search = System.Diagnostics.Stopwatch.StartNew(); input.Text = "pdf";
             timings["SearchAndCardConstructionMs"] = search.Elapsed.TotalMilliseconds;

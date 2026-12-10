@@ -47,7 +47,7 @@ Download `RtlTerminal-Setup-…-x64.exe` from the [latest release](https://githu
 
 ### Features
 
-- **Skill Library.** Open **AI → Skill Library** to search the verified native catalog offline, inspect skills and packs, and manage supported Windows user installations. No Skills work runs at startup. [Guide, safety limits and screenshots](docs/skill-library.md).
+- **Skill Library.** Open **AI → Skill Library** to search the verified native catalog offline, inspect skills and packs, check requirements, and choose Windows project/global installation targets. No Skills work runs at startup. [Guide, safety limits and screenshots](docs/skill-library.md).
 - **AI Agents.** Manage coding CLIs under **AI → Agents**, or use **AI → Launch Agent** to start an installed agent in a suitable terminal. Cached results appear first; discovery stays off the startup path. [Details and supported methods](docs/ai-agents.md).
 - **Quick Input.** Write multiline text with image/file tokens in a native editor using `Ctrl+Shift+Space`; Insert or Send to the captured pane, with in-memory drafts and safe-paste checks. [Guide](docs/quick-input.md).
 - **Voice input.** Use the microphone beside Quick Input to record on your device. By default, a 1.5-second pause sends completed speech for transcription while recording continues. Use Nava Q5 for Persian or Phonon 2.5 ONNX for multilingual dictation.

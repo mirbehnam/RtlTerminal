@@ -6,14 +6,18 @@ namespace RtlTerminal;
 public partial class MainWindow
 {
     private void SkillLibrary_Click(object sender, RoutedEventArgs e)
-        => OpenSkillLibrary(() => new SkillLibraryView(openDoctor: OpenDoctorAsync));
+        => OpenSkillLibrary(() => new SkillLibraryView(openDoctor: OpenDoctorAsync, projectDirectory: ActivePane is { Profile: not TerminalProfile.Wsl } pane ? pane.CurrentDirectory : null));
 
     private void OpenSkillLibrary(Func<SkillLibraryView> createView)
     {
         try
         {
             var existing = _tabs.FirstOrDefault(t => t.InternalContent is SkillLibraryView);
-            if (existing is not null) { ShowTab(existing); return; }
+            if (existing is not null)
+            {
+                if (ActivePane is { Profile: not TerminalProfile.Wsl } currentPane && existing.InternalContent is SkillLibraryView library) library.SetProjectDirectory(currentPane.CurrentDirectory);
+                ShowTab(existing); return;
+            }
             using var span = StartupPerformance.Measure("Skills.ViewConstruct");
             // Explicit user entry point only. Never called by AI preparation.
             var view = createView();

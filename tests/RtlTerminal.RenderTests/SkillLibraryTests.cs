@@ -7,6 +7,21 @@ using RtlTerminal.Skills;
 internal static partial class Program
 {
     private static SkillBundle SkillFixture() => JsonSerializer.Deserialize<SkillBundle>(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Skills", "native-bundle.json")), SkillJson.Options)!;
+    // Explicit, opt-in manual probe only; never invoked by any automated suite.
+    private static async Task InstallUserSampleSkill()
+    {
+        using var service = new SkillCatalogService(Path.GetFullPath("artifacts/skill-library-live-cache")); using var lease = service.Acquire();
+        var catalog = await service.RefreshAsync(CancellationToken.None);
+        using var http = new SkillHttpTransport(); var installs = new SkillInstallService(http);
+        var agent = await RtlTerminal.AI.AgentManager.Shared.DetectAsync("codex", "Windows", null, CancellationToken.None);
+        if (!agent.Installations.Any(i => i.Runnable)) throw new Exception("Codex could not be verified; sample was not installed.");
+        var skill = catalog.Skills.Single(s => s.Name == "frontend-design");
+        var target = installs.Target("codex") ?? throw new Exception("Custom Codex root is unsupported.");
+        var existing = (await installs.ReadAsync(CancellationToken.None)).FirstOrDefault(r => r.SkillId == skill.Id && r.AgentId == "codex" && r.Scope == "User");
+        var record = existing ?? await installs.InstallAsync(skill, target, catalog.Version, CancellationToken.None);
+        await installs.VerifyAsync(record, CancellationToken.None);
+        Console.WriteLine("PASS user-requested persistent sample: " + record.SkillId + " · Codex · Global · " + record.Destination);
+    }
     private static async Task CheckLiveSkillCatalog()
     {
         var directory = Path.GetFullPath("artifacts/skill-library-live-cache");
@@ -64,6 +79,22 @@ internal static partial class Program
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
         await CheckSkillInstall(catalog);
         await CheckSkillCacheFaults(fixture);
+        var requirementsNode = JsonNode.Parse(catalog.Skills[0].Data.GetRawText())!;
+        requirementsNode["dependencies"]!["required"] = JsonSerializer.SerializeToNode(new[] {
+            new { id = "runtime/git", name = "Git", versionConstraint = (string?)null },
+            new { id = "runtime/python", name = "Python", versionConstraint = (string?)null },
+            new { id = "external-service/openai-api", name = "OpenAI API", versionConstraint = (string?)null } });
+        requirementsNode["dependencies"]!["optional"] = new JsonArray();
+        var probes = 0;
+        var checker = new SkillRequirementService(testProbe: (tool, _, _, ct) =>
+        {
+            probes++; ct.ThrowIfCancellationRequested();
+            return Task.FromResult(new RtlTerminal.AI.DoctorToolProbeResult(tool, tool, "Windows", tool == "git", tool == "git", null, "2.47.0", []));
+        });
+        var checks = await checker.CheckAsync(new SkillEntry(SkillJson.Parse(Encoding.UTF8.GetBytes(requirementsNode.ToJsonString()))), null, CancellationToken.None);
+        if (probes != 2 || checks[0].State != SkillRequirementState.Passed || checks[1].State != SkillRequirementState.Missing || checks[2].State != SkillRequirementState.Unknown || SkillRequirementService.CheckVersion("1.0.0", ">=2.0.0") != SkillRequirementState.Missing)
+            throw new Exception("Requirement states conflated verified, missing or unverifiable dependencies.");
+        Console.WriteLine("PASS mapped read-only requirements, green/red/unknown distinction, version constraints and no external-service authentication probes");
     }
     private static SkillBundle RewriteSkillFile(SkillBundle original, string file, Action<JsonNode> edit)
     {
@@ -165,7 +196,30 @@ internal static partial class Program
             using (var locked = new FileStream(Path.Combine(root, "data", "installed.json.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
                 try { await service.InstallAsync(skill, target, "test", CancellationToken.None); throw new Exception("Locked inventory was ignored."); } catch (IOException) { }
             if (Directory.Exists(installed.Destination)) throw new Exception("Permission/lock failure changed destination.");
-            if (service.Target("mimo") is not null || service.Target("antigravity") is not null) throw new Exception("Unsupported target enabled.");
+            if (service.Target("unknown-agent") is not null || service.Target("mimo") is null || service.Target("antigravity") is null) throw new Exception("Agent target registry mismatch.");
+            var project = Path.Combine(root, "project"); Directory.CreateDirectory(project);
+            await File.WriteAllTextAsync(Path.Combine(project, "keep.txt"), "preserve project");
+            var projectTarget = service.Target("claude", project)!;
+            var projectRecord = await service.InstallAsync(skill, projectTarget, "test", CancellationToken.None);
+            if (projectRecord.Scope != "Project" || projectRecord.ProjectDirectory != project || !File.Exists(Path.Combine(project, ".claude", "skills", "sample", "SKILL.md"))) throw new Exception("Project scope was not honored.");
+            await service.RemoveAsync(projectRecord, CancellationToken.None);
+            if (!File.Exists(Path.Combine(project, "keep.txt")) || Directory.Exists(projectRecord.Destination)) throw new Exception("Project uninstall escaped its skill folder.");
+            using (var catalogs = new SkillCatalogService(Path.Combine(root, "cache"), new SkillFixtureTransport(SkillFixture())))
+            using (var controller = new SkillLibraryController(catalogs, service, (_, _) => Task.FromResult(true)))
+            {
+                typeof(SkillLibraryController).GetProperty("Catalog", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(controller, catalog);
+                var first = await service.InstallAsync(skill, target, "test", CancellationToken.None);
+                var otherTarget = service.Target("opencode")!;
+                var outcomes = await controller.InstallManyAsync(skill, [target, otherTarget]);
+                if (outcomes.Length != 2 || outcomes[0].Success || !outcomes[1].Success || controller.Installed.Length != 2) throw new Exception("Selected-target partial results were not verified independently.");
+                foreach (var record in controller.Installed) await service.RemoveAsync(record, CancellationToken.None);
+                var previousRequests = transport.Requests;
+                outcomes = await controller.InstallManyAsync(skill, [target, otherTarget]);
+                if (outcomes.Any(o => !o.Success) || transport.Requests - previousRequests != 1) throw new Exception("A multi-agent batch downloaded identical pinned content more than once.");
+                foreach (var record in controller.Installed) await service.RemoveAsync(record, CancellationToken.None);
+                Console.WriteLine("PASS selected-agent bulk installation continues after a conflict and records only verified successes");
+            }
+            if (service.Target("claude", @"\\wsl.localhost\Ubuntu\home") is not null || service.Target("claude", "//wsl.localhost/Ubuntu/home") is not null || service.Target("claude", "relative") is not null) throw new Exception("Unsafe project root accepted.");
             if (SkillInstallService.RevisionState(installed with { SkillId = catalog.Skills[0].Id, SourceIdentity = catalog.Skills[0].SourceIdentity, Revision = new string('0', 40) }, catalog) != "Revision changed — review required") throw new Exception("Revision differences were not reported honestly.");
             Console.WriteLine("PASS pinned byte-exact staging, independent inventory, ownership, existing-destination conflict, edited-file refusal, scoped removal and failed-install rollback");
             Console.WriteLine("PASS cancellation rollback, concurrent destination serialization, exclusive inventory lock refusal, unsupported agents and non-ordered revision-change detection");
@@ -174,9 +228,9 @@ internal static partial class Program
     }
     private sealed class ContentTransport(byte[] bytes) : ISkillTransport
     {
-        internal bool Corrupt; internal int Delay;
+        internal bool Corrupt; internal int Delay, Requests;
         public async Task<SkillResponse> GetAsync(Uri uri, int maximumBytes, string? etag, string? modified, CancellationToken ct)
-        { if (Delay > 0) await Task.Delay(Delay, ct); ct.ThrowIfCancellationRequested(); return new SkillResponse(Corrupt ? [0] : bytes); }
+        { Requests++; if (Delay > 0) await Task.Delay(Delay, ct); ct.ThrowIfCancellationRequested(); return new SkillResponse(Corrupt ? [0] : bytes); }
     }
     private sealed class SkillFixtureTransport(SkillBundle fixture) : ISkillTransport
     {

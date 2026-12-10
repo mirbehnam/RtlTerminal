@@ -40,9 +40,19 @@ Decisions / findings:
 
 Deliberately deferred, not claimed complete:
 
-- WSL installation, MiMo/Antigravity installation adapters and custom agent-root resolution.
+- WSL installation and custom agent-root resolution. MiMo/Antigravity now have documented Windows adapters.
 - External source adapters/custom sources, external-install adoption, automatic or in-place skill updates and batch installation.
 - Automatic recovery of edited Pending/Removing trees after an OS/process crash; retain intent and require manual inspection.
 - Forced power-loss tests; normal failure/cancellation cleanup and old recognized orphan cache-file cleanup are fixture-tested.
 - Physical high-DPI hardware and screen-reader testing, controlled disk-cache-flushed cold boot and CPU/memory comparison.
 - Hosted GitHub CI for this branch: not run because no push was requested.
+
+## Follow-up: compact installation flow
+
+- [x] Compact Project/Global chooser, installed-agent checkboxes for Global and per-agent verified results.
+- [x] Capture the terminal working directory; persist and validate project-scoped installation/removal independently.
+- [x] Explicit MiMo and Antigravity adapters using official skill-location evidence.
+- [x] Green installed check and red Uninstall action on cards.
+- [x] Read-only scoped requirement checks with Passed/Missing/Unknown states, fixed mappings and no fetched commands.
+- [x] Temporary project install/remove, selected-target partial failure, chooser checkbox count and requirement-state tests.
+- [x] User-requested real `anthropics/skills/frontend-design` installation for Codex Global was written and fully verified; kept installed for the user.

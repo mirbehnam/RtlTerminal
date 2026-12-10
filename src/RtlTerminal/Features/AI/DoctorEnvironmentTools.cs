@@ -316,6 +316,7 @@ internal sealed class DoctorToolProbe
             "choco" => ("Chocolatey", "choco", new[] { ".exe", ".cmd" }, new[] { "--version" }),
             "curl" => ("curl", "curl", new[] { ".exe" }, new[] { "--version" }),
             "ffmpeg" => ("FFmpeg", "ffmpeg", new[] { ".exe" }, new[] { "-version" }),
+            "ffprobe" => ("FFprobe", "ffprobe", new[] { ".exe" }, new[] { "-version" }),
             "magick" => ("ImageMagick", "magick", new[] { ".exe" }, new[] { "-version" }),
             _ => (DisplayNameFor(toolId), toolId, new[] { ".exe", ".cmd", ".bat" }, new[] { "--version" })
         };
