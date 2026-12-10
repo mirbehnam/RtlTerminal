@@ -98,9 +98,11 @@ internal sealed class VoiceWorker : IDisposable
                 var text = "";
                 if (segment.Length > 0)
                 {
-                    recognize ??= ReferenceEquals(model, VoiceModels.Nava)
-                        ? new NavaRecognizer(source, root).Transcribe
-                        : new PhononRecognizer(source, root).Transcribe;
+                    recognize ??= ReferenceEquals(model, VoiceModels.TinyAsr)
+                        ? new TinyAsrRecognizer(source, root).Transcribe
+                        : ReferenceEquals(model, VoiceModels.Nava)
+                            ? new NavaRecognizer(source, root).Transcribe
+                            : new PhononRecognizer(source, root).Transcribe;
                     text = recognize(segment);
                 }
                 writer.WriteLine("+" + Convert.ToBase64String(Encoding.UTF8.GetBytes(text)));

@@ -43,7 +43,7 @@ internal sealed class VoiceInputWindow : Window
     {
         _recognize = recognize;
         _recordingChanged = recordingChanged;
-        Title = UiText.Get("Voice input"); Width = 560; MinWidth = 460; MinHeight = 456; Height = 526;
+        Title = UiText.Get("Voice input"); Width = 560; MinWidth = 460; MinHeight = 540; Height = 585;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
         UseLayoutRounding = true;
@@ -538,7 +538,7 @@ internal sealed class VoiceInputWindow : Window
                     var text = await _recognize(model, pcm);
                     if (text.Length == 0) continue;
                     _recognizedSpeech = true;
-                    _transcript.FlowDirection = ReferenceEquals(model, VoiceModels.Nava) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+                    _transcript.FlowDirection = VoiceModels.IsRightToLeft(model) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
                     var start = _transcript.SelectionStart;
                     var length = _transcript.SelectionLength;
                     var separator = _transcript.Text.Length == 0 || _transcript.Text.EndsWith('\n') ? "" : Environment.NewLine;

@@ -21,3 +21,6 @@ Thumbs.db
 
 # Generated packages, previews and regression artifacts
 artifacts/
+
+# Rust native speech-engine build outputs
+src/RtlTerminal/Native/tinyasr/target/

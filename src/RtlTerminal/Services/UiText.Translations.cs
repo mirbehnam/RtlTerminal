@@ -78,6 +78,7 @@ Local model|مدل محلی|نموذج محلي
 Downloaded|دانلودشده|تم تنزيله
 Record and transcribe on this computer.|صدا را ضبط کنید و روی همین دستگاه به متن تبدیل کنید.|سجّل الصوت وحوّله إلى نص على هذا الجهاز.
 Persian|فارسی|الفارسية
+Persian and English|فارسی و انگلیسی|الفارسية والإنجليزية
 25 languages including English|۲۵ زبان از جمله انگلیسی|٢٥ لغة منها الإنجليزية
 Pause download|توقف دانلود|إيقاف التنزيل مؤقتًا
 Open in Quick Input|باز کردن در ورودی سریع|فتح في الإدخال السريع

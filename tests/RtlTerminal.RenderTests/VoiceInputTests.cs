@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -72,6 +73,9 @@ internal static partial class Program
             window.Close();
             var dialog = new VoiceInputWindow((_, _) => throw new Exception("The dialog transcribed without recording."), null);
             var root = (FrameworkElement)dialog.Content;
+            root.Measure(new Size(dialog.MinWidth, double.PositiveInfinity));
+            if (root.DesiredSize.Height > dialog.MinHeight - 40)
+                throw new Exception($"The voice dialog content ({root.DesiredSize.Height:0.#}) does not fit its minimum height.");
             root.Measure(new Size(dialog.MinWidth, dialog.MinHeight));
             root.Arrange(new Rect(0, 0, dialog.MinWidth, dialog.MinHeight));
             if (dialog.Result is not null || !Descendants(root).OfType<TextBox>().Any())
@@ -90,13 +94,18 @@ internal static partial class Program
             dialog.UpdateVoiceActivity(recording: false, processing: false);
             var message = Descendants(root).OfType<TextBlock>().Single(block => block.Name == "VoiceLanguageNoResults");
             var nava = Descendants(root).OfType<Border>().Single(border => AutomationProperties.GetName(border) == VoiceModels.Nava.Name);
+            var tiny = Descendants(root).OfType<Border>().Single(border => AutomationProperties.GetName(border) == VoiceModels.TinyAsr.Name);
             var phonon = Descendants(root).OfType<Border>().Single(border => AutomationProperties.GetName(border) == VoiceModels.Phonon.Name);
             search.Text = "فارسی";
-            if (nava.Visibility != Visibility.Visible || phonon.Visibility != Visibility.Collapsed ||
-                !Descendants(nava).OfType<TextBlock>().Any(label => label.Text.StartsWith("فارسی", StringComparison.Ordinal)))
-                throw new Exception("Persian search must show the Persian-labeled Nava model.");
+            if (nava.Visibility != Visibility.Visible || tiny.Visibility != Visibility.Visible ||
+                phonon.Visibility != Visibility.Collapsed ||
+                !Descendants(nava).OfType<TextBlock>().Any(label => label.Text.StartsWith("فارسی", StringComparison.Ordinal)) ||
+                !Descendants(tiny).OfType<TextBlock>().Any(label => label.Text.StartsWith(
+                    UiText.Get(VoiceModels.TinyAsr.LanguageLabel), StringComparison.Ordinal)))
+                throw new Exception("Persian search must show the Persian-labeled Nava and TinyASR models.");
             search.Text = "آلمانی";
-            if (nava.Visibility != Visibility.Collapsed || phonon.Visibility != Visibility.Visible)
+            if (nava.Visibility != Visibility.Collapsed || tiny.Visibility != Visibility.Collapsed ||
+                phonon.Visibility != Visibility.Visible)
                 throw new Exception("A Persian query for a supported European language did not show Phonon.");
             search.Text = "English";
             root.UpdateLayout();
@@ -104,11 +113,13 @@ internal static partial class Program
                 !Descendants(root).OfType<TextBlock>().Any(block => block.Text == MainWindow.VoiceTypingShortcut))
                 throw new Exception("Search text must clear its icon and show the voice typing shortcut nearby.");
             search.Text = "ar";
-            if (message.Visibility != Visibility.Visible || nava.Visibility != Visibility.Collapsed || phonon.Visibility != Visibility.Collapsed)
+            if (message.Visibility != Visibility.Visible || nava.Visibility != Visibility.Collapsed ||
+                tiny.Visibility != Visibility.Collapsed || phonon.Visibility != Visibility.Collapsed)
                 throw new Exception("An unsupported language code must show the no-results state.");
             search.Clear();
-            if (message.Visibility != Visibility.Collapsed || nava.Visibility != Visibility.Visible || phonon.Visibility != Visibility.Visible)
-                throw new Exception("Clearing language search must restore both model cards.");
+            if (message.Visibility != Visibility.Collapsed || nava.Visibility != Visibility.Visible ||
+                tiny.Visibility != Visibility.Visible || phonon.Visibility != Visibility.Visible)
+                throw new Exception("Clearing language search must restore all model cards.");
             dialog.Close();
         }
         if (VoiceCaptureSettings.Default != new VoiceCaptureSettings(1500, -37))
@@ -130,19 +141,71 @@ internal static partial class Program
 
     private static void ProbeVoiceInstall(string[] args)
     {
-        var model = args[0] == "nava" ? VoiceModels.Nava : VoiceModels.Phonon;
+        var model = args[0] switch
+        {
+            "nava" => VoiceModels.Nava,
+            "tinyasr" => VoiceModels.TinyAsr,
+            _ => VoiceModels.Phonon
+        };
+        static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
+        var local = Optional(args.ElementAtOrDefault(3));
         VoiceModels.InstallAsync(model, _ => { }, default, args[1],
-            localSource: args.ElementAtOrDefault(3), runtimePackages: args.ElementAtOrDefault(4)).GetAwaiter().GetResult();
+            localSource: local, runtimePackages: Optional(args.ElementAtOrDefault(4)),
+            bundledRuntime: Optional(args.ElementAtOrDefault(5))).GetAwaiter().GetResult();
         if (!VoiceModels.Installed(model, args[1])) throw new Exception("The CPU package was not activated.");
-        if (args.ElementAtOrDefault(3) is { } local &&
+        if (local is not null &&
             (VoiceModels.ModelSource(model, args[1]) != Path.GetFullPath(local) ||
                 model.Files.Any(asset => File.Exists(Path.Combine(args[1], asset.Name)))))
             throw new Exception("The import failed to use local model files in place.");
         Console.WriteLine("PASS published hashes, private runtime extraction and ready marker for " + model.Name);
         ProbeVoiceCpu(args[..3]);
     }
+    private static void CheckTinyAsrModel()
+    {
+        var tiny = VoiceModels.TinyAsr;
+        if (tiny.Id != "tinyasr-en-fa" || tiny.Name != "TinyASR en-fa" ||
+            tiny.Files.Length != 2 || tiny.Files[0].Name != "en-fa.tzf.gz" ||
+            tiny.Files[1].Name != "silero_vad.onnx.gz" || tiny.Runtime.Name != "tinyasr.dll" ||
+            !tiny.Libraries.SequenceEqual(["tinyasr.dll"]) || !tiny.LanguageCodes.SequenceEqual(["fa", "en"]) ||
+            tiny.Files.Any(file => file.Size <= 0 || file.Sha256.Length != 64) ||
+            tiny.Runtime.Size <= 0 || tiny.Runtime.Sha256.Length != 64)
+            throw new Exception("TinyASR model metadata is incomplete.");
+        if (!VoiceModels.MatchesLanguage(tiny, "فارسی") || !VoiceModels.MatchesLanguage(tiny, "Persian") ||
+            !VoiceModels.MatchesLanguage(tiny, "English") || VoiceModels.MatchesLanguage(tiny, "آلمانی") ||
+            !VoiceModels.IsRightToLeft(tiny) || VoiceModels.IsRightToLeft(VoiceModels.Phonon))
+            throw new Exception("TinyASR language matching or text direction is invalid.");
+
+        var words = new StringBuilder();
+        TinyAsrRecognizer.AppendWords(words,
+            """[{"text":"Hello","start":0,"end":1},{"text":",","start":1,"end":1,"join":true},{"text":"world","start":2,"end":3}]""");
+        if (words.ToString() != "Hello, world")
+            throw new Exception("TinyASR word joining lost punctuation or spacing.");
+
+        var root = Directory.CreateTempSubdirectory("tinyasr-");
+        try
+        {
+            var data = new byte[2048];
+            new Random(3).NextBytes(data);
+            var path = Path.Combine(root.FullName, "fixture.gz");
+            using (var file = File.Create(path))
+            using (var gzip = new GZipStream(file, CompressionLevel.Fastest))
+                gzip.Write(data);
+            if (!TinyAsrRecognizer.ReadGzip(path, data.Length).SequenceEqual(data))
+                throw new Exception("TinyASR gzip decompression changed the model bytes.");
+            try
+            {
+                TinyAsrRecognizer.ReadGzip(path, data.Length - 1);
+                throw new Exception("TinyASR accepted a model larger than its bounded size.");
+            }
+            catch (InvalidDataException) { }
+        }
+        finally { root.Delete(recursive: true); }
+        Console.WriteLine("PASS TinyASR metadata, language matching, word joining and bounded model decompression");
+    }
+
     private static async Task CheckVoiceInput()
     {
+        CheckTinyAsrModel();
         using (var worker = new VoiceWorker())
         {
             try
@@ -300,7 +363,12 @@ internal static partial class Program
     {
         Console.OutputEncoding = Encoding.UTF8;
         var pcm = ReadPcm16Wave(args[2]);
-        var model = args[0] == "nava" ? VoiceModels.Nava : VoiceModels.Phonon;
+        var model = args[0] switch
+        {
+            "nava" => VoiceModels.Nava,
+            "tinyasr" => VoiceModels.TinyAsr,
+            _ => VoiceModels.Phonon
+        };
         ProbeVoiceWorker(model, args[1], pcm, args.ElementAtOrDefault(3));
     }
 
@@ -325,7 +393,8 @@ internal static partial class Program
                 var audio = pcm;
                 if (executable is not null && attempt == 1)
                 {
-                    int divisor = Math.Max(1, (pcm.Max(sample => Math.Abs((int)sample)) + 127) / 128);
+                    int divisor = ReferenceEquals(model, VoiceModels.TinyAsr) ? 2 :
+                        Math.Max(1, (pcm.Max(sample => Math.Abs((int)sample)) + 127) / 128);
                     audio = pcm.Select(sample => (short)(sample / divisor)).ToArray();
                 }
                 var text = VoiceWorker.ExchangeAsync(worker, audio, timeout.Token).GetAwaiter().GetResult();

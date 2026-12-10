@@ -15,6 +15,7 @@ internal static class VoiceModels
 {
     private const string NavaSource = "https://huggingface.co/Nimruz/Nava-ggml/resolve/b4cc11c89fe8ec82619c8b4f97d1ea60c40ae6aa/";
     private const string PhononSource = "https://huggingface.co/enriqueag/phonon-2.5-onnx/resolve/5a76001bd8dfc058632290d2ef594236b7ca2bd4/";
+    private const string TinyAsrSource = "https://raw.githubusercontent.com/dkaraush/tinyasr/d3834d1ef2eaee087522bed93b2a01e93cf98518/models/";
     private const string OrtArchive = "onnxruntime-win-x64-MD-Release-1.31.0";
     private const string WhisperZip = "whisper-bin-x64.zip";
     internal static readonly VoiceAsset DesktopRuntime = Asset(
@@ -44,6 +45,15 @@ internal static class VoiceModels
             3968674, "d824b1e37599f882b396e73f1ee0bfd5d0529f700314c48311dcbd00b803321d",
             new Uri("https://api.github.com/repos/ggml-org/whisper.cpp/releases/assets/341073754")),
         ["whisper.dll", "ggml.dll", "ggml-base.dll", "ggml-cpu.dll"]);
+    internal static readonly VoiceModel TinyAsr = new("tinyasr-en-fa", "TinyASR en-fa", "Persian and English", ["fa", "en"],
+        // https://github.com/dkaraush/tinyasr — engine and models are GPL-3.0-or-later.
+        [
+            Asset(TinyAsrSource, "en-fa.tzf.gz", 30111631, "026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc7cb9e36411"),
+            Asset(TinyAsrSource, "silero_vad.onnx.gz", 1936861, "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13")
+        ],
+        new VoiceAsset("tinyasr.dll", new Uri("https://github.com/dkaraush/tinyasr"), 1039360,
+            "52a2854739c0ae7c0e099c01b3c2b046fd45d2b3b2310b81a2e6a94edec979f0"),
+        ["tinyasr.dll"]);
     internal static readonly VoiceModel Phonon = new("phonon-2.5", "Phonon 2.5 ONNX", "25 languages including English",
         // https://www.fermionresearch.com/models/phonon-2-5/
         ["en", "es", "fr", "de", "it", "pt", "nl", "pl", "ru", "uk", "ro", "cs", "sk", "bg", "hr",
@@ -57,7 +67,10 @@ internal static class VoiceModels
             OrtArchive + ".tar.bz2", 7193503, "14076e3cfa720b0a43a0afbd848904d3d6d33e0881d2997c7296b47a54f3cd9d",
             "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.31.0/"),
         ["onnxruntime.dll"]);
-    internal static readonly VoiceModel[] All = [Nava, Phonon];
+    internal static readonly VoiceModel[] All = [Nava, TinyAsr, Phonon];
+    internal static bool IsRightToLeft(VoiceModel model) => model.LanguageCodes.Contains("fa");
+    internal static string BundledRuntimePath => Path.Combine(
+        AppContext.BaseDirectory, "Native", "tinyasr", "runtime", "x64", "tinyasr.dll");
     private static readonly IReadOnlyDictionary<string, string> LanguageAliases = new Dictionary<string, string>
     {
         ["fa"] = "Farsi|فارسی|پارسی|الفارسية",
@@ -170,7 +183,7 @@ internal static class VoiceModels
     }
 
     internal static async Task InstallAsync(VoiceModel model, Action<long> report, CancellationToken cancellation,
-        string? location = null, string? localSource = null, string? runtimePackages = null)
+        string? location = null, string? localSource = null, string? runtimePackages = null, string? bundledRuntime = null)
     {
         var root = location ?? Location(model);
         Directory.CreateDirectory(root);
@@ -189,12 +202,19 @@ internal static class VoiceModels
             var archives = new List<string>();
             var localModel = LocalSource(model, root);
             bool nava = ReferenceEquals(model, Nava);
+            bool tinyAsr = ReferenceEquals(model, TinyAsr);
             var shenavaRoot = nava && localModel is not null
                 ? Path.GetDirectoryName(Path.GetDirectoryName(localModel)) : null;
             var shenavaRuntime = shenavaRoot is null ? null :
                 Path.Combine(shenavaRoot, "dependencies", "whisper.cpp", "build", "bin", "Release");
-            if (nava && (await TryReuseLibrariesAsync(runtimePackages, root, ShenavaWhisper, cancellation) ||
-                         await TryReuseLibrariesAsync(shenavaRuntime, root, ShenavaWhisper, cancellation)))
+            if (tinyAsr)
+            {
+                await StageBundledAsync(model.Runtime, bundledRuntime ?? BundledRuntimePath, root, cancellation);
+                complete += model.Runtime.Size;
+                report(complete);
+            }
+            else if (nava && (await TryReuseLibrariesAsync(runtimePackages, root, ShenavaWhisper, cancellation) ||
+                              await TryReuseLibrariesAsync(shenavaRuntime, root, ShenavaWhisper, cancellation)))
             {
                 complete += model.Runtime.Size;
                 report(complete);
@@ -207,7 +227,11 @@ internal static class VoiceModels
                 else await ExtractOrtAsync(runtime, root, cancellation);
             }
 
-            if (nava && await TryReuseLibrariesAsync(Location(Phonon), root, DesktopRuntimeFiles, cancellation))
+            bool reusedDesktop = tinyAsr
+                ? await TryReuseLibrariesAsync(Location(Nava), root, DesktopRuntimeFiles, cancellation) ||
+                  await TryReuseLibrariesAsync(Location(Phonon), root, DesktopRuntimeFiles, cancellation)
+                : nava && await TryReuseLibrariesAsync(Location(Phonon), root, DesktopRuntimeFiles, cancellation);
+            if (reusedDesktop)
             {
                 complete += DesktopRuntime.Size;
                 report(complete);
@@ -258,6 +282,25 @@ internal static class VoiceModels
     }
 
     private static string Marker(VoiceModel model) => "v1-" + model.Runtime.Sha256 + ".ready";
+
+    private static async Task StageBundledAsync(VoiceAsset asset, string source, string root,
+        CancellationToken cancellation)
+    {
+        if (!File.Exists(source))
+            throw new FileNotFoundException("The bundled TinyASR engine is missing.", source);
+        if (!await VoiceDownloads.MatchesAsync(asset, source, cancellation))
+            throw new InvalidDataException(UiText.Get("The file does not match this model version.") + " " + asset.Name);
+        var target = Path.Combine(root, asset.Name);
+        var temp = target + ".stage";
+        try
+        {
+            File.Copy(source, temp, overwrite: true);
+            if (!await VoiceDownloads.MatchesAsync(asset, temp, cancellation))
+                throw new InvalidDataException(UiText.Get("The file does not match this model version.") + " " + asset.Name);
+            File.Move(temp, target, overwrite: true);
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+    }
 
     private static async Task<bool> TryReuseLibrariesAsync(string? source, string root,
         (string Name, long Size, string Hash)[] libraries, CancellationToken cancellation)
