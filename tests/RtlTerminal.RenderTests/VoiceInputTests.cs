@@ -124,6 +124,15 @@ internal static partial class Program
                 !(bool)isLanguageFocus.Invoke(window, [new ComboBoxItem()])! ||
                 (bool)isLanguageFocus.Invoke(window, [microphone])!)
                 throw new Exception("Focusing the language combo must not count as losing the dictation target.");
+            var isFocusLoss = typeof(MainWindow).GetMethod("IsDictationTargetFocusLoss",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            if ((bool)isFocusLoss.Invoke(window, [null, microphone])! ||
+                (bool)isFocusLoss.Invoke(window, [languageCombo, microphone])! ||
+                (bool)isFocusLoss.Invoke(window, [quick, microphone])!)
+                throw new Exception("Same-window non-input focus must not stop dictation.");
+            if (!(bool)isFocusLoss.Invoke(window, [new TextBox(), microphone])! ||
+                !(bool)isFocusLoss.Invoke(window, [new TerminalView(), microphone])!)
+                throw new Exception("Moving focus to another editor or pane must stop dictation.");
             processing.Invoke(window, [true]);
             if (glyph.Stroke != window.FindResource("VoiceRecordingBrush") || ring.Visibility != Visibility.Visible ||
                 microphone.ToolTip is not string busyTip || !busyTip.Contains(UiText.Get("Recording and transcribing")))
@@ -227,6 +236,32 @@ internal static partial class Program
             throw new Exception("Streaming voice text did not replace the open sentence tail.");
         if (!MainWindow.ReplaceVoiceText(text, 0, "!") || text.Text != "hello there!")
             throw new Exception("Streaming voice text did not append at the caret.");
+        // Streaming inserts into the Quick Input editor must not drop keyboard
+        // focus, and only a move to another dictation target may end a session:
+        // focus on buttons/combo of the same window (or nowhere transiently)
+        // keeps recording alive.
+        var churnDraft = new QuickInputDraft();
+        using var churnImages = new QuickInputImages();
+        var churnWindow = new QuickInputWindow(churnDraft, _ => Task.FromResult(new TerminalInputResult(false, false, "x")), churnImages, () => new HashSet<string>());
+        var lostCount = 0;
+        churnDraft.Editor.LostKeyboardFocus += (_, _) => lostCount++;
+        churnWindow.Show();
+        churnDraft.Editor.Focus();
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+        churnDraft.InsertText("draft ");
+        churnDraft.Editor.CaretPosition = churnDraft.Editor.Document.ContentEnd;
+        var streamingSteps = new[] { (0, "hello"), (0, " wor"), (3, "world"), (0, "!") };
+        foreach (var (erase, write) in streamingSteps)
+        {
+            if (!MainWindow.ReplaceVoiceText(churnDraft.Editor, erase, write))
+                throw new Exception("Streaming insert into the Quick Input editor failed.");
+            System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+            if (!churnDraft.Editor.IsKeyboardFocused || lostCount != 0)
+                throw new Exception("Streaming inserts dropped editor focus during dictation.");
+        }
+        if (churnDraft.Text(a => a.Path) != "draft hello world!")
+            throw new Exception("Streaming inserts into the Quick Input editor produced wrong text: " + churnDraft.Text(a => a.Path));
+        churnWindow.Close();
         var levelIcon = new VoiceActivityIcon();
         levelIcon.SetActivity(true, false);
         levelIcon.SetLevel(0.5);

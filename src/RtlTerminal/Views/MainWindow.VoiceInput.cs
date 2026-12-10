@@ -136,11 +136,12 @@ public partial class MainWindow
     {
         if (!_voiceModeEnabled || _windowClosed || _voiceDialog is not null) return;
         if (_voiceTyping is { } running) { running.Stop(); return; }
-        // The toolbar language combo takes keyboard focus while it is used; that
-        // must not count as losing the dictation target (or recording would stop).
+        // Focus on the toolbar combo, on buttons/scrollbars of the same window, or
+        // transiently nowhere (RichTextBox selection changes) must not count as
+        // losing the dictation target, or recording would stop by itself.
         bool Focused() => !_windowClosed && target.IsEnabled &&
             Window.GetWindow(target) is { IsActive: true } &&
-            (target.IsKeyboardFocused || IsVoiceLanguageFocus(Keyboard.FocusedElement));
+            (target.IsKeyboardFocused || !IsDictationTargetFocusLoss(Keyboard.FocusedElement, target));
         if (!Focused()) return;
 
         Func<bool> valid;
@@ -246,7 +247,7 @@ public partial class MainWindow
         };
         void LoseTarget(object sender, KeyboardFocusChangedEventArgs args)
         {
-            if (IsVoiceLanguageFocus(args.NewFocus)) return;
+            if (!IsDictationTargetFocusLoss(args.NewFocus, target)) return;
             typing.Stop(flush: false);
         }
         _voiceTyping = typing;
@@ -256,6 +257,23 @@ public partial class MainWindow
             typing.Stop(flush: false, error: ex.Message);
             MessageBox.Show(Window.GetWindow(target), ex.Message, UiText.Get("Voice input"));
         }
+    }
+
+    // True when keyboard focus moved to a different dictation-capable target (or
+    // out of the window): only then does dictation stop. Focus on the language
+    // combo, on buttons/scrollbars of the same window, or nowhere at all (the
+    // transient state while a RichTextBox selection is replaced) keeps it alive.
+    private bool IsDictationTargetFocusLoss(object? newFocus, FrameworkElement target)
+    {
+        if (newFocus is null || ReferenceEquals(newFocus, target)) return false;
+        if (IsVoiceLanguageFocus(newFocus)) return false;
+        if (newFocus is TerminalView or TextBoxBase) return true;
+        if (newFocus is FrameworkElement element)
+        {
+            var window = Window.GetWindow(element);
+            if (window is not null && ReferenceEquals(window, Window.GetWindow(target))) return false;
+        }
+        return true;
     }
 
     private bool IsVoiceLanguageFocus(object? focused)
