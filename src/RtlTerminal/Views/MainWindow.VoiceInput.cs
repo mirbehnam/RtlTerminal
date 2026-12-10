@@ -136,8 +136,11 @@ public partial class MainWindow
     {
         if (!_voiceModeEnabled || _windowClosed || _voiceDialog is not null) return;
         if (_voiceTyping is { } running) { running.Stop(); return; }
-        bool Focused() => !_windowClosed && target.IsKeyboardFocused && target.IsEnabled &&
-            Window.GetWindow(target) is { IsActive: true };
+        // The toolbar language combo takes keyboard focus while it is used; that
+        // must not count as losing the dictation target (or recording would stop).
+        bool Focused() => !_windowClosed && target.IsEnabled &&
+            Window.GetWindow(target) is { IsActive: true } &&
+            (target.IsKeyboardFocused || IsVoiceLanguageFocus(Keyboard.FocusedElement));
         if (!Focused()) return;
 
         Func<bool> valid;
@@ -241,7 +244,11 @@ public partial class MainWindow
             SetVoicePreview("", null);
             UpdateVoiceTypingIndicator();
         };
-        void LoseTarget(object sender, KeyboardFocusChangedEventArgs args) => typing.Stop(flush: false);
+        void LoseTarget(object sender, KeyboardFocusChangedEventArgs args)
+        {
+            if (IsVoiceLanguageFocus(args.NewFocus)) return;
+            typing.Stop(flush: false);
+        }
         _voiceTyping = typing;
         try { typing.Start(); target.LostKeyboardFocus += LoseTarget; }
         catch (Exception ex)
@@ -249,6 +256,20 @@ public partial class MainWindow
             typing.Stop(flush: false, error: ex.Message);
             MessageBox.Show(Window.GetWindow(target), ex.Message, UiText.Get("Voice input"));
         }
+    }
+
+    private bool IsVoiceLanguageFocus(object? focused)
+    {
+        if (ReferenceEquals(focused, VoiceLanguageComboBox)) return true;
+        if (focused is not DependencyObject element) return false;
+        for (DependencyObject? current = element; current is not null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (ReferenceEquals(current, VoiceLanguageComboBox)) return true;
+            if (current is Popup popup && ReferenceEquals(popup.PlacementTarget, VoiceLanguageComboBox)) return true;
+        }
+        // Dropdown items keep their own focus element; the toolbar combo is the
+        // only combo reachable while a dictation target may hold focus.
+        return focused is ComboBoxItem;
     }
 
     private static bool IsEditableVoiceTarget(TextBoxBase editor) =>
@@ -339,14 +360,15 @@ public partial class MainWindow
             try
             {
                 VoiceLanguageComboBox.Items.Clear();
+                var itemStyle = (Style)FindResource("VoiceLanguageComboBoxItemStyle");
                 foreach (var language in VoiceLanguages.ForModel(model))
                     VoiceLanguageComboBox.Items.Add(new ComboBoxItem
                     {
-                        Tag = language.Code, Content = VoiceLanguageContent(language)
+                        Tag = language.Code, Content = VoiceLanguageContent(language), Style = itemStyle
                     });
                 VoiceLanguageComboBox.Items.Add(new ComboBoxItem
                 {
-                    Tag = "auto", Content = UiText.Get("Automatic")
+                    Tag = "auto", Content = UiText.Get("Automatic"), Style = itemStyle
                 });
             }
             finally { _voiceLanguageComboUpdating = false; }

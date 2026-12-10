@@ -71,10 +71,19 @@ internal static partial class Program
                 throw new Exception("Recording alone must turn the microphone red and leave the processing ring hidden.");
             var comboTags = languageCombo.Items.OfType<ComboBoxItem>().Select(item => item.Tag as string).ToArray();
             var comboSelected = (languageCombo.SelectedItem as ComboBoxItem)?.Tag as string;
+            if (languageCombo.Style is null ||
+                languageCombo.Items.OfType<ComboBoxItem>().Any(item => item.Style is null))
+                throw new Exception("The toolbar language combo is not using the themed combo styles.");
             if (languageCombo.Visibility != Visibility.Visible ||
                 !comboTags.SequenceEqual(["fa", "en", "auto"]) ||
                 comboSelected != VoiceModels.NormalizeLanguage(VoiceModels.Persian, AppSettings.LoadVoiceLanguage()))
                 throw new Exception("Recording must show the model's language combo with its current language selected.");
+            var isLanguageFocus = typeof(MainWindow).GetMethod("IsVoiceLanguageFocus",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            if (!(bool)isLanguageFocus.Invoke(window, [languageCombo])! ||
+                !(bool)isLanguageFocus.Invoke(window, [new ComboBoxItem()])! ||
+                (bool)isLanguageFocus.Invoke(window, [microphone])!)
+                throw new Exception("Focusing the language combo must not count as losing the dictation target.");
             processing.Invoke(window, [true]);
             if (glyph.Stroke != window.FindResource("VoiceRecordingBrush") || ring.Visibility != Visibility.Visible ||
                 microphone.ToolTip is not string busyTip || !busyTip.Contains(UiText.Get("Recording and transcribing")))
