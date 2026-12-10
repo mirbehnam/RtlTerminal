@@ -2,17 +2,20 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Shapes;
 
 namespace RtlTerminal;
 
 public partial class VoiceActivityIcon : UserControl
 {
     private bool _recording, _processing;
-    private double _level;
+    private readonly ScaleTransform[] _levelBarScales;
 
     public VoiceActivityIcon()
     {
         InitializeComponent();
+        _levelBarScales = new Rectangle[] { LevelBar0, LevelBar1, LevelBar2, LevelBar3, LevelBar4 }
+            .Select(bar => (ScaleTransform)bar.RenderTransform!).ToArray();
         IsVisibleChanged += (_, _) => UpdateRotation();
         Loaded += (_, _) => UpdateRotation();
         Unloaded += (_, _) => RingRotation.BeginAnimation(RotateTransform.AngleProperty, null);
@@ -25,7 +28,8 @@ public partial class VoiceActivityIcon : UserControl
             _recording = recording;
             MicrophoneGlyph.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty,
                 recording ? "VoiceRecordingBrush" : "ChromeForegroundBrush");
-            if (!recording) SetLevel(0);
+            if (recording) foreach (var scale in _levelBarScales) scale.ScaleY = 0.2;
+            else SetLevel(0);
         }
         if (_processing == processing) return;
         _processing = processing;
@@ -33,16 +37,21 @@ public partial class VoiceActivityIcon : UserControl
         UpdateRotation();
     }
 
-    // A ring around the microphone that grows with the input level while recording.
+    // A small equalizer cluster under the microphone: each bar follows the input
+    // level with its own phase, smoothed toward its target on every update.
     internal void SetLevel(double level)
     {
         level = Math.Clamp(level, 0, 1);
-        if (Math.Abs(level - _level) < 0.01 && level is > 0 and < 1) return;
-        _level = level;
-        LevelRing.Visibility = _recording && level > 0.03 ? Visibility.Visible : Visibility.Collapsed;
-        var scale = 1 + level * 0.8;
-        LevelRingScale.ScaleX = LevelRingScale.ScaleY = scale;
-        LevelRing.Opacity = Math.Clamp(0.25 + level * 0.65, 0, 1);
+        LevelBars.Visibility = _recording && level > 0.03 ? Visibility.Visible : Visibility.Collapsed;
+        if (LevelBars.Visibility != Visibility.Visible) return;
+        var phase = Environment.TickCount64 / 150.0;
+        for (var i = 0; i < _levelBarScales.Length; i++)
+        {
+            var wave = 0.55 + 0.45 * Math.Sin(phase + i * 1.256);
+            var target = Math.Clamp(0.18 + level * wave * 0.85, 0.15, 1.0);
+            var scale = _levelBarScales[i];
+            scale.ScaleY += (target - scale.ScaleY) * 0.55;
+        }
     }
 
     private void UpdateRotation()

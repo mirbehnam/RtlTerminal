@@ -51,11 +51,12 @@ place.
 
 | Engine | Behavior |
 | --- | --- |
-| **Streaming mode** (default) | Audio is pushed to a TinyASR *session* in small chunks; committed words stay and the open sentence's partial words are replaced on every update. The Voice input window shows the live text; voice typing in a terminal or editor replaces the changed tail (backspaces + the new suffix), so words appear word by word there too. |
+| **Streaming mode** (default) | Audio is pushed to a TinyASR *session* in small chunks; committed words stay and the open sentence's partial words are replaced on every update. The Voice input window shows the live text. In a terminal, only finished words confirmed at a pause are typed (the pending last ten words are previewed next to the toolbar microphone), never edited afterwards; editors replace the changed tail programmatically. |
 | **Segment by pause** | The previous behavior: the recorder cuts speech at a pause and transcribes each segment with the file API. The pause (0.5 s by default) and minimum speech level apply only here. |
 
-Every microphone icon (toolbar, Voice input window and Quick Input) shows a ring
-that grows and shrinks with the input level while recording. The **Quick Input**
+Every microphone icon (toolbar, Voice input window and Quick Input) shows a small
+equalizer-style visualizer cluster under the microphone that grows and shrinks
+with the input level while recording. The **Quick Input**
 window has its own microphone button: clicking it starts or stops voice typing
 into the draft at the caret (turning voice mode on if needed), and
 `Ctrl+Shift+Alt+H` toggles the same session from the terminal, an editor or
@@ -83,9 +84,16 @@ models only; Phonon always uses **Segment by pause**.
   overlap and a single repeated word at a segment boundary, so a pause does not
   write the same words twice.
 - In **Streaming mode** the engine's own committed/partial split is used; the
-  dialog replaces the partial text on each update and voice typing erases and
-  rewrites only the changed tail, so partial words are visible live in the
-  terminal and final text is never rewritten.
+  dialog replaces the partial text on each update. Voice typing is target-aware:
+  editors receive full tail replacements, while a terminal receives only
+  committed words, released after the next snapshot confirms them unchanged (or
+  at finish) — typed text is never erased there, so PowerShell, CMD and TUI
+  editors such as Codex cannot be corrupted by a correction. The not-yet-typed
+  words are previewed next to the toolbar microphone, capped at the last ten.
+  **Advanced settings → Replace partial words in terminal** (off by default)
+  opts into live corrections in terminals too, bounded to small local changes
+  (at most two words, no sentence end crossed, throttled); anything larger is
+  held until it commits.
 
 ## Validation (2026-12-10)
 

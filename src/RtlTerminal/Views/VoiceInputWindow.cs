@@ -449,6 +449,16 @@ internal sealed class VoiceInputWindow : Window
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
         engineHint.SetResourceReference(TextBlock.ForegroundProperty, "MutedForegroundBrush");
         panel.Children.Add(engineHint);
+        var terminalReplace = new CheckBox
+        {
+            IsChecked = AppSettings.LoadVoiceTerminalReplace(), VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(12, 0, 0, 0)
+        };
+        AddCaptureSetting("Replace partial words in terminal", terminalReplace, terminalReplace);
+        var replaceHint = new TextBlock { Text = UiText.Get("Off: only finished words are typed in the terminal; partial words are shown next to the microphone."),
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+        replaceHint.SetResourceReference(TextBlock.ForegroundProperty, "MutedForegroundBrush");
+        panel.Children.Add(replaceHint);
 
         var pause = new ComboBox { MinWidth = 105, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         foreach (var milliseconds in VoiceCaptureSettings.PauseChoices)
@@ -544,12 +554,14 @@ internal sealed class VoiceInputWindow : Window
             if (updated != capture) AppSettings.SaveVoiceCapture(updated);
         }
         AppSettings.SaveVoiceEngine(engine.SelectedIndex == 0 ? "segmented" : "streaming");
+        AppSettings.SaveVoiceTerminalReplace(terminalReplace.IsChecked == true);
         if (result == true && chosen is not null && source is not null)
             await SelectModelAsync(chosen, source);
 
         void ApplyEngine()
         {
             bool live = engine.SelectedIndex == 1;
+            terminalReplace.IsEnabled = live;
             pause.IsEnabled = threshold.IsEnabled = !live;
             pause.Visibility = threshold.Visibility = thresholdValue.Visibility =
                 live ? Visibility.Collapsed : Visibility.Visible;

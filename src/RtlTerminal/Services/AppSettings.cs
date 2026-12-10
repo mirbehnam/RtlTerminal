@@ -143,6 +143,20 @@ public static class AppSettings
         key.SetValue("VoiceEngine", engine == "segmented" ? "segmented" : "streaming");
     }
 
+    // Default off: a terminal receives only finished words. On: partial
+    // corrections are also typed into the terminal with Backspaces.
+    internal static bool LoadVoiceTerminalReplace(string? settingsKey = null)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(settingsKey ?? SettingsKey);
+        return key?.GetValue("VoiceTerminalReplace") is 1;
+    }
+
+    internal static void SaveVoiceTerminalReplace(bool replace, string? settingsKey = null)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(settingsKey ?? SettingsKey);
+        key.SetValue("VoiceTerminalReplace", replace ? 1 : 0, RegistryValueKind.DWord);
+    }
+
     public static void SaveBellSettings(TerminalBellSettings settings)
     {
         using var key = Registry.CurrentUser.CreateSubKey(SettingsKey);

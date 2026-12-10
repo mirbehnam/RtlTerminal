@@ -4,13 +4,29 @@
              Focusable="False" IsHitTestVisible="False">
     <Viewbox>
         <Grid Width="24" Height="24">
-            <Ellipse x:Name="LevelRing" Width="13" Height="13" StrokeThickness="1.3" Opacity="0" Visibility="Collapsed"
-                     Stroke="{DynamicResource VoiceRecordingBrush}"
-                     HorizontalAlignment="Center" VerticalAlignment="Center">
-                <Ellipse.RenderTransform>
-                    <ScaleTransform x:Name="LevelRingScale" CenterX="6.5" CenterY="6.5"/>
-                </Ellipse.RenderTransform>
-            </Ellipse>
+            <StackPanel x:Name="LevelBars" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                        Margin="0,0,0,0.5" Visibility="Collapsed" IsHitTestVisible="False">
+                <Rectangle x:Name="LevelBar0" Width="2.2" Height="7" RadiusX="1.1" RadiusY="1.1" Margin="1,0"
+                           Fill="{DynamicResource VoiceRecordingBrush}" RenderTransformOrigin="0.5,1">
+                    <Rectangle.RenderTransform><ScaleTransform ScaleY="0.2"/></Rectangle.RenderTransform>
+                </Rectangle>
+                <Rectangle x:Name="LevelBar1" Width="2.2" Height="7" RadiusX="1.1" RadiusY="1.1" Margin="1,0"
+                           Fill="{DynamicResource VoiceRecordingBrush}" RenderTransformOrigin="0.5,1">
+                    <Rectangle.RenderTransform><ScaleTransform ScaleY="0.2"/></Rectangle.RenderTransform>
+                </Rectangle>
+                <Rectangle x:Name="LevelBar2" Width="2.2" Height="7" RadiusX="1.1" RadiusY="1.1" Margin="1,0"
+                           Fill="{DynamicResource VoiceRecordingBrush}" RenderTransformOrigin="0.5,1">
+                    <Rectangle.RenderTransform><ScaleTransform ScaleY="0.2"/></Rectangle.RenderTransform>
+                </Rectangle>
+                <Rectangle x:Name="LevelBar3" Width="2.2" Height="7" RadiusX="1.1" RadiusY="1.1" Margin="1,0"
+                           Fill="{DynamicResource VoiceRecordingBrush}" RenderTransformOrigin="0.5,1">
+                    <Rectangle.RenderTransform><ScaleTransform ScaleY="0.2"/></Rectangle.RenderTransform>
+                </Rectangle>
+                <Rectangle x:Name="LevelBar4" Width="2.2" Height="7" RadiusX="1.1" RadiusY="1.1" Margin="1,0"
+                           Fill="{DynamicResource VoiceRecordingBrush}" RenderTransformOrigin="0.5,1">
+                    <Rectangle.RenderTransform><ScaleTransform ScaleY="0.2"/></Rectangle.RenderTransform>
+                </Rectangle>
+            </StackPanel>
             <Grid x:Name="ProcessingRing" Visibility="Collapsed">
                 <Ellipse Width="19" Height="19" StrokeThickness="1.55" Opacity="0.36"
                          Stroke="{DynamicResource MutedForegroundBrush}"/>

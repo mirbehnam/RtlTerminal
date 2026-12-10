@@ -161,12 +161,16 @@ internal static partial class Program
         var levelIcon = new VoiceActivityIcon();
         levelIcon.SetActivity(true, false);
         levelIcon.SetLevel(0.5);
-        if (levelIcon.FindName("LevelRing") is not FrameworkElement levelRing || levelRing.Visibility != Visibility.Visible ||
-            levelIcon.FindName("LevelRingScale") is not System.Windows.Media.ScaleTransform levelScale || levelScale.ScaleX <= 1.2)
-            throw new Exception("The microphone level ring did not grow with the input level.");
+        var tallestBar = Enumerable.Range(0, 5)
+            .Select(i => levelIcon.FindName("LevelBar" + i) is System.Windows.Shapes.Rectangle bar
+                ? ((System.Windows.Media.ScaleTransform)bar.RenderTransform!).ScaleY : 0)
+            .Max();
+        if (levelIcon.FindName("LevelBars") is not FrameworkElement levelBars || levelBars.Visibility != Visibility.Visible ||
+            tallestBar <= 0.32)
+            throw new Exception("The microphone visualizer cluster did not grow with the input level.");
         levelIcon.SetLevel(0);
-        if (levelRing.Visibility != Visibility.Collapsed)
-            throw new Exception("The microphone level ring stayed visible at silence.");
+        if (levelBars.Visibility != Visibility.Collapsed)
+            throw new Exception("The microphone visualizer cluster stayed visible at silence.");
         levelIcon.SetActivity(false, false);
         Console.WriteLine("PASS adjacent microphone, voice dialog preview, and light/dark resources");
     }
@@ -192,12 +196,15 @@ internal static partial class Program
         var registry = @"Software\RtlTerminal.Tests\VoiceDefaults-" + Guid.NewGuid().ToString("N");
         try
         {
-            if (AppSettings.LoadVoiceLanguage(registry) != "auto" || AppSettings.LoadVoiceEngine(registry) != "streaming")
-                throw new Exception("Voice must default to automatic language and the streaming engine.");
+            if (AppSettings.LoadVoiceLanguage(registry) != "auto" || AppSettings.LoadVoiceEngine(registry) != "streaming" ||
+                AppSettings.LoadVoiceTerminalReplace(registry))
+                throw new Exception("Voice must default to automatic language, the streaming engine and no terminal replacements.");
             AppSettings.SaveVoiceLanguage("fa", registry);
             AppSettings.SaveVoiceEngine("segmented", registry);
-            if (AppSettings.LoadVoiceLanguage(registry) != "fa" || AppSettings.LoadVoiceEngine(registry) != "segmented")
-                throw new Exception("Voice language or engine was not persisted.");
+            AppSettings.SaveVoiceTerminalReplace(true, registry);
+            if (AppSettings.LoadVoiceLanguage(registry) != "fa" || AppSettings.LoadVoiceEngine(registry) != "segmented" ||
+                !AppSettings.LoadVoiceTerminalReplace(registry))
+                throw new Exception("Voice language, engine or terminal replacement setting was not persisted.");
         }
         finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(registry, false); }
 
@@ -276,6 +283,25 @@ internal static partial class Program
             VoiceStreamText.Update("abc", "ab") != (1, "") ||
             VoiceStreamText.Update("سلام دنیا", "سلام خوبی") != (4, "خوبی"))
             throw new Exception("Streaming text replacement did not erase only the changed tail.");
+        if (VoiceStreamText.Preview("one two three", "one two") != "three" ||
+            VoiceStreamText.PreviewPending("one two three", "one two three four five", "one two three") != "four five" ||
+            VoiceStreamText.PreviewPending("a b", "a b c d e f g h i j k l m", "a b") != "d e f g h i j k l m")
+            throw new Exception("The voice preview did not show the pending last ten words.");
+        var held = VoiceStreamText.Next("hello", "hello world now", "hello world", "", VoiceReplaceMode.CommittedOnly, 0, 1000, false, out var heldTyped);
+        var confirmed = VoiceStreamText.Next(heldTyped, "hello world now", "hello world", "hello world", VoiceReplaceMode.CommittedOnly, 0, 2000, false, out var confirmedTyped);
+        var finished = VoiceStreamText.Next(confirmedTyped, "hello world now", "hello world now", "hello world", VoiceReplaceMode.CommittedOnly, 0, 3000, true, out var finishedTyped);
+        if (held != (0, "") || heldTyped != "hello" || confirmed != (0, " world") || confirmedTyped != "hello world" ||
+            finished != (0, " now") || finishedTyped != "hello world now")
+            throw new Exception("Committed-only streaming did not wait for a confirmed pause before typing.");
+        var safeSmall = VoiceStreamText.Next("hello bad", "hello good", "hello", "hello", VoiceReplaceMode.Safe, 0, 1000, false, out var safeTyped);
+        var safeHeld = VoiceStreamText.Next("one two three four five", "one six seven eight nine", "one", "one", VoiceReplaceMode.Safe, 0, 1000, false, out var safeHeldTyped);
+        var safePeriod = VoiceStreamText.Next("hello world.", "hello mars.", "hello", "hello", VoiceReplaceMode.Safe, 0, 1000, false, out var safePeriodTyped);
+        var safeThrottled = VoiceStreamText.Next("hello bad", "hello good", "hello", "hello", VoiceReplaceMode.Safe, 1000, 1100, false, out var throttledTyped);
+        if (safeSmall != (3, "good") || safeTyped != "hello good" ||
+            safeHeld != (0, "") || safeHeldTyped != "one two three four five" ||
+            safePeriod != (0, "") || safePeriodTyped != "hello world." ||
+            safeThrottled != (0, "") || throttledTyped != "hello bad")
+            throw new Exception("Safe streaming replacements were not bounded and throttled.");
 
         var words = new StringBuilder();
         TinyAsrRecognizer.AppendWords(words,

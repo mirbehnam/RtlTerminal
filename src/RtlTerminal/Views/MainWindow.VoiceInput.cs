@@ -18,6 +18,8 @@ public partial class MainWindow
     private bool _voiceRecording, _voiceProcessing, _voiceToggleQueued;
     private bool _voiceModeEnabled;
     private string? _voiceTypingError;
+    private Popup? _voicePreviewPopup;
+    private TextBlock? _voicePreviewBlock;
 
     internal static bool MatchesVoiceTypingShortcut(KeyEventArgs key) =>
         GetEffectiveKey(key) == Key.H && key.KeyboardDevice.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift | ModifierKeys.Alt);
@@ -169,6 +171,12 @@ public partial class MainWindow
         }
         _voiceTypingError = null;
         bool streaming = model.TinyAsr && AppSettings.LoadVoiceEngine() == "streaming";
+        // Editors replace text programmatically, so full replacement is safe there.
+        // A terminal receives only keystrokes: finished words only, unless the user
+        // opted into replacing partial words in Advanced settings.
+        var replaceMode = target is TerminalView && AppSettings.LoadVoiceTerminalReplace()
+            ? VoiceReplaceMode.Safe : target is TerminalView
+                ? VoiceReplaceMode.CommittedOnly : VoiceReplaceMode.Full;
         StreamingVoiceSession? stream = null;
         StreamingVoiceTracker? tracker = null;
         if (streaming)
@@ -179,7 +187,7 @@ public partial class MainWindow
                 // capture the dispatcher context, or the continuation can never run.
                 stream = Task.Run(() => StreamingVoiceSession.StartAsync(model, AppSettings.LoadVoiceLanguage()))
                     .GetAwaiter().GetResult();
-                tracker = new StreamingVoiceTracker(stream);
+                tracker = new StreamingVoiceTracker(stream, replaceMode);
             }
             catch (Exception ex)
             {
@@ -195,6 +203,7 @@ public partial class MainWindow
             streaming ? insertStream : null);
         typing.RecordingChanged += SetVoiceRecording;
         typing.LevelChanged += SetVoiceLevel;
+        if (replaceMode == VoiceReplaceMode.CommittedOnly) typing.PreviewChanged += SetVoicePreview;
         typing.Completed += error =>
         {
             if (!ReferenceEquals(_voiceTyping, typing)) return;
@@ -202,6 +211,7 @@ public partial class MainWindow
             _voiceTyping = null;
             _voiceTypingError = error ?? _voiceTypingError;
             stream?.Dispose();
+            SetVoicePreview("", null);
             UpdateVoiceTypingIndicator();
         };
         void LoseTarget(object sender, KeyboardFocusChangedEventArgs args) => typing.Stop(flush: false);
@@ -279,6 +289,56 @@ public partial class MainWindow
         _voiceDialog?.UpdateVoiceLevel(level);
         VoiceLevelChanged?.Invoke(level);
     }
+
+    // Partial words that are not typed into the terminal yet, shown next to the
+    // toolbar microphone (last ten words). Finished words go to the terminal.
+    private void SetVoicePreview(string preview, string? language)
+    {
+        if (_windowClosed) return;
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(() => SetVoicePreview(preview, language)));
+            return;
+        }
+        preview = preview.Trim();
+        if (preview.Length == 0)
+        {
+            if (_voicePreviewPopup is not null) _voicePreviewPopup.IsOpen = false;
+            return;
+        }
+        if (_voicePreviewPopup is null)
+        {
+            var block = new TextBlock
+            {
+                FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxWidth = 320, IsHitTestVisible = false
+            };
+            block.SetResourceReference(TextBlock.ForegroundProperty, "ChromeForegroundBrush");
+            AutomationProperties.SetName(block, UiText.Get("Voice input"));
+            var border = new Border
+            {
+                Child = block, CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1),
+                Padding = new Thickness(8, 5, 8, 5), IsHitTestVisible = false
+            };
+            border.SetResourceReference(Border.BackgroundProperty, "MenuBackgroundBrush");
+            border.SetResourceReference(Border.BorderBrushProperty, "ToolbarBorderBrush");
+            _voicePreviewPopup = new Popup
+            {
+                Child = border, PlacementTarget = VoiceInputButton, Placement = PlacementMode.Bottom,
+                HorizontalOffset = -292, VerticalOffset = 4, AllowsTransparency = true, StaysOpen = true
+            };
+            _voicePreviewBlock = block;
+        }
+        _voicePreviewBlock!.Text = preview;
+        var rightToLeft = language is not null
+            ? VoiceLanguages.Get(language).RightToLeft
+            : preview.Any(LooksRtl);
+        _voicePreviewBlock.FlowDirection = rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        _voicePreviewBlock.TextAlignment = rightToLeft ? TextAlignment.Right : TextAlignment.Left;
+        if (!_voicePreviewPopup.IsOpen) _voicePreviewPopup.IsOpen = true;
+    }
+
+    private static bool LooksRtl(char c) =>
+        (c >= '\u0590' && c <= '\u08FF') || (c >= '\uFB50' && c <= '\uFDFF') || (c >= '\uFE70' && c <= '\uFEFF');
 
     private void SetVoiceRecording(bool recording)
     {

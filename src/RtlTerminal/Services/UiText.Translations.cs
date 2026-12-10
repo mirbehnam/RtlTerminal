@@ -63,6 +63,8 @@ Segment by pause|بخش‌بندی با مکث|تقسيم حسب التوقف
 Streaming mode|حالت جریانی|الوضع التدفقي
 Streaming mode sends audio to TinyASR and shows partial text.|حالت جریانی صدا را به TinyASR می‌فرستد و متن ناقص را نشان می‌دهد.|الوضع التدفقي يرسل الصوت إلى TinyASR ويعرض النص الجزئي.
 Streaming mode is unavailable.|حالت جریانی در دسترس نیست.|الوضع التدفقي غير متاح.
+Replace partial words in terminal|جایگزینی کلمات موقت در ترمینال|استبدال الكلمات المؤقتة في الطرفية
+Off: only finished words are typed in the terminal; partial words are shown next to the microphone.|خاموش: فقط کلمات نهایی در ترمینال تایپ می‌شوند؛ کلمات موقت کنار میکروفون نشان داده می‌شوند.|إيقاف: تُكتب الكلمات النهائية فقط في الطرفية؛ وتُعرض الكلمات المؤقتة بجانب الميكروفون.
 No matching models. Try Persian or English.|مدل منطبقی پیدا نشد. فارسی یا انگلیسی را امتحان کنید.|لا توجد نماذج مطابقة. جرّب الفارسية أو الإنجليزية.
 No matching models. Try another language.|مدل منطبقی پیدا نشد. زبان دیگری را امتحان کنید.|لا توجد نماذج مطابقة. جرّب لغة أخرى.
 Advanced settings|تنظیمات پیشرفته|إعدادات متقدمة
