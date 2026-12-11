@@ -790,6 +790,11 @@
                 <MenuItem Header="{local:UiText Key='_Export session...'}"
                           Click="ExportSessionMenuItem_Click" />
                 <Separator />
+                <MenuItem x:Name="RunAsAdministratorMenuItem"
+                          Header="{local:UiText Key='Run as administrator'}"
+                          ToolTip="{local:UiText Key='Open a new RTL Terminal window with administrator privileges'}"
+                          Click="RunAsAdministratorMenuItem_Click" />
+                <Separator />
                 <MenuItem Header="{local:UiText Key='E_xit'}"
                           Click="ExitMenuItem_Click" />
             </MenuItem>

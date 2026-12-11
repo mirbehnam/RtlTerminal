@@ -19,6 +19,13 @@ internal static partial class Program
     }
     private static void Run()
     {
+        if (Environment.GetCommandLineArgs().Contains("--administrator-window-tests")) { CheckAdministratorWindow(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--live-pane-tests"))
+        {
+            if (Application.Current is null) _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            AppTheme.Apply(AppThemeKind.Dark);
+            CheckLivePaneSessions(); return;
+        }
         if (Environment.GetCommandLineArgs().Contains("--ai-agents-tests")) { CheckAiUi(); CheckAiAutoUpdates(); CheckAiCommandHost(); CheckAiCore().GetAwaiter().GetResult(); return; }
         if (Environment.GetCommandLineArgs().Contains("--ai-doctor-tests")) { CheckDoctorUi(); CheckAgentFailureFeedback(); CheckDoctorWindowMovement(); CheckDoctorDependencyLogic().GetAwaiter().GetResult(); CheckDoctorFaultIsolationAndCache().GetAwaiter().GetResult(); CheckDoctorNetworkConfigPrivacy().GetAwaiter().GetResult(); CheckDoctorRemediationAndConPty(); return; }
         if (Environment.GetCommandLineArgs().Contains("--ai-launch-tests")) { CheckAgentLaunchUi(); if (ShellProfiles.IsPowerShell7Available) CheckAgentLaunchUi("PowerShell7"); CheckAgentLaunchCore().GetAwaiter().GetResult(); return; }
@@ -111,6 +118,7 @@ internal static partial class Program
         if (Environment.GetCommandLineArgs().Contains("--skill-catalog-live")) { CheckLiveSkillCatalog().GetAwaiter().GetResult(); return; }
         if (Environment.GetCommandLineArgs().Contains("--skill-install-user")) { InstallUserSampleSkill().GetAwaiter().GetResult(); return; }
         UiText.Select(UiLanguage.English, persist: false);
+        CheckAdministratorWindow();
         CheckNet10Compatibility();
         CheckTerminalBell();
         CheckProxyManager();

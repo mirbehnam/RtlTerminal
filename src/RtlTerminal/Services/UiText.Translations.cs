@@ -3,6 +3,9 @@ namespace RtlTerminal;
 public sealed partial class UiText
 {
     private const string TranslationData = """
+Run as administrator|اجرا با دسترسی مدیر|تشغيل كمسؤول
+Open a new RTL Terminal window with administrator privileges|باز کردن پنجرهٔ جدید RTL Terminal با دسترسی مدیر|فتح نافذة RTL Terminal جديدة بصلاحيات المسؤول
+Could not open an administrator window. Please try again.|باز کردن پنجره با دسترسی مدیر ممکن نشد دوباره تلاش کنید|تعذر فتح نافذة بصلاحيات المسؤول حاول مرة أخرى
 Suggested tools|ابزارهای پیشنهادی|الأدوات المقترحة
 Optional media tools for AI workflows|ابزارهای اختیاری چندرسانه‌ای برای کار با هوش مصنوعی|أدوات وسائط اختيارية للعمل مع الذكاء الاصطناعي
 Install Windows App Installer (WinGet) to enable one-click downloads.|برای فعال‌شدن دانلود و نصب مستقیم Windows App Installer را نصب کنید|ثبّت Windows App Installer لتفعيل التنزيل والتثبيت المباشر

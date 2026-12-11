@@ -626,6 +626,26 @@ public partial class MainWindow : Window
         Close();
     }
 
+    private async void RunAsAdministratorMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (!RunAsAdministratorMenuItem.IsEnabled) return;
+        RunAsAdministratorMenuItem.IsEnabled = false;
+        try
+        {
+            var result = await Task.Run(() => ProcessPrivileges.OpenElevatedWindow());
+            if (result == ElevatedWindowResult.Failed && !_windowClosed)
+                UiText.Show(this, "Could not open an administrator window. Please try again.",
+                    "Run as administrator", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning("Administrator window: {0}", ex.GetType().Name);
+            if (!_windowClosed) UiText.Show(this, "Could not open an administrator window. Please try again.",
+                "Run as administrator", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally { RunAsAdministratorMenuItem.IsEnabled = true; }
+    }
+
     private void ExportSessionMenuItem_Click(
         object sender,
         RoutedEventArgs e)
