@@ -22,12 +22,14 @@ internal sealed class ToolInstallationService
     private readonly string root;
     private readonly Func<DownloadService> downloadFactory;
     private readonly string? cacheDirectory;
-    internal ToolInstallationService(ToolDetectionService? detection = null, string? root = null, Func<DownloadService>? downloadFactory = null, string? cacheDirectory = null)
+    private readonly Action<string[]> publishPaths;
+    internal ToolInstallationService(ToolDetectionService? detection = null, string? root = null, Func<DownloadService>? downloadFactory = null, string? cacheDirectory = null, Action<string[]>? publishPaths = null)
     {
         this.detection = detection ?? ToolDetectionService.Shared;
         this.root = root ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RtlTerminal", "Tools");
         this.downloadFactory = downloadFactory ?? (() => new());
         this.cacheDirectory = cacheDirectory;
+        this.publishPaths = publishPaths ?? (paths => DoctorPathRepair.AddAgentDirectories(paths.Select(path => (path, Path.GetDirectoryName(path)!)).ToArray(), prepend: true));
     }
     internal async Task<ToolInstallationPlan> PlanAsync(ToolDefinition tool, string environment, string workingDirectory,
         CancellationToken ct, bool preferPortable = false)
@@ -104,6 +106,8 @@ internal sealed class ToolInstallationService
                 progress?.Report(new("Installing"));
                 commandResult = await host(plan.Command, ct).ConfigureAwait(false);
                 cancelled = commandResult.Cancelled;
+                if (!cancelled && commandResult.ExitCode == 0)
+                    await Task.Run(DoctorToolProbe.RefreshWindowsProcessEnvironment, ct).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { cancelled = true; }
@@ -148,5 +152,7 @@ internal sealed class ToolInstallationService
             ct, new ForwardProgress(progress)).ConfigureAwait(false);
         progress?.Report(new("Extracting"));
         await PortableToolArchive.InstallAsync(artifact.Path, plan.Destination, ["ffmpeg.exe", "ffprobe.exe"], ct).ConfigureAwait(false);
+        progress?.Report(new("Publishing PATH"));
+        publishPaths([Path.Combine(plan.Destination, "bin", "ffmpeg.exe"), Path.Combine(plan.Destination, "bin", "ffprobe.exe")]);
     }
 }

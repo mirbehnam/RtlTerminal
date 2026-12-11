@@ -81,11 +81,15 @@ internal static partial class Program
                 Interlocked.Increment(ref network);
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(request.RequestUri!.AbsolutePath.EndsWith(".sha256") ? Encoding.ASCII.GetBytes(hash) : archiveBytes) });
             })));
-            var portableInstaller = new ToolInstallationService(portableDetection, portableRoot, Factory, Path.Combine(root, "artifact-cache"));
+            string[]? published = null;
+            var portableInstaller = new ToolInstallationService(portableDetection, portableRoot, Factory, Path.Combine(root, "artifact-cache"), paths => published = paths);
             var portablePlan = await portableInstaller.PlanAsync(ToolRegistry.Find("ffprobe")!, "Windows", root, default, preferPortable: true);
             var portable = await portableInstaller.InstallAsync(portablePlan, (_, _) => throw new Exception("Portable install created a command process."), null, default);
             if (!portable.Verified || network != 2 || !File.Exists(Path.Combine(portableBin, "ffmpeg.exe")) || !File.Exists(Path.Combine(portableBin, "ffprobe.exe")))
                 throw new Exception("Controlled portable installation did not verify both components from one archive.");
+            if (published is not { Length: 2 } || published.Any(path => !File.Exists(path)) ||
+                DoctorPathRepair.PrioritizeDirectories("C:\\old;C:\\new;C:\\keep", ["C:\\new"]) != "C:\\new;C:\\old;C:\\keep")
+                throw new Exception("Installed package PATH publication must include both executables and prioritize without duplicates.");
             var archive = Path.Combine(root, "unsafe.zip");
             foreach (var (name, attributes) in new[] { ("../escape.exe", 0), ("C:/escape.exe", 0), ("root/CON.txt", 0), ("root/link", unchecked((int)0xA0000000)) })
             {

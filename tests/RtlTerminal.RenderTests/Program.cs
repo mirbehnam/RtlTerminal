@@ -19,6 +19,18 @@ internal static partial class Program
     }
     private static void Run()
     {
+        if (Environment.GetCommandLineArgs().Contains("--probe-error-mode")) { Console.WriteLine(ProbeProcessLaunch.GetErrorMode()); return; }
+        if (Environment.GetCommandLineArgs().Contains("--native-probe-tests"))
+        {
+            var before = ProbeProcessLaunch.GetErrorMode();
+            var child = RtlTerminal.AI.DoctorToolProbe.RunProcessBoundedAsync(Environment.ProcessPath!, ["--probe-error-mode"], Environment.CurrentDirectory, default).GetAwaiter().GetResult();
+            if (child.Code != 0 || !uint.TryParse(child.Text.Trim(), out var mode) || (mode & 0x8003u) != 0x8003u || ProbeProcessLaunch.GetErrorMode() != before)
+                throw new Exception("Diagnostic child error-mode inheritance or parent restoration failed.");
+            Console.WriteLine("PASS native diagnostic error mode inherited; parent error mode restored");
+            var result = new RtlTerminal.AI.DoctorToolProbe(useSharedCache: false).ProbeAsync("ffprobe", "Windows", true, null, default).GetAwaiter().GetResult();
+            Console.WriteLine($"Live FFprobe: runnable={result.Runnable}; path={result.Path}; detail={result.Error ?? result.Version}");
+            return;
+        }
         if (Environment.GetCommandLineArgs().Contains("--tool-infrastructure-tests")) { CheckToolInfrastructure().GetAwaiter().GetResult(); return; }
         if (Environment.GetCommandLineArgs().Contains("--tool-installation-tests")) { CheckToolInstallations().GetAwaiter().GetResult(); CheckArtifactResume().GetAwaiter().GetResult(); return; }
         if (Environment.GetCommandLineArgs().Contains("--suggested-tools-ui-tests")) { CheckSuggestedToolsUi(); return; }

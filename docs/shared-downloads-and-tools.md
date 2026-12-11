@@ -60,8 +60,11 @@ their declared package dependencies, as disclosed in the preview.
 Portable FFmpeg installs under `%LocalAppData%/RtlTerminal/Tools/ffmpeg-distribution`.
 The ZIP is checked against Gyan's published SHA-256, extracted in staging with
 path/link/reserved-name/collision/size guards, and published without overwriting
-existing files. No system or user PATH is modified: Doctor recognizes its managed
-bin directory. Other programs may need an explicitly configured PATH.
+existing files. After publication its verified bin directory is prioritized in
+User PATH and RTL Terminal's process PATH through the existing backed-up Doctor
+PATH repair service. Machine PATH is unchanged. Newly launched children inherit
+the updated process PATH; already-running shells and agents retain their own
+environment and may need to be reopened. No commands are injected into active CLIs.
 
 Cross-process package leases prevent parallel FFmpeg/FFprobe installations. A
 second operation re-verifies the first one's result instead of reinstalling it.

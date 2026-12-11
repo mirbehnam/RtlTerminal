@@ -4,6 +4,8 @@ public sealed partial class UiText
 {
     private const string ToolTranslationData = """
 Diagnostics|عیب‌یابی|التشخيص
+Publishing PATH|ثبت مسیر در PATH|تسجيل المسار في PATH
+Required DLLs are missing. Reinstall the complete distribution; copying the executable alone is insufficient.|کتابخانه‌های DLL لازم موجود نیستند بستهٔ کامل را دوباره نصب کنید کپی کردن فایل اجرایی به‌تنهایی کافی نیست|مكتبات DLL المطلوبة مفقودة أعد تثبيت التوزيعة الكاملة نسخ الملف التنفيذي وحده لا يكفي
 Details|جزئیات|التفاصيل
 Official documentation|مستندات رسمی|الوثائق الرسمية
 Installation method|روش نصب|طريقة التثبيت

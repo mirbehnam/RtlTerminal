@@ -111,7 +111,7 @@ internal static partial class Program
             var hash = Convert.ToHexString(SHA256.HashData(archive));
             DownloadService Factory() => new(new HttpClient(new DownloadFixture((request, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             { Content = request.RequestUri!.AbsolutePath.EndsWith(".sha256") ? new ByteArrayContent(Encoding.ASCII.GetBytes(hash)) : new StreamContent(new SlowToolStream(archive)) }))));
-            var installer = new ToolInstallationService(directDetection, managed, Factory, Path.Combine(root, "download-cache"));
+            var installer = new ToolInstallationService(directDetection, managed, Factory, Path.Combine(root, "download-cache"), _ => { });
             viewDetection = directDetection; viewInstaller = installer;
             typeof(DoctorView).GetField("suggestedView", flags)!.SetValue(doctor, null); doctor.ShowSuggested(true);
             Await(tools!.LoadCachedAsync());

@@ -97,7 +97,7 @@ internal sealed class DoctorToolProbe
         using var process = new Process { StartInfo = start };
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(8));
-        process.Start();
+        ProbeProcessLaunch.Start(process);
 
         static async Task<string> ReadAsync(StreamReader reader, CancellationToken token)
         {
@@ -193,7 +193,9 @@ internal sealed class DoctorToolProbe
             var runnable = code == 0;
             bool? meets = minimumVersion is not null && ver is not null ? CompareVersions(ver, minimumVersion) is >= 0 : null;
             return new(normalized, displayName, environment, true, runnable, executable, ver, paths,
-                Error: runnable ? null : $"Exited with code {code}.", MeetsMinimumVersion: meets,
+                Error: runnable ? null : unchecked((uint)code) == 0xC0000135u
+                    ? "Required DLLs are missing. Reinstall the complete distribution; copying the executable alone is insufficient."
+                    : $"Exited with code {code}.", MeetsMinimumVersion: meets,
                 AccessDeniedPaths: deniedPaths.Length > 0 ? deniedPaths : null);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }

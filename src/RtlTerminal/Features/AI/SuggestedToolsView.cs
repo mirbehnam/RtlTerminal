@@ -71,14 +71,12 @@ internal sealed class SuggestedToolsView : UserControl, IDisposable
         rebuilding = true; root.Children.Clear(); root.RowDefinitions.Clear();
         foreach (var height in new[] { GridLength.Auto, GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star) }) root.RowDefinitions.Add(new RowDefinition { Height = height });
         var header = new StackPanel();
-        header.Children.Add(Text("Suggested tools", 20, true));
-        var subtitle = Text("Extend your AI agent capabilities"); subtitle.SetResourceReference(TextBlock.ForegroundProperty, "MutedForegroundBrush"); header.Children.Add(subtitle);
-        var row = new WrapPanel { Margin = new Thickness(0, 8, 0, 4) };
-        row.Children.Add(Text(environment, 12, true, literal: true));
+        var row = new WrapPanel { Margin = new Thickness(0, 0, 0, 2) };
+        row.Children.Add(Text("Suggested tools", 16, true));
         checkAll = Button("Check All Tools", CheckAllAsync); checkAll.IsEnabled = checking is null; checkAll.Margin = new Thickness(12, 0, 6, 4); row.Children.Add(checkAll);
         cancelChecks = Button("Stop", () => { checking?.Cancel(); return Task.CompletedTask; }); cancelChecks.Visibility = checking is null ? Visibility.Collapsed : Visibility.Visible; row.Children.Add(cancelChecks);
         header.Children.Add(row); header.Children.Add(counts); root.Children.Add(header);
-        var filters = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        var filters = new WrapPanel { Margin = new Thickness(0, 5, 0, 0) };
         foreach (var combo in new[] { categories, states })
         {
             combo.MinHeight = 30;
@@ -161,7 +159,7 @@ internal sealed class SuggestedToolsView : UserControl, IDisposable
         var state = observation?.State ?? ToolState.NotChecked;
         var complete = PackageVerified(tool);
         var partial = tool.Package.Components.Any(id => observations.GetValueOrDefault(id)?.Verified == true) &&
-            tool.Package.Components.Any(id => observations.GetValueOrDefault(id)?.State == ToolState.NotInstalled);
+            tool.Package.Components.Any(id => observations.GetValueOrDefault(id)?.State is ToolState.NotInstalled or ToolState.NotRunnable or ToolState.Unknown or ToolState.AccessDenied);
         var panel = new StackPanel();
         var top = new DockPanel { LastChildFill = true };
         var status = Text((complete ? "✓ " : partial ? "! " : "○ ") + UiText.Get(partial ? "Partial installation" :
@@ -199,7 +197,7 @@ internal sealed class SuggestedToolsView : UserControl, IDisposable
             }
             panel.Children.Add(components);
         }
-        var actions = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        var actions = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
         var busy = operations.ContainsKey(tool.Package.Id);
         if (!PackageVerified(tool) && environment == "Windows" && tool.CanInstallOnWindows && state is not (ToolState.AccessDenied or ToolState.Unknown))
         {
@@ -209,7 +207,7 @@ internal sealed class SuggestedToolsView : UserControl, IDisposable
         var recheck = Button("Recheck", () => CheckAsync(tool)); recheck.IsEnabled = !busy; actions.Children.Add(recheck);
         actions.Children.Add(Button("Official documentation", () => { Process.Start(new ProcessStartInfo(tool.Website) { UseShellExecute = true }); return Task.CompletedTask; }));
         panel.Children.Add(actions);
-        var details = new Expander { Header = UiText.Get("Details"), Margin = new Thickness(0, 5, 0, 0), IsExpanded = expanded.Contains(tool.Id) };
+        var details = new Expander { Header = UiText.Get("Details"), Margin = new Thickness(0, 1, 0, 0), IsExpanded = expanded.Contains(tool.Id) };
         details.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush");
         details.Expanded += (_, _) => { expanded.Add(tool.Id); details.Content ??= Details(tool, observation); };
         details.Collapsed += (_, _) => expanded.Remove(tool.Id);
@@ -222,12 +220,19 @@ internal sealed class SuggestedToolsView : UserControl, IDisposable
             foreach (var component in tool.Package.Components) progressViews[component] = (stage, bar);
             var cancel = Button("Cancel", () => { operations.GetValueOrDefault(tool.Package.Id)?.Cancel(); return Task.CompletedTask; }); cancel.HorizontalAlignment = HorizontalAlignment.Left; panel.Children.Add(cancel);
         }
-        var card = new Border { Tag = "Tool:" + tool.Id, Child = panel, Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 8), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) };
+        var card = new Border { Tag = "Tool:" + tool.Id, Child = panel, Padding = new Thickness(9, 7, 9, 7), Margin = new Thickness(0, 0, 0, 5), CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(1) };
         card.SetResourceReference(BackgroundProperty, "MenuBackgroundBrush"); card.SetResourceReference(BorderBrushProperty, "MenuBorderBrush"); return card;
     }
     private StackPanel Details(ToolDefinition tool, ToolObservation? observation)
     {
         var content = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+        foreach (var component in tool.Package.Components.Where(id => id != tool.Id))
+            if (observations.TryGetValue(component, out var companion))
+            {
+                content.Children.Add(Text((ToolRegistry.Find(component)?.Name ?? component) + ": " + UiText.Get(Label(companion.State)), literal: true));
+                foreach (var path in companion.Result.AllPaths) content.Children.Add(CopyableText.Create(path, toast, entireValue: true));
+                if (companion.Result.Error is not null) content.Children.Add(Text(companion.Result.Error));
+            }
         content.Children.Add(Text(tool.Publisher + " · " + tool.License, literal: true));
         content.Children.Add(Text(UiText.Get("Environment") + ": " + environment + " · " + UiText.Get("Installation provenance") + ": " + UiText.Get("Unknown"), literal: true));
         if (observation is not null)

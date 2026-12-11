@@ -84,8 +84,7 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
 
         var root = new Grid
         {
-            Margin = new Thickness(12, 20, 12, 24),
-            MaxWidth = 1050,
+            Margin = new Thickness(12, 10, 12, 10),
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
         foreach (var height in new[] { GridLength.Auto, GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star) })
@@ -145,7 +144,7 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
 
 
         var titleStack = new StackPanel();
-        titleStack.Children.Add(MakeText("AI Setup Doctor", 24, bold: true));
+        titleStack.Children.Add(MakeText("AI Setup Doctor", 21, bold: true));
         var subtitle = MakeText("Diagnose runtimes, PATH, WSL, proxies, configs, and AI agent readiness", 12.5);
         subtitle.SetResourceReference(ForegroundProperty, "MutedForegroundBrush");
         subtitle.Margin = new Thickness(0, 2, 12, 0);
@@ -183,7 +182,7 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
     private Border BuildMetricCard(string title, TextBlock count, string palette, string borderKey, string geometry, bool circle)
     {
         var card = new Border { Tag = "DoctorMetric:" + title, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
-            Padding = new Thickness(11, 10, 11, 10), Margin = new Thickness(4, 0, 4, 0), MinHeight = 72 };
+            Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(4, 0, 4, 0), MinHeight = 58 };
         card.SetResourceReference(BackgroundProperty, palette + "Brush");
         card.SetResourceReference(BorderBrushProperty, borderKey);
         var grid = new Grid();
@@ -203,7 +202,7 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
         var text = new StackPanel { Margin = new Thickness(8, 0, 0, 0) }; Grid.SetColumn(text, 1);
         var label = MakeText(title, 12, bold: true); label.TextWrapping = TextWrapping.NoWrap; label.TextTrimming = TextTrimming.CharacterEllipsis;
         text.Children.Add(label);
-        count.Text = "\u2014"; count.FontSize = 25; count.FontWeight = FontWeights.Normal;
+        count.Text = "\u2014"; count.FontSize = 22; count.FontWeight = FontWeights.Normal;
         count.Margin = new Thickness(0, 2, 0, 0); count.FlowDirection = FlowDirection.LeftToRight;
         count.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush"); text.Children.Add(count);
         grid.Children.Add(text); card.Child = grid;
