@@ -112,71 +112,34 @@ regression assertion. The tab's shell is rendered before async initialization.
 
 ## Installation support and official evidence
 
-Click **Install** on a card or in Details. A compact owned dialog asks **Current project**
-or **Global**. The project is the Windows terminal's working directory captured
-when opening the library (also refreshed when reopening its menu from a terminal).
-Project mode chooses one installed agent. Global mode shows one checkbox for each
-supported installed agent, initially selected; Select all/Deselect all are available.
-Only checked agents are modified. Discovery reuses the
-shared `AgentManager` cache and runs only on explicit dialog use, never Discover
-startup. Recent executable verification is reused, and the path is checked again
-before writing. Each selected target reports its own verified result; failures do
-not masquerade as success for the whole selection.
-Verified pinned file bytes are reused across the selected agents within that one
-batch, avoiding repeated downloads; each destination is still verified independently.
-The dialog stays modeless so an interactive package-manager terminal remains usable.
-Required/optional tools are checked asynchronously through the same reviewed registry,
-detector and cache as Doctor. Missing required tools with install providers are selected
-by default; optional tools are not. A second confirmation shows the actual tool plan
-and skill destinations. No dependency is installed before that confirmation.
+Click **Install** on a card or in Details. Choose **Global** or **Current project**.
+No agent selection or installed-agent prerequisite is involved. Reviewed Windows
+paths are prepared for supported agents even before those agents are installed.
+Custom/unknown configuration roots are conservatively omitted rather than guessed.
+The dialog lists destinations for information; a green check means verified installed
+bytes, not runtime compatibility. Documented incompatibility still excludes a target.
 
-`SkillDependencyInstaller` only coordinates existing `ToolInstallationService` plans;
-it does not download tools, discover executables or generate commands independently.
-Package-manager plans use the existing real ConPTY terminal host. Direct verified
-FFmpeg downloads and skill byte transfers use the shared downloader with their own
-origin/integrity policies. FFmpeg/FFprobe share one selected package/install operation
-and remain independently verified. Fixed footer progress and Cancel remain accessible
-while scrolling. Required missing, outdated or unknown requirements block skill files;
-there is no unsafe override. Missing package managers/prerequisites require explicit
-separate repair; dependencies of dependencies are not silently installed.
+Shared `.agents/skills` roots are covered alongside dedicated Claude, OpenCode, MiMo
+and Antigravity roots. Antigravity includes both the retained legacy CLI root and
+`~/.gemini/config/skills`. The existing cross-process inventory/ownership mechanism
+prevents duplicate writes to shared physical destinations. Verified pinned bytes
+are reused across the entire batch. No symlink or junction is created.
 
-Codex/Antigravity project targets can share `.agents/skills`. The first managed copy
-is fully verified before adding another agent ownership record; no unmanaged folder
-is adopted. Removing one association retains the files for other owners; only removal
-of the final verified owner removes the directory. Repeated confirmed installations
-verify an existing matching record rather than overwriting it.
+Required/optional tools still use the same reviewed registry, shared detector and
+installation providers as Doctor, with explicit confirmation and real terminal output.
+The dialog is modeless so an interactive package-manager terminal remains usable.
+Missing, outdated or unknown required dependencies block skill files. No recursive
+or unapproved dependency installation is performed.
 
-See [dependency integration and validation](skill-dependency-installation.md) for
-provider limitations, cache synchronization and actual dialog captures.
+Installed groups by stable skill ID plus source identity, presenting one card across
+agents, revisions, scopes and projects. Existing records are read without a destructive
+migration. Each recorded destination is checked asynchronously with bounded concurrency;
+missing/modified copies and missing expected destinations are reported. One Uninstall
+confirms all registered paths/scopes, processes independent destinations, preserves local
+edits/unmanaged files, and reports partial removal. Shared dependencies are never removed.
 
-| Agent | User skill root | Official documentation |
-| --- | --- | --- |
-| Codex | `~/.agents/skills/<name>` | [Local skill discovery](https://developers.openai.com/codex/skills/) |
-| Claude Code | `~/.claude/skills/<name>` | [Personal skills](https://code.claude.com/docs/en/skills) |
-| OpenCode | `~/.config/opencode/skills/<name>` | [Global sources](https://opencode.ai/docs/skills/) |
-| MiMo Code | `%LOCALAPPDATA%/mimocode/skills/<name>` | [Official skill roots and Windows XDG locations](https://github.com/XiaomiMiMo/MiMo-Code#skills) |
-| Antigravity CLI | `~/.gemini/antigravity-cli/skills/<name>` | [Documented CLI-compatible discovery root](https://antigravity.google/docs/skills/) |
-
-Project roots are `.agents/skills` for Codex/Antigravity, `.claude/skills` for Claude,
-`.opencode/skills` for OpenCode and `.mimocode/skills` for MiMo, beneath the captured
-directory. A Project record persists that directory independently of Global/User
-records, so uninstall validates the exact original scope. UNC/WSL paths and drive
-roots are refused. Project files outside the managed child are never deleted.
-
-After a verified installation, the card shows a green check and a red **Uninstall**
-action. That dialog lists only managed Global or current-project copies and lets
-the user choose which ones to remove. A locally changed skill remains protected.
-
-Custom `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `XDG_CONFIG_HOME` or `MIMOCODE_HOME` configurations are
-conservatively excluded by their respective adapter until their effective paths
-can be supported safely. MiMo and Antigravity have explicit documented adapters,
-not aliases inferred from another agent. WSL is an explicit environment
-field, but installation is unsupported; opening the library never starts WSL.
-
-An installation adapter is **not** a runtime compatibility claim. Metadata for
-`openai-codex`/`claude-code` is mapped to the application's actual agent IDs; missing
-claims remain Unknown, separate from Incompatible. No agent executes a skill as a
-compatibility test. Supporting the Agent Skills standard does not verify each skill.
+See [universal installation report and native captures](skill-universal-installation.md)
+and [shared dependency architecture](skill-dependency-installation.md).
 
 ## Safe managed files
 
@@ -192,8 +155,9 @@ dependencies use reviewed local tool providers, never remote catalog commands.
 Skill limits: 2,048 manifest entries, 8 MiB/file and 64 MiB/tree. Unsupported links,
 submodules, external path references, Windows reserved names, traversal, absolute
 paths, junction/reparse ancestors and case-insensitive collisions are refused.
-License notices outside the skill root require manual installation instead of
-silently omitting those notices. Existing destinations are never overwritten or
+A license outside the skill root is fetched from the same pinned repository commit,
+checked against the catalog evidence hash and preserved as `.rtl-upstream-license`
+in the owned verification manifest. Textual external references are not fetched or run. Existing destinations are never overwritten or
 adopted. Credentials, keys and authentication settings are not read or stored.
 
 Removal re-reads the inventory under an exclusive cross-process file lock, validates

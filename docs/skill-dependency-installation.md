@@ -1,9 +1,10 @@
 # Skill installation and shared dependency management
 
-Open AI > Skill Library > Install. Choose Current project (one agent) or Global
-(eligible installed Windows agents, selected initially). Review compatibility,
-destination paths and managed installation status. Unknown compatibility is a warning,
-not a verified claim. Invalid project paths and unsupported targets are not offered.
+Current policy: [Universal installation](skill-universal-installation.md). Choose
+Current project or Global; all supported reviewed destinations are automatic, regardless
+of installed agent executables. There is no per-agent selection. Unknown compatibility
+is retained in Details, not presented as incompatibility. The shared dependency workflow
+below remains in use.
 
 Required and optional requirements use the existing catalog-ID allowlist and shared
 `ToolRegistry`/`ToolDetectionService` through `SkillRequirementService`. Installed,

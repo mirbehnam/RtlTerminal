@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
   <img src="RtlTerminal.png" width="112" height="112" alt="Rtl Terminal logo">
   <h1>Rtl Terminal</h1>
   <p>A Windows terminal built for Persian, Arabic and mixed-direction text.</p>
@@ -47,7 +47,7 @@ Download `RtlTerminal-Setup-…-x64.exe` from the [latest release](https://githu
 
 ### Features
 
-- **Skill Library.** Open **AI → Skill Library** to search the verified native catalog offline, inspect skills and packs, and choose Windows project/global installation targets. Review required/optional tools and install supported dependencies through the shared Doctor providers, with explicit confirmation and verified results. No Skills work runs at startup. [Guide, safety limits and screenshots](docs/skill-library.md).
+- **Skill Library.** Open **AI → Skill Library** to search the verified native catalog offline, inspect skills and packs, and choose Global or Current Project for universal installation across supported agent paths, with one inventory card and one managed uninstall action per skill. Review required/optional tools and install supported dependencies through the shared Doctor providers, with explicit confirmation and verified results. No Skills work runs at startup. [Guide, safety limits and screenshots](docs/skill-library.md).
 - **AI Agents.** Manage coding CLIs under **AI → Agents**, or use **AI → Launch Agent** to start an installed agent in a suitable terminal. Cached results appear first; discovery stays off the startup path. [Details and supported methods](docs/ai-agents.md).
 - **Suggested Tools.** Browse optional tools inside AI Setup Doctor, check them on demand, and review supported installations. FFmpeg and FFprobe share one download with independent verification. [Tools, download infrastructure and limitations](docs/shared-downloads-and-tools.md).
 - **Quick Input.** Write multiline text with image/file tokens in a native editor using `Ctrl+Shift+Space`; Insert or Send to the captured pane, with in-memory drafts and safe-paste checks. [Guide](docs/quick-input.md).
