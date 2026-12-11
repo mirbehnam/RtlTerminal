@@ -141,11 +141,6 @@ internal static class VoiceDownloads
     internal static Task<bool> MatchesAsync(VoiceAsset asset, string path, CancellationToken cancellation) =>
         MatchesAsync(path, asset.Size, asset.Sha256, cancellation);
 
-    internal static async Task<bool> MatchesAsync(string path, long size, string sha256, CancellationToken cancellation)
-    {
-        await using var file = File.OpenRead(path);
-        return file.Length == size &&
-            Convert.ToHexString(await SHA256.HashDataAsync(file, cancellation))
-                .Equals(sha256, StringComparison.OrdinalIgnoreCase);
-    }
+    internal static Task<bool> MatchesAsync(string path, long size, string sha256, CancellationToken cancellation) =>
+        Downloads.DownloadIntegrity.MatchesAsync(path, size, sha256, cancellation);
 }

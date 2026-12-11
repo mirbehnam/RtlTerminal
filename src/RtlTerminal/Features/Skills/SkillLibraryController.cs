@@ -20,6 +20,7 @@ internal sealed class SkillLibraryController : IDisposable
         (r.Scope == "User" || string.Equals(r.ProjectDirectory, project, StringComparison.OrdinalIgnoreCase))).ToArray();
     internal readonly Dictionary<string, SkillRequirementResult[]> Requirements = [];
     private readonly HashSet<string> checkingRequirements = [];
+    private readonly Dictionary<string, (DateTimeOffset At, string Fingerprint, long Generation)> requirementCache = [];
     private bool checkingAgents;
     private readonly SkillRequirementService requirements = new();
     internal bool Busy { get; private set; }
@@ -131,8 +132,19 @@ internal sealed class SkillLibraryController : IDisposable
     internal async Task CheckRequirementsAsync(SkillEntry entry, string? project)
     {
         var key = entry.Id + "|" + project;
-        if (Requirements.ContainsKey(key) || !checkingRequirements.Add(key)) return;
-        try { var result = await Task.Run(() => requirements.CheckAsync(entry, project, Token), Token); if (!disposed) Requirements[key] = result; }
+        if (!checkingRequirements.Add(key)) return;
+        try
+        {
+            var fingerprint = await Task.Run(() => entry.Data.GetRawText() + "|" + TerminalCommandEnvironment.PathIdentity(TerminalCommandEnvironment.EffectivePath), Token);
+            if (Requirements.ContainsKey(key) && requirementCache.TryGetValue(key, out var cached) &&
+                cached.Fingerprint == fingerprint && cached.Generation == Tools.ToolDetectionService.Generation && DateTimeOffset.UtcNow - cached.At < TimeSpan.FromMinutes(2)) return;
+            var result = await Task.Run(() => requirements.CheckAsync(entry, project, Token), Token);
+            if (!disposed)
+            {
+                Requirements[key] = result;
+                requirementCache[key] = (DateTimeOffset.UtcNow, fingerprint, Tools.ToolDetectionService.Generation);
+            }
+        }
         catch (OperationCanceledException) { }
         catch (Exception ex) { Fail(ex); }
         finally { checkingRequirements.Remove(key); Notify(); }

@@ -3,11 +3,11 @@
 Status: implementation in progress. Only verified work is checked.
 
 - [x] Audit Doctor, Skills, command hosting, downloads, theme and tests; capture baseline.
-- [ ] Verify upstream tool identities, installation methods and catalog dependency IDs.
-- [ ] Central lazy tool/package registry, evidence and environment contracts.
-- [ ] Shared bounded detection, context cache and requirement integration.
-- [ ] Feature-independent streaming/metadata downloads, security and integrity.
-- [ ] Bounded artifact cache, atomic writes, cancellation and single-flight.
+- [x] Verify upstream tool identities, installation methods and catalog dependency IDs.
+- [x] Central lazy tool/package registry, evidence and environment contracts.
+- [x] Shared bounded detection, context cache and requirement integration.
+- [x] Feature-independent streaming/metadata downloads, security and integrity.
+- [x] Bounded artifact cache, atomic writes, cancellation and single-flight.
 - [ ] Installation providers, previews, package coordination and independent verification.
 - [ ] FFmpeg/FFprobe and uv/uvx package components.
 - [ ] Dedicated Suggested Tools view, filters, search and on-demand checks.
@@ -31,3 +31,12 @@ Decisions and constraints:
   are present; ImageMagick is a reviewed local mapping, not a guessed remote command.
 - WinGet identities were checked against Microsoft's manifest directories. Some
   directories also contain subpackages; only the exact reviewed IDs are used.
+- Core fixtures pass: registry IDs/categories, independent FFprobe, PATH/file-stamp
+  invalidation, shared persistent detection, single-flight transfers, HTTPS/origins,
+  rejected redirects, bounds, SHA-256, corrupt artifact recovery, rate limits,
+  deadlines, independent cancellation and leased cache cleanup.
+- Existing Doctor, Skill Library and Voice regression suites pass after shared
+  detector/transport/integrity integration. Additional resume, archive and UI cases
+  remain in the test stage below; no installation acceptance is claimed yet.
+- User refinement: show FFmpeg/FFprobe in one package card and download/install once,
+  while retaining separate executable observations and verification.

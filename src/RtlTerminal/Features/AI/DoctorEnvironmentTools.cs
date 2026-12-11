@@ -46,19 +46,21 @@ internal sealed class DoctorToolProbe
     private readonly Func<string?> effectivePathProvider;
     private readonly bool includeStandardDirectories;
     private readonly Func<string, DirectoryAccessState> directoryProbe;
+    private readonly bool useSharedCache;
 
     internal DoctorToolProbe(
         Func<string, string[], string, CancellationToken, Task<(int Code, string Text, bool TimedOut)>>? runner = null,
         Func<string?>? processPathProvider = null,
         Func<string?>? effectivePathProvider = null,
         bool includeStandardDirectories = true,
-        Func<string, DirectoryAccessState>? directoryProbe = null)
+        Func<string, DirectoryAccessState>? directoryProbe = null, bool useSharedCache = true)
     {
         this.runner = runner ?? RunProcessBoundedAsync;
         this.processPathProvider = processPathProvider ?? (() => Environment.GetEnvironmentVariable("PATH"));
         this.effectivePathProvider = effectivePathProvider ?? (() => TerminalCommandEnvironment.EffectivePath);
         this.includeStandardDirectories = includeStandardDirectories;
         this.directoryProbe = directoryProbe ?? ProbeDirectoryState;
+        this.useSharedCache = useSharedCache && runner is null && processPathProvider is null && effectivePathProvider is null && directoryProbe is null;
     }
 
     internal static async Task<(int Code, string Text, bool TimedOut)> RunProcessBoundedAsync(
@@ -128,7 +130,11 @@ internal sealed class DoctorToolProbe
         }
     }
 
-    internal async Task<DoctorToolProbeResult> ProbeAsync(
+    internal Task<DoctorToolProbeResult> ProbeAsync(string toolId, string environment, bool runProcessProbe, string? minimumVersion, CancellationToken ct) =>
+        useSharedCache ? Tools.ToolDetectionService.Shared.ProbeAsync(toolId, environment, runProcessProbe, minimumVersion, ct) :
+            ProbeCoreAsync(toolId, environment, runProcessProbe, minimumVersion, ct);
+
+    private async Task<DoctorToolProbeResult> ProbeCoreAsync(
         string toolId,
         string environment,
         bool runProcessProbe,
@@ -136,6 +142,8 @@ internal sealed class DoctorToolProbe
         CancellationToken ct)
     {
         var normalized = toolId.ToLowerInvariant();
+        if (!Regex.IsMatch(normalized, "^[a-z0-9._-]{1,64}$", RegexOptions.CultureInvariant))
+            throw new ArgumentException("Invalid tool identifier.");
         if (environment != "Windows")
             return await ProbeWslToolAsync(normalized, environment, runProcessProbe, minimumVersion, ct).ConfigureAwait(false);
 
@@ -207,7 +215,7 @@ internal sealed class DoctorToolProbe
             "python" => "python3",
             "gitbash" => "bash",
             "pwsh" => "pwsh",
-            _ => toolId
+            _ => Tools.ToolRegistry.Find(toolId)?.Executables[0] ?? toolId
         };
         var wsl = WslProfiles.Executable;
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -220,14 +228,13 @@ internal sealed class DoctorToolProbe
             if (locate.Code != 0 || path == "__RTL_MISSING__" || !path.StartsWith('/') || path.Any(char.IsControl))
                 return new(toolId, displayName, distro, false, false, null, null, []);
 
-            var verArgs = toolId is "npm" or "node" or "bun" or "git" or "python" or "curl" or "bash" or "zsh"
-                ? new[] { "--distribution", distro, "--exec", path, "--version" }
-                : new[] { "--distribution", distro, "--exec", path, "--version" };
+            var verArgs = new[] { "--distribution", distro, "--exec", path }
+                .Concat(Tools.ToolRegistry.Find(toolId)?.VersionArguments ?? ["--version"]).ToArray();
             var verProbe = await runner(wsl, verArgs, home, ct).ConfigureAwait(false);
             if (verProbe.TimedOut)
                 return new(toolId, displayName, distro, true, false, path, null, [path], TimedOut: true, Error: "Version probe timed out.");
             var ver = ExtractVersion(verProbe.Text);
-            var runnable = verProbe.Code == 0 || !string.IsNullOrEmpty(ver);
+            var runnable = verProbe.Code == 0;
             bool? meets = minimumVersion is not null && ver is not null ? CompareVersions(ver, minimumVersion) is >= 0 : null;
             return new(toolId, displayName, distro, true, runnable, path, ver, [path],
                 Error: runnable ? null : $"Exited with code {verProbe.Code}.", MeetsMinimumVersion: meets);
@@ -247,6 +254,7 @@ internal sealed class DoctorToolProbe
         var prog = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         var prog86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
         var system = Environment.SystemDirectory;
+        var definition = Tools.ToolRegistry.Find(toolId);
 
         string[] extraDirs = toolId switch
         {
@@ -265,6 +273,11 @@ internal sealed class DoctorToolProbe
             "curl" => [system],
             _ => []
         };
+        if (definition is not null)
+            extraDirs = [.. extraDirs, Path.Combine(local, "RtlTerminal", "Tools", definition.Package.Id, "bin"),
+                Path.Combine(local, "Microsoft", "WinGet", "Links"), Path.Combine(home, "scoop", "shims"),
+                Path.Combine(appData, "npm"), Path.Combine(home, ".local", "bin"),
+                .. definition.Id switch { "7zip" => new[] { Path.Combine(prog, "7-Zip") }, "libreoffice" => new[] { Path.Combine(prog, "LibreOffice", "program") }, _ => Array.Empty<string>() }];
 
         if (toolId == "pwsh")
         {
@@ -305,6 +318,13 @@ internal sealed class DoctorToolProbe
             return ("Python", list, ["--version"], pyDenied.Concat(launcherDenied).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
         }
 
+        if (definition is not null)
+        {
+            var extensions = definition.Id == "libreoffice" ? new[] { ".com", ".exe" } : new[] { ".exe", ".cmd", ".bat" };
+            var all = definition.Executables.Select(command => FindInPathAndExtras(command, extensions, extraDirs)).ToArray();
+            return (definition.Name, all.SelectMany(p => p.Paths).Distinct(StringComparer.OrdinalIgnoreCase).Where(p => !IsWindowsAppsStoreAlias(p)).ToArray(),
+                definition.VersionArguments, all.SelectMany(p => p.DeniedPaths).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
+        }
         var (name, cmd, exts, args) = toolId switch
         {
             "node" => ("Node.js", "node", new[] { ".exe" }, new[] { "--version" }),

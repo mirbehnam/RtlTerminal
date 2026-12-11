@@ -17,13 +17,6 @@ internal sealed class SkillRequirementService
         var toolProbe = probe ?? new();
         this.probe = testProbe ?? ((tool, run, minimum, ct) => toolProbe.ProbeAsync(tool, "Windows", run, minimum, ct));
     }
-    private static readonly Dictionary<string, string> tools = new(StringComparer.Ordinal)
-    {
-        ["runtime/python"] = "python", ["runtime/node"] = "node", ["runtime/npm"] = "npm", ["runtime/git"] = "git",
-        ["runtime/pnpm"] = "pnpm", ["runtime/uv"] = "uv", ["system-tool/ffmpeg"] = "ffmpeg", ["system-tool/ffprobe"] = "ffprobe",
-        ["system-tool/libreoffice"] = "soffice", ["system-tool/imagemagick"] = "magick",
-        ["cli/agent-browser"] = "agent-browser", ["cli/agent-desktop"] = "agent-desktop", ["cli/hyperframes"] = "hyperframes", ["cli/playwright-cli"] = "playwright-cli"
-    };
     private static readonly string[] pythonPackages = ["anthropic", "markitdown", "mcp", "openai", "openpyxl", "pandas", "pdfplumber", "playwright", "pypdf", "reportlab"];
     private static readonly string[] nodePackages = ["docx", "pptxgenjs", "react-icons"];
     internal async Task<SkillRequirementResult[]> CheckAsync(SkillEntry entry, string? project, CancellationToken ct)
@@ -37,8 +30,9 @@ internal sealed class SkillRequirementService
             SkillRequirementState state; string detail;
             try
             {
-                if (tools.TryGetValue(id, out var tool))
+                if (Tools.ToolRegistry.ForDependency(id) is { } definition)
                 {
+                    var tool = definition.Executables[0];
                     var minimum = Minimum(constraint);
                     var found = await probe(tool, true, minimum, ct).ConfigureAwait(false);
                     state = found.AccessDenied || found.TimedOut || found.Found && !found.Runnable ? SkillRequirementState.Unknown : !found.Found ? SkillRequirementState.Missing :

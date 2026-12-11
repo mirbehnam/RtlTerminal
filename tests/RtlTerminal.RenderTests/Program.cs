@@ -19,6 +19,7 @@ internal static partial class Program
     }
     private static void Run()
     {
+        if (Environment.GetCommandLineArgs().Contains("--tool-infrastructure-tests")) { CheckToolInfrastructure().GetAwaiter().GetResult(); return; }
         if (Environment.GetCommandLineArgs().Contains("--administrator-window-tests")) { CheckAdministratorWindow(); return; }
         if (Environment.GetCommandLineArgs().Contains("--live-pane-tests"))
         {
