@@ -46,7 +46,8 @@ internal sealed class SkillDependencyInstaller
         {
             ct.ThrowIfCancellationRequested();
             var result = await tools.InstallAsync(installation, host, progress, ct).ConfigureAwait(false);
-            if (!result.Verified || result.Cancelled) throw new IOException("Dependency installation was not verified. Skill files have not been installed.");
+            if (result.Cancelled) throw new OperationCanceledException(ct);
+            if (!result.Verified) throw new IOException("Dependency installation was not verified. Skill files have not been installed.");
         }
         var remaining = await CheckAsync(entry, project, ct).ConfigureAwait(false);
         if (remaining.Any(o => !o.Requirement.Optional && o.Requirement.State != SkillRequirementState.Passed))

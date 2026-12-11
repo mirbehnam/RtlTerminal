@@ -56,6 +56,7 @@ internal sealed class SkillInstallDialog : Window
         var heading = new DockPanel();
         var icon = new System.Windows.Shapes.Path { Data = Geometry.Parse("M2,2 L14,2 14,17 2,17 Z M5,6 L11,6 M5,10 L11,10"), Width = 18, Height = 22, Stretch = Stretch.Uniform, StrokeThickness = 1.5, Margin = new Thickness(0, 0, 10, 5) };
         icon.SetResourceReference(System.Windows.Shapes.Path.StrokeProperty, "AccentBrush"); heading.Children.Add(icon); heading.Children.Add(Label(Title, 21, true));
+        heading.MouseLeftButtonDown += (_, e) => { if (e.ClickCount == 1) DragMove(); };
         body.Children.Add(heading); body.Children.Add(Label(entry.DisplayName, 15, true));
         body.Children.Add(Label(entry.Publisher, 11));
         if (!uninstall)
@@ -116,6 +117,7 @@ internal sealed class SkillInstallDialog : Window
         var contextProject = projectOption.IsChecked == true ? project : null;
         var result = await Task.Run(() => dependencyInstaller.CheckAsync(entry, contextProject, operationStop.Token), operationStop.Token);
         if (closed || generation != requirementGeneration) return;
+        if (contextProject != (projectOption.IsChecked == true ? project : null)) { await RefreshDependenciesAsync(); return; }
         dependencies.Children.Clear(); dependencyChoices.Clear();
         var packages = new HashSet<string>();
         foreach (var optional in new[] { false, true })
@@ -124,13 +126,14 @@ internal sealed class SkillInstallDialog : Window
             foreach (var option in result.Where(o => o.Requirement.Optional == optional))
             {
                 var passed = option.Requirement.State == SkillRequirementState.Passed;
-                var text = Label((passed ? "✓ " : "○ ") + option.Requirement.Name + " · " + UiText.Get(option.Requirement.State.ToString()) + " · " + option.Requirement.Detail, 11);
+                var state = option.Requirement.State;
+                var text = Label((passed ? "✓ " : state is SkillRequirementState.Missing or SkillRequirementState.Outdated ? "✕ " : "? ") + option.Requirement.Name + " · " + UiText.Get(passed ? "Installed" : state == SkillRequirementState.Missing ? "Not installed" : state.ToString()) + " · " + option.Requirement.Detail, 11);
                 if (passed) text.SetResourceReference(TextBlock.ForegroundProperty, "AiInstalledBadgeForegroundBrush");
                 else text.SetResourceReference(TextBlock.ForegroundProperty, option.Requirement.State is SkillRequirementState.Missing or SkillRequirementState.Outdated ? "AiFailedBadgeForegroundBrush" : "AiAbsentBadgeForegroundBrush");
                 dependencies.Children.Add(text);
                 if (option.CanInstall && packages.Add(option.PackageIdentity))
                 {
-                    var check = new CheckBox { Content = UiText.Get("Install") + " · " + option.Tool!.Name, IsChecked = !optional, Margin = new Thickness(0, 2, 0, 5) };
+                    var check = new CheckBox { Content = UiText.Get("Install") + " · " + option.Tool!.Name, IsChecked = !optional, IsEnabled = !running, Margin = new Thickness(0, 2, 0, 5) };
                     check.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush");
                     check.Checked += (_, _) => { preparedPlan = null; action.Content = UiText.Get("Install"); }; check.Unchecked += (_, _) => { preparedPlan = null; action.Content = UiText.Get("Install"); };
                     dependencyChoices[option.Requirement.Id] = check; dependencies.Children.Add(check);
@@ -140,7 +143,11 @@ internal sealed class SkillInstallDialog : Window
                 else if (!passed && option.Tool is { } tool && !option.CanInstall)
                 {
                     var link = new Button { Content = UiText.Get("Official documentation"), ToolTip = tool.Website };
-                    link.Click += (_, _) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(tool.Website) { UseShellExecute = true }); dependencies.Children.Add(link);
+                    link.Click += (_, _) =>
+                    {
+                        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(tool.Website) { UseShellExecute = true }); }
+                        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Skill dependency documentation: {0}", ex.GetType().Name); status.Text = UiText.Get("Could not open official documentation"); }
+                    }; dependencies.Children.Add(link);
                 }
                 else if (!passed) dependencies.Children.Add(Label("Manual verification or installation required", 10));
             }
@@ -152,9 +159,10 @@ internal sealed class SkillInstallDialog : Window
         if (initializing || running || closed || preparing) return;
         var generation = ++scopeGeneration;
         requirementsReady = false; status.Text = UiText.Get("Checking requirements..."); UpdateAction();
-        try { await RefreshDependenciesAsync(); }
+        var succeeded = false;
+        try { await RefreshDependenciesAsync(); succeeded = true; }
         catch (Exception ex) { if (!closed) status.Text = ex.Message; }
-        finally { if (generation == scopeGeneration) { requirementsReady = true; if (!closed) BuildRows(); } }
+        finally { if (generation == scopeGeneration) { requirementsReady = succeeded; if (!closed) { if (succeeded) BuildRows(); else UpdateAction(); } } }
     }
     private static Style ScopeStyle()
     {
@@ -214,9 +222,13 @@ internal sealed class SkillInstallDialog : Window
         var heading = new DockPanel();
         var icon = new System.Windows.Shapes.Path { Data = Geometry.Parse("M1,1 L5,5 1,9 M7,9 L13,9"), Width = 14, Height = 12, Stretch = Stretch.Uniform, StrokeThickness = 1.4, Margin = new Thickness(0, 0, 7, 4) };
         icon.SetResourceReference(System.Windows.Shapes.Path.StrokeProperty, "MutedForegroundBrush"); heading.Children.Add(icon);
+        var compatibility = Label("Windows · " + UiText.Get(entry.Compatibility(id)), 10);
+        compatibility.ToolTip = entry.Compatibility(id) == "unknown" ? UiText.Get("Compatibility has not been verified") : UiText.Get(entry.Compatibility(id));
+        if (entry.Compatibility(id) == "unknown") compatibility.SetResourceReference(TextBlock.ForegroundProperty, "AiAbsentBadgeForegroundBrush");
+        DockPanel.SetDock(compatibility, Dock.Right); heading.Children.Add(compatibility);
         var agentName = Label(name, 13, true); agentName.FlowDirection = FlowDirection.LeftToRight; heading.Children.Add(agentName); body.Children.Add(heading);
-        body.Children.Add(Label("Windows · " + UiText.Get(entry.Compatibility(id)) + (entry.Compatibility(id) == "unknown" ? " · " + UiText.Get("Compatibility has not been verified") : ""), 11));
-        var pathText = Label(path, 10); pathText.FlowDirection = FlowDirection.LeftToRight; body.Children.Add(pathText);
+        var pathText = Label(path, 10); pathText.FlowDirection = FlowDirection.LeftToRight;
+        pathText.TextWrapping = TextWrapping.NoWrap; pathText.TextTrimming = TextTrimming.CharacterEllipsis; pathText.ToolTip = path; body.Children.Add(pathText);
         if (controller.InstalledFor(entry, project).Any(r => string.Equals(r.Destination, path, StringComparison.OrdinalIgnoreCase))) body.Children.Add(Label("Already installed", 11));
         ToggleButton toggle = radio ? new RadioButton { GroupName = "ProjectAgent" } : new CheckBox();
         toggle.Content = body; toggle.IsChecked = selected; toggle.IsEnabled = supported; toggle.Margin = new Thickness(0, 4, 0, 5); toggle.VerticalContentAlignment = VerticalAlignment.Center;
@@ -297,6 +309,7 @@ internal sealed class SkillInstallDialog : Window
                         progressBar.IsIndeterminate = p.Download?.Percentage is null;
                         if (p.Download?.Percentage is { } percent) progressBar.Value = percent;
                     }), operationStop.Token);
+                await RefreshDependenciesAsync();
                 var targets = chosen.Select(id => globalOption.IsChecked == true ? controller.Targets.Single(t => t.AgentId == id) : controller.ProjectTarget(id, project!)!).ToArray();
                 foreach (var result in await controller.InstallManyAsync(entry, targets, operationStop.Token)) if (result.Success) successful.Add(result.Target.AgentId);
             }
@@ -307,7 +320,7 @@ internal sealed class SkillInstallDialog : Window
                 ((TextBlock)toggle.Content).SetResourceReference(TextBlock.ForegroundProperty, successful.Contains(id) ? "AiInstalledBadgeForegroundBrush" : "AiFailedBadgeForegroundBrush");
                 toggle.Visibility = chosen.Contains(id) ? Visibility.Visible : Visibility.Collapsed;
             }
-            status.Text = chosen.All(successful.Contains) ? UiText.Get(uninstall ? "Managed skill removed" : "Skill installed — bytes verified") : UiText.Get(controller.Error ?? "Some installations could not be completed");
+            status.Text = operationStop.IsCancellationRequested ? UiText.Get("Cancelled") : chosen.All(successful.Contains) ? UiText.Get(uninstall ? "Managed skill removed" : "Skill installed — bytes verified") : UiText.Get(controller.Error ?? "Some installations could not be completed");
         }
         catch (OperationCanceledException) { if (!closed) status.Text = UiText.Get("Cancelled"); }
         catch (Exception ex) { if (!closed) status.Text = UiText.Get(ex.Message); }

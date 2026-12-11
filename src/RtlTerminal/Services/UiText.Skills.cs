@@ -4,6 +4,7 @@ public sealed partial class UiText
 {
     private const string SkillTranslationData = """
 Required tools|ابزارهای ضروری|الأدوات المطلوبة
+Could not open official documentation|باز کردن مستندات رسمی ممکن نشد|تعذر فتح الوثائق الرسمية
 Included in the selected shared package|همراه بستهٔ مشترک انتخاب‌شده نصب می‌شود|مضمن في الحزمة المشتركة المحددة
 Manual verification or installation required|نیازمند بررسی یا نصب دستی|يلزم التحقق أو التثبيت يدوياً
 Compatibility has not been verified|سازگاری تأیید نشده است|لم يُتحقق من التوافق
