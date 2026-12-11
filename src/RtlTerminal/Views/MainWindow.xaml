@@ -153,6 +153,10 @@
                                         <ColumnDefinition Width="18" />
                                     </Grid.ColumnDefinitions>
 
+                                    <ContentPresenter x:Name="IconPresenter"
+                                                      ContentSource="Icon"
+                                                      HorizontalAlignment="Center"
+                                                      VerticalAlignment="Center" />
                                     <TextBlock x:Name="CheckMark"
                                                Text="✓"
                                                Foreground="{TemplateBinding Foreground}"
@@ -203,6 +207,9 @@
                             </Trigger>
                             <Trigger Property="IsChecked"
                                      Value="True">
+                                <Setter TargetName="IconPresenter"
+                                        Property="Visibility"
+                                        Value="Collapsed" />
                                 <Setter TargetName="CheckMark"
                                         Property="Visibility"
                                         Value="Visible" />
@@ -793,7 +800,13 @@
                 <MenuItem x:Name="RunAsAdministratorMenuItem"
                           Header="{local:UiText Key='Run as administrator'}"
                           ToolTip="{local:UiText Key='Open a new RTL Terminal window with administrator privileges'}"
-                          Click="RunAsAdministratorMenuItem_Click" />
+                          Click="RunAsAdministratorMenuItem_Click">
+                    <MenuItem.Icon>
+                        <Path Width="14" Height="16" Stretch="Uniform"
+                              Data="M8,1 C6,3 3,3 1,4 L1,10 C1,14 4,17 8,19 C12,17 15,14 15,10 L15,4 C13,3 10,3 8,1 Z"
+                              Stroke="{DynamicResource ChromeForegroundBrush}" StrokeThickness="1.2" Opacity="0.8"/>
+                    </MenuItem.Icon>
+                </MenuItem>
                 <Separator />
                 <MenuItem Header="{local:UiText Key='E_xit'}"
                           Click="ExitMenuItem_Click" />
