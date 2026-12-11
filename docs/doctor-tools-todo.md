@@ -1,6 +1,6 @@
 # Doctor tools and shared downloads
 
-Status: implementation in progress. Only verified work is checked.
+Status: implemented and locally validated, with follow-up limitations below.
 
 - [x] Audit Doctor, Skills, command hosting, downloads, theme and tests; capture baseline.
 - [x] Verify upstream tool identities, installation methods and catalog dependency IDs.
@@ -8,14 +8,37 @@ Status: implementation in progress. Only verified work is checked.
 - [x] Shared bounded detection, context cache and requirement integration.
 - [x] Feature-independent streaming/metadata downloads, security and integrity.
 - [x] Bounded artifact cache, atomic writes, cancellation and single-flight.
-- [ ] Installation providers, previews, package coordination and independent verification.
-- [ ] FFmpeg/FFprobe and uv/uvx package components.
-- [ ] Dedicated Suggested Tools view, filters, search and on-demand checks.
-- [ ] Doctor summary contrast, responsive layout and accessibility.
-- [ ] Skill transport adapter and requirement-cache invalidation.
-- [ ] Fault/cancellation/security fixtures and startup boundary regression.
-- [ ] Actual WPF screenshots, light/dark/Persian, preview/progress and resize checks.
-- [ ] Build, regressions, comparable performance measurements, documentation and review.
+- [x] Installation providers, previews, package coordination and independent verification.
+- [x] FFmpeg/FFprobe and uv/uvx package components.
+- [x] Dedicated Suggested Tools view, filters, search and on-demand checks.
+- [x] Doctor summary contrast, responsive layout and accessible control names.
+- [x] Skill transport adapter and requirement-cache invalidation.
+- [x] Fault/cancellation/security fixtures and startup boundary regression.
+- [x] Actual WPF screenshots, light/dark/Persian, preview/progress and resize checks.
+- [x] Build, regressions, startup comparison, documentation and local review.
+
+Final validation:
+
+- Release and Debug builds pass without warnings. Buffer, full render, Doctor,
+  Skills, Voice, AI Agents, Launch and new tools/download/install/UI suites pass.
+- Native UI fixtures verify 32 capabilities in 30 package cards, one FFmpeg/FFprobe
+  installation action, partial state, local filters, light/dark foreground and
+  Persian layout. Actual streamed-byte progress uses controlled HTTP fixtures.
+- After (same Release apphost/shell, three runs): first frame
+  1166.867 / 896.130 / 914.098 ms; first output 1297.048 / 1012.795 / 1026.939 ms.
+  All six tools/download activity counters remain zero on each launch.
+- The trials show no slowdown, but do not prove a statistically significant speedup.
+
+Follow-up limitations:
+
+- Memory/CPU/thread-count and controlled cold-cache comparisons were not measured.
+- Automatic WSL and generic Python application installers are unsupported.
+- External installation provenance can remain Unknown; technical upstream notes
+  may remain English. UI labels and tool descriptions have Persian/Arabic entries.
+- Full Voice transport and legacy Node/Git script migration are deferred; shared
+  integrity and Skills transport already use the infrastructure.
+- Broad live-installer/architecture and assistive-technology testing are not claimed
+  from controlled fixtures. No real user tool was installed by the tests.
 
 Decisions and constraints:
 
