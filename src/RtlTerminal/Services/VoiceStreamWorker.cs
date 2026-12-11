@@ -19,7 +19,7 @@ internal static class VoiceStreamWorker
         LidSession? controller = null;
         try
         {
-            if (!model.TinyAsr) throw new NotSupportedException("Streaming mode requires a TinyASR model.");
+            if (!model.TinyAsr) throw new NotSupportedException("Streaming mode requires a speech model.");
             var root = testLocation ?? VoiceModels.Location(model);
             if (!VoiceModels.Installed(model, root)) throw new IOException("Download the selected model before recording.");
             var source = VoiceModels.ModelSource(model, root) ?? throw new IOException("The selected model files are unavailable.");

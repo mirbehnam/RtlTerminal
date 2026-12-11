@@ -185,20 +185,19 @@ internal static partial class Program
             var persian = Card(VoiceModels.Persian.Name);
             var arabic = Card(VoiceModels.Arabic.Name);
             var german = Card(VoiceModels.FrenchGerman.Name);
-            var phonon = Card(VoiceModels.Phonon.Name);
             search.Text = "فارسی";
             if (persian.Visibility != Visibility.Visible || arabic.Visibility != Visibility.Collapsed ||
-                german.Visibility != Visibility.Collapsed || phonon.Visibility != Visibility.Collapsed ||
+                german.Visibility != Visibility.Collapsed ||
                 !Descendants(persian).OfType<Image>().Any(image => image.ToolTip is string names && names.Contains("فارسی")))
                 throw new Exception("Persian search must show the Persian model with its flag.");
             search.Text = "عربی";
             if (arabic.Visibility != Visibility.Visible || persian.Visibility != Visibility.Collapsed ||
-                german.Visibility != Visibility.Collapsed || phonon.Visibility != Visibility.Collapsed)
+                german.Visibility != Visibility.Collapsed)
                 throw new Exception("Arabic search must show the Arabic model only.");
             search.Text = "آلمانی";
-            if (german.Visibility != Visibility.Visible || phonon.Visibility != Visibility.Visible ||
+            if (german.Visibility != Visibility.Visible ||
                 persian.Visibility != Visibility.Collapsed || arabic.Visibility != Visibility.Collapsed)
-                throw new Exception("A Persian query for German must show the German and Phonon models.");
+                throw new Exception("A Persian query for German must show the German model.");
             search.Text = "English";
             root.UpdateLayout();
             if (search.GetRectFromCharacterIndex(0).X < 24 ||
@@ -206,13 +205,11 @@ internal static partial class Program
                 throw new Exception("Search text must clear its icon and show the voice typing shortcut nearby.");
             search.Text = "xx";
             if (message.Visibility != Visibility.Visible || persian.Visibility != Visibility.Collapsed ||
-                arabic.Visibility != Visibility.Collapsed || german.Visibility != Visibility.Collapsed ||
-                phonon.Visibility != Visibility.Collapsed)
+                arabic.Visibility != Visibility.Collapsed || german.Visibility != Visibility.Collapsed)
                 throw new Exception("An unsupported language code must show the no-results state.");
             search.Clear();
             if (message.Visibility != Visibility.Collapsed || persian.Visibility != Visibility.Visible ||
-                arabic.Visibility != Visibility.Visible || german.Visibility != Visibility.Visible ||
-                phonon.Visibility != Visibility.Visible)
+                arabic.Visibility != Visibility.Visible || german.Visibility != Visibility.Visible)
                 throw new Exception("Clearing language search must restore all model cards.");
             dialog.Close();
         }
@@ -316,7 +313,7 @@ internal static partial class Program
         finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(registry, false); }
 
         var persian = VoiceModels.Persian;
-        if (persian.Id != "tinyasr-en-fa" || persian.Name != "TinyASR Persian, English" || !persian.TinyAsr ||
+        if (persian.Id != "tinyasr-en-fa" || persian.Name != "Persian, English" || !persian.TinyAsr ||
             persian.Files.Length != 2 || persian.Files[0].Name != "en-fa.tzf.gz" ||
             persian.Files[1].Name != "silero_vad.onnx.gz" || persian.Runtime.Name != "tinyasr.dll" ||
             !persian.Libraries.SequenceEqual(["tinyasr.dll"]) ||
@@ -326,7 +323,8 @@ internal static partial class Program
             persian.Runtime.Size <= 0 || persian.Runtime.Sha256.Length != 64)
             throw new Exception("TinyASR Persian model metadata is incomplete.");
         var tinyModels = VoiceModels.All.Where(model => model.TinyAsr).ToArray();
-        if (tinyModels.Length != 21 || VoiceModels.All.Length != 22 ||
+        if (tinyModels.Length != 21 || VoiceModels.All.Length != 21 ||
+            VoiceModels.All.Any(model => model.Id == "phonon-2.5" || model.Name.Contains("TinyASR")) ||
             !ReferenceEquals(VoiceModels.All[0], VoiceModels.Persian) ||
             !ReferenceEquals(VoiceModels.All[1], VoiceModels.Arabic) ||
             !ReferenceEquals(VoiceModels.All[2], VoiceModels.EnglishRussianUkrainian) ||
@@ -364,7 +362,7 @@ internal static partial class Program
             VoiceModels.IsRightToLeft(VoiceModels.Persian, "en") || !VoiceModels.IsRightToLeft(VoiceModels.Arabic) ||
             !VoiceModels.IsRightToLeft(VoiceModels.HindiMarathiUrdu, "ur") ||
             VoiceModels.IsRightToLeft(VoiceModels.HindiMarathiUrdu, "hi") ||
-            VoiceModels.IsRightToLeft(VoiceModels.Phonon))
+            VoiceModels.IsRightToLeft(VoiceModels.EnglishRussianUkrainian, "en"))
             throw new Exception("TinyASR text direction is invalid.");
 
         var merger = new VoiceTranscript();
@@ -465,7 +463,7 @@ internal static partial class Program
         {
             try
             {
-                await worker.TranscribeAsync(VoiceModels.Phonon, [1], new CancellationToken(canceled: true));
+                await worker.TranscribeAsync(VoiceModels.Persian, [1], new CancellationToken(canceled: true));
                 throw new Exception("Voice processing must not start after the dictation target is canceled.");
             }
             catch (OperationCanceledException) { }
@@ -509,9 +507,6 @@ internal static partial class Program
             server.IgnoreRange = true;
             await VoiceDownloads.FetchAsync(asset, destination, _ => { }, default, client);
             await CheckLocalVoiceSources(root.FullName);
-            var silence = PhononFeatures.Compute(new float[16000]);
-            if (silence.Length != 100 * 128 || silence.Any(value => value != 0))
-                throw new Exception("Unexpected Phonon feature shape or normalization.");
             var pcm = new short[96000];
             Array.Fill<short>(pcm, 10000, 16000, 8000);
             Array.Fill<short>(pcm, 10000, 72000, 8000);
@@ -542,7 +537,7 @@ internal static partial class Program
                 sensitive.Take(lowLevel, 24000, final: false).Single().Length != 24000 ||
                 lessSensitive.Take(lowLevel, 24000, final: false).Any())
                 throw new Exception("Dictation must honor the saved pause and minimum speech level.");
-            Console.WriteLine("PASS voice download resume, parallel ranges, SHA-256, non-range fallback, Phonon features and speech segmentation");
+            Console.WriteLine("PASS voice download resume, parallel ranges, SHA-256, non-range fallback and speech segmentation");
         }
         finally { root.Delete(recursive: true); }
     }
@@ -570,21 +565,21 @@ internal static partial class Program
         if (VoiceModels.LocalSource(single, saved) != local) throw new Exception("Failed import replaced a valid selection.");
         File.Delete(local);
         if (VoiceModels.ModelSource(single, saved) is not null) throw new Exception("A removed model stayed available.");
-        var phonon = VoiceModels.Phonon with
+        var multi = VoiceModels.Arabic with
         {
-            Files = VoiceModels.Phonon.Files.Select(file => file with { Size = bytes.Length, Sha256 = hash }).ToArray()
+            Files = VoiceModels.Arabic.Files.Select(file => file with { Size = bytes.Length, Sha256 = hash }).ToArray()
         };
-        var folder = Directory.CreateDirectory(Path.Combine(root, "phonon files")).FullName;
-        foreach (var file in phonon.Files.SkipLast(1)) await File.WriteAllBytesAsync(Path.Combine(folder, file.Name), bytes);
+        var folder = Directory.CreateDirectory(Path.Combine(root, "arabic files")).FullName;
+        foreach (var file in multi.Files.SkipLast(1)) await File.WriteAllBytesAsync(Path.Combine(folder, file.Name), bytes);
         try
         {
-            await VoiceModels.RegisterLocalAsync(phonon, folder, saved, default);
-            throw new Exception("A Phonon folder without a vocabulary was accepted.");
+            await VoiceModels.RegisterLocalAsync(multi, folder, saved, default);
+            throw new Exception("A model folder without its VAD file was accepted.");
         }
         catch (FileNotFoundException) { }
-        await File.WriteAllBytesAsync(Path.Combine(folder, phonon.Files[^1].Name), bytes);
-        await VoiceModels.RegisterLocalAsync(phonon, folder, saved, default);
-        if (VoiceModels.ModelSource(phonon, saved) != folder) throw new Exception("Phonon did not use the selected folder.");
+        await File.WriteAllBytesAsync(Path.Combine(folder, multi.Files[^1].Name), bytes);
+        await VoiceModels.RegisterLocalAsync(multi, folder, saved, default);
+        if (VoiceModels.ModelSource(multi, saved) != folder) throw new Exception("The multi-file model did not use the selected folder.");
         Console.WriteLine("PASS local model links, exact hashes, missing companions and no copied weights");
     }
 
@@ -646,7 +641,7 @@ internal static partial class Program
         {
             "tinyasr" or "persian" => VoiceModels.Persian,
             "arabic" => VoiceModels.Arabic,
-            _ => VoiceModels.Phonon
+            _ => VoiceModels.Persian
         };
 
     private static void ProbeVoiceWorker(VoiceModel model, string root, short[] pcm, string? executable)

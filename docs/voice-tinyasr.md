@@ -1,8 +1,7 @@
 # Voice input — TinyASR models
 
 RTL Terminal ships a small native TinyASR engine and lets you download every
-TinyASR model from inside the app. Phonon 2.5 ONNX remains available as the
-multilingual fallback.
+TinyASR model from inside the app.
 
 ## Models, order and flags
 
@@ -71,14 +70,14 @@ into the draft at the caret (turning voice mode on if needed), and
 `Ctrl+Shift+Alt+H` toggles the same session from the terminal, an editor or
 Quick Input.
 
-In **Streaming mode** the pause and minimum speech level are automatic (TinyASR's
-own VAD and end-of-turn head) and cannot be changed; switching back to
-**Segment by pause** restores the saved values. Streaming is used for TinyASR
-models only; Phonon always uses **Segment by pause**.
+In **Streaming mode** the pause and minimum speech level are automatic (the
+engine's own VAD and end-of-turn head) and cannot be changed; switching back to
+**Segment by pause** restores the saved values.
 
 ## Language
 
-- **Automatic** is the default. In **Streaming mode** it no longer trusts the ASR
+- **Automatic** is an explicit choice (the default is the model's first
+  language). In **Streaming mode** it no longer trusts the ASR
   decoder to pick between scripts: the separate **TinyLID** language identifier
   (58 languages, about 0.2 MiB engine bundled, a 3.9 MiB model downloaded once
   into `%LOCALAPPDATA%\RtlTerminal\Voice\tinylid` and SHA-256-verified) judges
@@ -155,7 +154,7 @@ models only; Phonon always uses **Segment by pause**.
   phrases; pick a single language when it is known.
 - The optional `tinypar` paragraph model is not used.
 - Updating the model list requires updating the pinned sizes and hashes.
-- Nava Q5 has been removed. Files left by an older install in
-  `%LOCALAPPDATA%\RtlTerminal\Voice\nava-q5` are not deleted automatically and
-  can be removed manually.
+- Nava Q5 and Phonon have been removed. Files left by older installs in
+  `%LOCALAPPDATA%\RtlTerminal\Voice\nava-q5` and `phonon-2.5` are not deleted
+  automatically and can be removed manually.
 - Model files remain subject to the upstream GPL-3.0-or-later license.

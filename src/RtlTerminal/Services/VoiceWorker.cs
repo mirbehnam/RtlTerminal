@@ -84,7 +84,6 @@ internal sealed class VoiceWorker : IDisposable
         using var reader = new BinaryReader(Console.OpenStandardInput());
         using var writer = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
         TinyAsrRecognizer? tinyAsr = null;
-        PhononRecognizer? phonon = null;
         TinyLidRecognizer? lid = null;
         string? stickyBase = null;
         var lidConfirmed = false;
@@ -140,36 +139,28 @@ internal sealed class VoiceWorker : IDisposable
                 var text = "";
                 if (segment.Length > 0)
                 {
-                    if (model.TinyAsr)
+                    if (tinyAsr is null)
                     {
-                        if (tinyAsr is null)
+                        var initialCodes = allCodes;
+                        if (autoCodes)
                         {
-                            var initialCodes = allCodes;
-                            if (autoCodes)
+                            lid = VoiceStreamWorker.TryLoadTinyLid(root);
+                            if (lid is not null)
                             {
-                                lid = VoiceStreamWorker.TryLoadTinyLid(root);
-                                if (lid is not null)
-                                {
-                                    stickyBase = model.LanguageCodes[0];
-                                    initialCodes = VoiceStreamWorker.CodesForBase(model, stickyBase);
-                                }
+                                stickyBase = model.LanguageCodes[0];
+                                initialCodes = VoiceStreamWorker.CodesForBase(model, stickyBase);
                             }
-                            tinyAsr = new TinyAsrRecognizer(source, root, initialCodes,
-                                model.Files[0].Name, model.Files[1].Name);
                         }
-                        var codes = allCodes;
-                        if (autoCodes && lid is not null && stickyBase is not null)
-                        {
-                            lidAudio.AddRange(segment);
-                            codes = VoiceStreamWorker.CodesForBase(model, UpdateStickyBase());
-                        }
-                        text = tinyAsr.Transcribe(segment, codes);
+                        tinyAsr = new TinyAsrRecognizer(source, root, initialCodes,
+                            model.Files[0].Name, model.Files[1].Name);
                     }
-                    else
+                    var codes = allCodes;
+                    if (autoCodes && lid is not null && stickyBase is not null)
                     {
-                        phonon ??= new PhononRecognizer(source, root);
-                        text = phonon.Transcribe(segment);
+                        lidAudio.AddRange(segment);
+                        codes = VoiceStreamWorker.CodesForBase(model, UpdateStickyBase());
                     }
+                    text = tinyAsr.Transcribe(segment, codes);
                 }
                 writer.WriteLine("+" + Convert.ToBase64String(Encoding.UTF8.GetBytes(text)));
             }
@@ -183,7 +174,6 @@ internal sealed class VoiceWorker : IDisposable
         {
             lid?.Dispose();
             tinyAsr?.Dispose();
-            phonon?.Dispose();
         }
     }
 

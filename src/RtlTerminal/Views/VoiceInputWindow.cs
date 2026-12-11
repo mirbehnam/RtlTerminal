@@ -447,7 +447,7 @@ internal sealed class VoiceInputWindow : Window
         engine.Items.Add(UiText.Get("Streaming mode"));
         engine.SelectedIndex = AppSettings.LoadVoiceEngine() == "segmented" ? 0 : 1;
         AddCaptureSetting("Dictation engine", engine);
-        var engineHint = new TextBlock { Text = UiText.Get("Streaming mode sends audio to TinyASR and shows partial text."),
+        var engineHint = new TextBlock { Text = UiText.Get("Streaming mode sends audio to the speech engine and shows partial text."),
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
         engineHint.SetResourceReference(TextBlock.ForegroundProperty, "MutedForegroundBrush");
         panel.Children.Add(engineHint);

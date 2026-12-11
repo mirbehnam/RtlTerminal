@@ -34,7 +34,7 @@ internal sealed unsafe class TinyAsrRecognizer : IDisposable
         var library = VoiceNative.LoadPinned(Path.Combine(runtime, "tinyasr.dll"));
         var version = (delegate* unmanaged[Cdecl]<uint>)Export("tinyasr_version");
         if (version() != ExpectedVersion)
-            throw new NotSupportedException("The bundled TinyASR engine is incompatible with this model.");
+            throw new NotSupportedException("The bundled speech engine is incompatible with this model.");
         var load = (delegate* unmanaged[Cdecl]<byte*, nuint, byte*, nuint, byte*, nuint, nint>)Export("tinyasr_load");
         var setThreads = (delegate* unmanaged[Cdecl]<nint, uint, void>)Export("tinyasr_set_threads");
         _free = (delegate* unmanaged[Cdecl]<nint, void>)Export("tinyasr_free");
@@ -56,7 +56,7 @@ internal sealed unsafe class TinyAsrRecognizer : IDisposable
             var error = stackalloc byte[512];
             models = load(asrBytes, (nuint)asr.Length, vadBytes, (nuint)vad.Length, error, 512);
             if (models == 0)
-                throw new InvalidDataException("TinyASR could not load its model. " +
+                throw new InvalidDataException("The speech model could not be loaded. " +
                     (Marshal.PtrToStringUTF8((nint)error) ?? "unknown error"));
         }
         _models = models;
@@ -74,7 +74,7 @@ internal sealed unsafe class TinyAsrRecognizer : IDisposable
         fixed (float* samples = audio)
         fixed (byte* language = languageBytes)
             file = _fileNew(_models, samples, (nuint)audio.Length, language, 4);
-        if (file == 0) throw new InvalidOperationException("TinyASR could not transcribe this recording.");
+        if (file == 0) throw new InvalidOperationException("The speech model could not transcribe this recording.");
         try
         {
             var text = new StringBuilder();
@@ -137,7 +137,7 @@ internal sealed unsafe class TinyAsrRecognizer : IDisposable
         while ((count = gzip.Read(buffer, 0, buffer.Length)) != 0)
         {
             if (output.Length + count > limit)
-                throw new InvalidDataException("The TinyASR model is larger than expected.");
+                throw new InvalidDataException("The speech model is larger than expected.");
             output.Write(buffer, 0, count);
         }
         return output.ToArray();
@@ -166,7 +166,7 @@ internal sealed class TinyAsrStreamSession : IDisposable
     {
         _recognizer = recognizer;
         _session = recognizer.CreateSession(codes);
-        if (_session == 0) throw new InvalidOperationException("TinyASR could not start a live session.");
+        if (_session == 0) throw new InvalidOperationException("The speech model could not start a live session.");
     }
 
     internal VoiceStreamSnapshot Push(short[] pcm)

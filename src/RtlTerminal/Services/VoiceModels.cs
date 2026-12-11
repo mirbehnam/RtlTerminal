@@ -15,9 +15,7 @@ internal sealed record VoiceModel(string Id, string Name, string LanguageLabel, 
 
 internal static class VoiceModels
 {
-    private const string PhononSource = "https://huggingface.co/enriqueag/phonon-2.5-onnx/resolve/5a76001bd8dfc058632290d2ef594236b7ca2bd4/";
     private const string TinyAsrSource = "https://raw.githubusercontent.com/mirbehnam/tinyasr/d3834d1ef2eaee087522bed93b2a01e93cf98518/models/";
-    private const string OrtArchive = "onnxruntime-win-x64-MD-Release-1.31.0";
     internal static readonly VoiceAsset DesktopRuntime = Asset(
         "https://download.microsoft.com/download/4/7/c/47c6134b-d61f-4024-83bd-b9c9ea951c25/",
         "Microsoft.VCLibs.x64.14.00.Desktop.appx", 6764349,
@@ -95,25 +93,12 @@ internal static class VoiceModels
         ["uz-Latn", "uz-Latin-Russian", "uz-Cyrl"]);
     internal static readonly VoiceModel IndonesianMalay = TinyAsrModel("id-ms", "Indonesian, Malay", 31307751,
         "6182c427226c7ac59e92690fb86cde8414eba8ecb41af1d048bfb19d0e552756", ["id", "ms"]);
-    internal static readonly VoiceModel Phonon = new("phonon-2.5", "Phonon 2.5 ONNX", "25 languages including English",
-        // https://www.fermionresearch.com/models/phonon-2-5/
-        ["en", "es", "fr", "de", "it", "pt", "nl", "pl", "ru", "uk", "ro", "cs", "sk", "bg", "hr",
-         "sv", "da", "fi", "et", "lv", "lt", "hu", "sl", "mt", "el"],
-        [
-            Asset(PhononSource, "encoder.exact2x2.onnx", 362728506, "786bb68c5489d2b894b4565e1a123f5ad3d2197e84f5e7ffefca63d1ecf82033"),
-            Asset(PhononSource, "decoder_joint.int8.onnx", 17644009, "ccfe6ed79343be430a1d706dbfc8dec8b88cd2110bd3a695f8448e10ac34f8c9"),
-            Asset(PhononSource, "vocab.txt", 93928, "048eb9ded015a578855d1661c244f4f1101e6d68c82a5c3bce14dff046a11431")
-        ],
-        Asset("https://huggingface.co/csukuangfj2/onnxruntime-libs/resolve/41fd15f8cef1509cb75e4c462e6834886ffaabf4/1.31.0/",
-            OrtArchive + ".tar.bz2", 7193503, "14076e3cfa720b0a43a0afbd848904d3d6d33e0881d2997c7296b47a54f3cd9d",
-            "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.31.0/"),
-        ["onnxruntime.dll"]);
     internal static readonly VoiceModel[] All =
     [
         Persian, Arabic, EnglishRussianUkrainian, EnglishSpanishItalianPortuguese, EnglishKhmer,
         FrenchGerman, Chinese, TurkishAzerbaijani, HindiMarathiUrdu, PolishCzechSlovak, SouthSlavic,
         Korean, Vietnamese, Germanic, Japanese, Hebrew, KazakhKyrgyz, ThaiLao, Burmese, Uzbek,
-        IndonesianMalay, Phonon
+        IndonesianMalay
     ];
     internal static string NormalizeLanguage(VoiceModel model, string? language)
     {
@@ -146,7 +131,7 @@ internal static class VoiceModels
         var baseCodes = recognition.Select(VoiceLanguages.BaseCode).Distinct()
             .OrderBy(VoiceLanguages.Rank).ToArray();
         var label = string.Join(", ", baseCodes.Select(code => VoiceLanguages.Get(code).Name));
-        return new VoiceModel("tinyasr-" + stem, "TinyASR " + name, label, baseCodes,
+        return new VoiceModel("tinyasr-" + stem, name, label, baseCodes,
             [Asset(TinyAsrSource, stem + ".tzf.gz", size, hash), TinyAsrVad],
             // TinyLID is optional (automatic-language identification only): it must
             // never gate whether an already-installed model counts as installed.
@@ -330,15 +315,19 @@ internal static class VoiceModels
                 complete += model.Runtime.Size;
                 report(complete);
             }
-            else
-            {
-                var runtime = await GetRuntimeAsync(model.Runtime);
-                archives.Add(runtime);
-                await ExtractOrtAsync(runtime, root, cancellation);
-            }
 
-            bool reusedDesktop = tinyAsr &&
-                await TryReuseLibrariesAsync(Location(Phonon), root, DesktopRuntimeFiles, cancellation);
+            var reusedDesktop = false;
+            if (tinyAsr)
+            {
+                foreach (var other in All.Where(other => other.TinyAsr && !ReferenceEquals(other, model)))
+                {
+                    if (await TryReuseLibrariesAsync(Location(other), root, DesktopRuntimeFiles, cancellation))
+                    {
+                        reusedDesktop = true;
+                        break;
+                    }
+                }
+            }
             if (reusedDesktop)
             {
                 complete += DesktopRuntime.Size;
@@ -373,8 +362,6 @@ internal static class VoiceModels
             if (runtimePackages is not null)
             {
                 var path = Path.Combine(runtimePackages, asset.Name);
-                if (!File.Exists(path) && ReferenceEquals(model, Phonon) && ReferenceEquals(asset, model.Runtime))
-                    path = Path.Combine(runtimePackages, "ort.tar.bz2");
                 if (File.Exists(path))
                 {
                     if (!await VoiceDownloads.MatchesAsync(asset, path, cancellation))
@@ -391,7 +378,7 @@ internal static class VoiceModels
 
     private static string Marker(VoiceModel model) => "v1-" + model.Runtime.Sha256 + ".ready";
 
-    // One shared TinyLID model for every TinyASR model, downloaded once.
+    // One shared TinyLID model for every speech model, downloaded once.
     private static async Task EnsureTinyLidModelAsync(CancellationToken cancellation)
     {
         var target = TinyLidPath;
@@ -404,7 +391,7 @@ internal static class VoiceModels
         CancellationToken cancellation)
     {
         if (!File.Exists(source))
-            throw new FileNotFoundException("The bundled TinyASR engine is missing.", source);
+            throw new FileNotFoundException("The bundled speech engine is missing.", source);
         if (!await VoiceDownloads.MatchesAsync(asset, source, cancellation))
             throw new InvalidDataException(UiText.Get("The file does not match this model version.") + " " + asset.Name);
         var target = Path.Combine(root, asset.Name);
@@ -457,35 +444,6 @@ internal static class VoiceModels
             var temp = Path.Combine(root, name + ".tmp");
             entry.ExtractToFile(temp, overwrite: true);
             File.Move(temp, Path.Combine(root, name), overwrite: true);
-        }
-    }
-
-    private static async Task ExtractOrtAsync(string archive, string root, CancellationToken cancellation)
-    {
-        const string libraryName = "onnxruntime.dll";
-        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "tar.exe"))
-        {
-            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true
-        };
-        start.ArgumentList.Add("-xOf");
-        start.ArgumentList.Add(archive);
-        start.ArgumentList.Add(OrtArchive + "/lib/" + libraryName);
-        using var process = Process.Start(start) ?? throw new IOException("Windows could not extract ONNX Runtime.");
-        var errors = process.StandardError.ReadToEndAsync(cancellation);
-        var temp = Path.Combine(root, libraryName + ".tmp");
-        try
-        {
-            await using (var output = File.Create(temp))
-                await process.StandardOutput.BaseStream.CopyToAsync(output, cancellation);
-            await process.WaitForExitAsync(cancellation);
-            if (process.ExitCode != 0 || new FileInfo(temp).Length == 0)
-                throw new IOException("Windows could not extract ONNX Runtime. " + await errors);
-            await errors;
-            File.Move(temp, Path.Combine(root, libraryName), overwrite: true);
-        }
-        finally
-        {
-            if (!process.HasExited) process.Kill();
         }
     }
 
