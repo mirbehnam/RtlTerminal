@@ -20,6 +20,8 @@ internal static partial class Program
     private static void Run()
     {
         if (Environment.GetCommandLineArgs().Contains("--tool-infrastructure-tests")) { CheckToolInfrastructure().GetAwaiter().GetResult(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--tool-installation-tests")) { CheckToolInstallations().GetAwaiter().GetResult(); CheckArtifactResume().GetAwaiter().GetResult(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--suggested-tools-ui-tests")) { CheckSuggestedToolsUi(); return; }
         if (Environment.GetCommandLineArgs().Contains("--administrator-window-tests")) { CheckAdministratorWindow(); return; }
         if (Environment.GetCommandLineArgs().Contains("--live-pane-tests"))
         {

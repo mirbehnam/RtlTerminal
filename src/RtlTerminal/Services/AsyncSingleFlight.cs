@@ -34,6 +34,8 @@ internal sealed class AsyncSingleFlight<T>
                         }
                     }
                 });
+                _ = flight.Task.ContinueWith(task => System.Diagnostics.Trace.TraceWarning("Shared operation failed: {0}", task.Exception?.GetBaseException().GetType().Name),
+                    CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             }
             flight.Readers++;
         }

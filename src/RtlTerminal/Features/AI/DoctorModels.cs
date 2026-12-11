@@ -215,6 +215,7 @@ internal static class DiagnosticMetadata
         int passed = 0, warning = 0, failed = 0, optional = 0, unknown = 0, notChecked = 0, other = 0;
         foreach (var r in results)
         {
+            if (r.Category == DiagnosticCategory.SuggestedTools) continue; // Optional inventory is not system health.
             switch (r.Status)
             {
                 case DiagnosticStatus.Passed: passed++; break;

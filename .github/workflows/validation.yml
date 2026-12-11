@@ -33,3 +33,12 @@ jobs:
 
       - name: Verify Skill Library offline safety and native UI
         run: dotnet run --project tests/RtlTerminal.RenderTests --configuration Release --no-build -- --skill-library-tests
+
+      - name: Verify shared tools and downloads
+        run: dotnet run --project tests/RtlTerminal.RenderTests --configuration Release --no-build -- --tool-infrastructure-tests
+
+      - name: Verify controlled tool installation and resume
+        run: dotnet run --project tests/RtlTerminal.RenderTests --configuration Release --no-build -- --tool-installation-tests
+
+      - name: Verify Suggested Tools native UI
+        run: dotnet run --project tests/RtlTerminal.RenderTests --configuration Release --no-build -- --suggested-tools-ui-tests

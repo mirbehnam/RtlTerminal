@@ -22,8 +22,11 @@ internal sealed class ToolDetectionService
 {
     private static readonly Lazy<ToolDetectionService> shared = new(() => new());
     internal static ToolDetectionService Shared => shared.Value;
+    internal static void StopIfCreated() { if (shared.IsValueCreated) shared.Value.shutdown.Cancel(); }
     private static long generation;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, long> revisions = new(StringComparer.Ordinal);
     internal static long Generation => Interlocked.Read(ref generation);
+    internal static long Revision(string id) => revisions.GetValueOrDefault(id);
     private readonly DoctorToolProbe probe;
     private readonly string directory;
     private readonly Func<string> pathIdentity;
@@ -32,6 +35,7 @@ internal sealed class ToolDetectionService
     private readonly AsyncSingleFlight<ToolObservation> flights = new();
     private readonly Dictionary<string, ToolObservation> memory = new(StringComparer.Ordinal);
     private bool loaded;
+    private readonly CancellationTokenSource shutdown = new();
     internal ToolDetectionService(DoctorToolProbe? probe = null, string? directory = null, Func<string>? pathIdentity = null, Func<DateTimeOffset>? clock = null)
     {
         this.probe = probe ?? new DoctorToolProbe(useSharedCache: false);
@@ -85,7 +89,12 @@ internal sealed class ToolDetectionService
             {
                 Interlocked.Increment(ref ToolActivity.DetectionProbes);
                 using var timing = StartupPerformance.Measure("Tools.Detect." + id);
-                var result = await probe.ProbeAsync(id, environment, execute, null, token).ConfigureAwait(false);
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token, shutdown.Token);
+                deadline.CancelAfter(TimeSpan.FromSeconds(25));
+                DoctorToolProbeResult result;
+                try { result = await probe.ProbeAsync(id, environment, execute, null, deadline.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested && !shutdown.IsCancellationRequested)
+                { result = new(id, definition?.Name ?? id, environment, false, false, null, null, [], TimedOut: true, Error: "Detection timed out."); }
                 long length = 0, ticks = 0;
                 if (environment == "Windows" && result.Path is not null)
                 {
@@ -97,7 +106,13 @@ internal sealed class ToolDetectionService
                 try
                 {
                     // A late quick locate must not overwrite an execution verification.
-                    if (!memory.TryGetValue(key, out var old) || execute || !old.Executed || !Fresh(old)) memory[key] = observed;
+                    if (!memory.TryGetValue(key, out var old) || execute || !old.Executed || !Fresh(old))
+                    {
+                        if (old is null || old.Result.Found != result.Found || old.Result.Runnable != result.Runnable ||
+                            old.Result.Version != result.Version || old.Result.Path != result.Path || old.Executed != execute)
+                            revisions.AddOrUpdate(id, 1, (_, value) => value + 1);
+                        memory[key] = observed;
+                    }
                     while (memory.Count > 256) memory.Remove(memory.MinBy(p => p.Value.CheckedAt).Key);
                     await SaveCoreAsync(token).ConfigureAwait(false);
                 }
@@ -120,6 +135,7 @@ internal sealed class ToolDetectionService
         try
         {
             foreach (var key in memory.Keys.Where(k => set.Contains(k[(k.LastIndexOf('|') + 1)..])).ToArray()) memory.Remove(key);
+            foreach (var id in set) revisions.AddOrUpdate(id, 1, (_, value) => value + 1);
             Interlocked.Increment(ref generation);
             await SaveCoreAsync(ct).ConfigureAwait(false);
         }
@@ -161,6 +177,11 @@ internal sealed class ToolDetectionService
             File.Move(temporary, Path.Combine(directory, "detections.json"), true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Trace.TraceWarning("Tool detection cache write: {0}", ex.GetType().Name); }
-        finally { if (temporary is not null && File.Exists(temporary)) File.Delete(temporary); }
+        finally
+        {
+            if (temporary is not null)
+                try { if (File.Exists(temporary)) File.Delete(temporary); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Trace.TraceWarning("Tool cache cleanup: {0}", ex.GetType().Name); }
+        }
     }
 }

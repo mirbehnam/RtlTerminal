@@ -56,7 +56,7 @@ internal sealed class DownloadService : IDisposable
                             throw new DownloadException(DownloadErrorKind.Http, "Unexpected conditional response.");
                         return (request.ETag, request.LastModified, true, 0);
                     }
-                    if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
+                    if (response.StatusCode == HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500)
                     {
                         if (attempt < request.Policy.Retries)
                         {
@@ -64,7 +64,8 @@ internal sealed class DownloadService : IDisposable
                             await Task.Delay(TimeSpan.FromMilliseconds(Math.Clamp(pause.TotalMilliseconds, 100, 2000)), overall.Token).ConfigureAwait(false);
                             continue;
                         }
-                        throw new DownloadException(DownloadErrorKind.RateLimit, "Download rate limit reached. Retry later.");
+                        throw new DownloadException(response.StatusCode == HttpStatusCode.TooManyRequests ? DownloadErrorKind.RateLimit : DownloadErrorKind.Http,
+                            response.StatusCode == HttpStatusCode.TooManyRequests ? "Download rate limit reached. Retry later." : "Download server is unavailable. Retry later.");
                     }
                     if (!response.IsSuccessStatusCode) throw new DownloadException(DownloadErrorKind.Http, "Download returned HTTP " + (int)response.StatusCode + ".");
                     var etag = response.Headers.ETag?.ToString();

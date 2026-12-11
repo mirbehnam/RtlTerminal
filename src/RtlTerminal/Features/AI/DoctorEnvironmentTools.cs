@@ -172,28 +172,40 @@ internal sealed class DoctorToolProbe
         }
 
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        DoctorToolProbeResult? firstFailure = null;
+        foreach (var candidate in paths.Take(8))
+        {
+            var result = await InspectAsync(candidate).ConfigureAwait(false);
+            if (result.Runnable) return result;
+            firstFailure ??= result;
+        }
+        return firstFailure!;
+
+        async Task<DoctorToolProbeResult> InspectAsync(string executable)
+        {
         try
         {
-            var (code, text, timedOut) = await runner(primary, versionArgs, home, ct).ConfigureAwait(false);
+            var (code, text, timedOut) = await runner(executable, versionArgs, home, ct).ConfigureAwait(false);
             if (timedOut)
-                return new(normalized, displayName, environment, true, false, primary, null, paths, TimedOut: true, Error: "Probe timed out.",
+                return new(normalized, displayName, environment, true, false, executable, null, paths, TimedOut: true, Error: "Probe timed out.",
                     AccessDeniedPaths: deniedPaths.Length > 0 ? deniedPaths : null);
-            var ver = ExtractVersion(text);
+            var ver = versionArgs.Any(a => a is "--help" or "-h") ? null : ExtractVersion(text);
             var runnable = code == 0;
             bool? meets = minimumVersion is not null && ver is not null ? CompareVersions(ver, minimumVersion) is >= 0 : null;
-            return new(normalized, displayName, environment, true, runnable, primary, ver, paths,
+            return new(normalized, displayName, environment, true, runnable, executable, ver, paths,
                 Error: runnable ? null : $"Exited with code {code}.", MeetsMinimumVersion: meets,
                 AccessDeniedPaths: deniedPaths.Length > 0 ? deniedPaths : null);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.ComponentModel.Win32Exception { NativeErrorCode: 5 })
         {
-            return new(normalized, displayName, environment, true, false, primary, null, paths,
-                Error: "Access denied: " + ex.Message, AccessDenied: true, AccessDeniedPaths: [primary, .. deniedPaths]);
+            return new(normalized, displayName, environment, true, false, executable, null, paths,
+                Error: "Access denied: " + ex.Message, AccessDenied: true, AccessDeniedPaths: [executable, .. deniedPaths]);
         }
         catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception)
         {
-            return new(normalized, displayName, environment, true, false, primary, null, paths, Error: ex.GetType().Name + ": " + ex.Message);
+            return new(normalized, displayName, environment, true, false, executable, null, paths, Error: ex.GetType().Name + ": " + ex.Message);
+        }
         }
     }
 
@@ -233,7 +245,7 @@ internal sealed class DoctorToolProbe
             var verProbe = await runner(wsl, verArgs, home, ct).ConfigureAwait(false);
             if (verProbe.TimedOut)
                 return new(toolId, displayName, distro, true, false, path, null, [path], TimedOut: true, Error: "Version probe timed out.");
-            var ver = ExtractVersion(verProbe.Text);
+            var ver = (Tools.ToolRegistry.Find(toolId)?.VersionArguments ?? []).Any(a => a is "--help" or "-h") ? null : ExtractVersion(verProbe.Text);
             var runnable = verProbe.Code == 0;
             bool? meets = minimumVersion is not null && ver is not null ? CompareVersions(ver, minimumVersion) is >= 0 : null;
             return new(toolId, displayName, distro, true, runnable, path, ver, [path],

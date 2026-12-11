@@ -14,7 +14,8 @@ internal static class DoctorNpmInstaller
                 directory, "Windows", "Installing: npm and Node.js LTS", "Official nodejs.org MSI (SHA256 and signature verified)");
         return plan with { Verify = async ct =>
         {
-            var result = await new DoctorToolProbe().ProbeAsync("npm", "Windows", true, null, ct).ConfigureAwait(false);
+            await Tools.ToolDetectionService.Shared.InvalidateAsync(["node", "npm"], ct).ConfigureAwait(false);
+            var result = (await Tools.ToolDetectionService.Shared.ObserveAsync("npm", "Windows", true, ct, force: true).ConfigureAwait(false)).Result;
             return result.Found && result.Runnable && result.Version is not null;
         } };
     }

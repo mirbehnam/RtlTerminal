@@ -20,7 +20,7 @@ internal sealed class SkillLibraryController : IDisposable
         (r.Scope == "User" || string.Equals(r.ProjectDirectory, project, StringComparison.OrdinalIgnoreCase))).ToArray();
     internal readonly Dictionary<string, SkillRequirementResult[]> Requirements = [];
     private readonly HashSet<string> checkingRequirements = [];
-    private readonly Dictionary<string, (DateTimeOffset At, string Fingerprint, long Generation)> requirementCache = [];
+    private readonly Dictionary<string, (DateTimeOffset At, string Fingerprint)> requirementCache = [];
     private bool checkingAgents;
     private readonly SkillRequirementService requirements = new();
     internal bool Busy { get; private set; }
@@ -135,14 +135,19 @@ internal sealed class SkillLibraryController : IDisposable
         if (!checkingRequirements.Add(key)) return;
         try
         {
-            var fingerprint = await Task.Run(() => entry.Data.GetRawText() + "|" + TerminalCommandEnvironment.PathIdentity(TerminalCommandEnvironment.EffectivePath), Token);
+            var fingerprint = await Task.Run(() => requirements.ContextFingerprintAsync(entry, project, Token), Token);
             if (Requirements.ContainsKey(key) && requirementCache.TryGetValue(key, out var cached) &&
-                cached.Fingerprint == fingerprint && cached.Generation == Tools.ToolDetectionService.Generation && DateTimeOffset.UtcNow - cached.At < TimeSpan.FromMinutes(2)) return;
+                cached.Fingerprint == fingerprint && DateTimeOffset.UtcNow - cached.At < TimeSpan.FromMinutes(2)) return;
             var result = await Task.Run(() => requirements.CheckAsync(entry, project, Token), Token);
             if (!disposed)
             {
                 Requirements[key] = result;
-                requirementCache[key] = (DateTimeOffset.UtcNow, fingerprint, Tools.ToolDetectionService.Generation);
+                requirementCache[key] = (DateTimeOffset.UtcNow, fingerprint);
+                while (requirementCache.Count > 256)
+                {
+                    var oldest = requirementCache.MinBy(p => p.Value.At).Key;
+                    requirementCache.Remove(oldest); Requirements.Remove(oldest);
+                }
             }
         }
         catch (OperationCanceledException) { }

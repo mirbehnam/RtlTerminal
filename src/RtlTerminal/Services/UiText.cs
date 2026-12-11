@@ -70,7 +70,8 @@ public sealed partial class UiText : MarkupExtension
         var result = new Dictionary<string, (string, string)>(StringComparer.Ordinal);
         var entries = TranslationData.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => (Line: line, Proxy: false))
             .Concat(ProxyTranslationData.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => (Line: line, Proxy: true)))
-            .Concat(SkillTranslationData.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => (Line: line, Proxy: true)));
+            .Concat(SkillTranslationData.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => (Line: line, Proxy: true)))
+            .Concat(ToolTranslationData.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => (Line: line, Proxy: true)));
         foreach (var entry in entries)
         {
             var line = entry.Line;

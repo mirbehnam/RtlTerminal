@@ -19,6 +19,45 @@ internal sealed class SkillRequirementService
     }
     private static readonly string[] pythonPackages = ["anthropic", "markitdown", "mcp", "openai", "openpyxl", "pandas", "pdfplumber", "playwright", "pypdf", "reportlab"];
     private static readonly string[] nodePackages = ["docx", "pptxgenjs", "react-icons"];
+    internal async Task<string> ContextFingerprintAsync(SkillEntry entry, string? project, CancellationToken ct)
+    {
+        var metadata = entry.Data.GetProperty("dependencies");
+        var identity = new System.Text.StringBuilder(metadata.GetRawText()).Append('|').Append(project)
+            .Append('|').Append(TerminalCommandEnvironment.PathIdentity(TerminalCommandEnvironment.EffectivePath));
+        void Stamp(string path)
+        {
+            try
+            {
+                var file = new FileInfo(path);
+                identity.Append('|').Append(path).Append(':').Append(file.Exists ? file.Length : -1).Append(':').Append(file.Exists ? file.LastWriteTimeUtc.Ticks : 0);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { identity.Append('|').Append(ex.GetType().Name); }
+        }
+        foreach (var dep in metadata.Array("required").Concat(metadata.Array("optional")))
+        {
+            var id = dep.Text("id");
+            var definition = Tools.ToolRegistry.ForDependency(id);
+            if (definition is not null || id.StartsWith("python-package/", StringComparison.Ordinal))
+            {
+                identity.Append('|').Append(Tools.ToolDetectionService.Revision(definition?.Id ?? "python"));
+                var candidate = await probe(definition?.Executables[0] ?? "python", false, null, ct).ConfigureAwait(false);
+                if (candidate.Path is { } path) Stamp(path);
+            }
+            if (id.StartsWith("node-package/", StringComparison.Ordinal) && nodePackages.Contains(id[13..], StringComparer.Ordinal))
+            {
+                var roots = new List<string> { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm", "node_modules") };
+                for (var current = project; current is not null && roots.Count < 32; current = Path.GetDirectoryName(current)) roots.Add(Path.Combine(current, "node_modules"));
+                foreach (var root in roots) Stamp(Path.Combine(root, id[13..], "package.json"));
+            }
+        }
+        if (project is not null)
+        {
+            Stamp(Path.Combine(project, ".venv", "pyvenv.cfg"));
+            var site = Path.Combine(project, ".venv", "Lib", "site-packages");
+            identity.Append('|').Append(Directory.Exists(site) ? Directory.GetLastWriteTimeUtc(site).Ticks : 0);
+        }
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(identity.ToString())));
+    }
     internal async Task<SkillRequirementResult[]> CheckAsync(SkillEntry entry, string? project, CancellationToken ct)
     {
         var result = new List<SkillRequirementResult>();

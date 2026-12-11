@@ -8,7 +8,7 @@ internal sealed record ToolPackage(string Id, ToolInstallMethod Method, string? 
 internal sealed record ToolDefinition(string Id, string Name, string Category, string Description, string Publisher,
     string Website, string Repository, string License, string[] Executables, string[] VersionArguments,
     ToolPackage Package, string[] DependencyIds, bool Suggested = true, ToolKind Kind = ToolKind.Cli,
-    string Notes = "", string[]? Architectures = null)
+    string Notes = "", string[]? Architectures = null, string? MinimumNodeVersion = null)
 {
     internal string Evidence => Package.Method == ToolInstallMethod.WinGet
         ? "https://github.com/microsoft/winget-pkgs/tree/master/manifests/" + Package.PackageId![0].ToString().ToLowerInvariant() + "/" + Package.PackageId.Replace('.', '/')
@@ -40,10 +40,11 @@ internal static class ToolRegistry
         ToolDefinition T(string id, string name, string category, string command, string version, string description,
             string publisher, string website, string repository, string license, string? winget = null,
             string? npm = null, string[]? dependencies = null, string notes = "", ToolKind kind = ToolKind.Cli) =>
-            new(id, name, category, description, publisher, website, repository, license, [command], version.Split(' ', StringSplitOptions.RemoveEmptyEntries),
+            new(id, name, category, description, publisher, website, repository, license, [command], id == "markitdown" ? ["--help"] : version.Split(' ', StringSplitOptions.RemoveEmptyEntries),
                 new(id, winget is not null ? ToolInstallMethod.WinGet : npm is not null ? ToolInstallMethod.Npm : ToolInstallMethod.Manual,
                     winget ?? npm, [id], winget is not null ? ["winget"] : npm is not null ? ["node", "npm"] : [], npm is not null ? "Global npm prefix" : "Package default"),
-                dependencies ?? [], Kind: kind, Notes: notes);
+                dependencies ?? [], Kind: kind, Notes: notes, MinimumNodeVersion: npm switch
+                { "agent-browser" => "22.0.0", "agent-desktop" => "18.0.0", "@playwright/cli" => "20.0.0", "pnpm" => "18.0.0", _ => null });
         return
         [
             T("ffmpeg", "FFmpeg", video, "ffmpeg", "-version", "Convert audio and video, extract frames and prepare media for AI workflows.", "FFmpeg / Gyan builds", "https://ffmpeg.org/download.html", "https://github.com/FFmpeg/FFmpeg", "LGPL-2.1-or-later / GPL-3.0-or-later (build dependent)", dependencies: ["system-tool/ffmpeg"]) with { Package = ffmpeg, Architectures = ["X64"], Notes = "FFmpeg Distribution includes independently verified FFmpeg and FFprobe. Gyan builds are linked by ffmpeg.org." },

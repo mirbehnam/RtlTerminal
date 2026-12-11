@@ -88,6 +88,12 @@ public partial class App : Application
                 StartupPerformance.Mark("Probe.SkillsNetworkRequests", Skills.SkillActivity.NetworkRequests);
                 StartupPerformance.Mark("Probe.SkillsParses", Skills.SkillActivity.Parses);
                 StartupPerformance.Mark("Probe.SkillsWorkers", Skills.SkillActivity.Workers);
+                StartupPerformance.Mark("Probe.ToolRegistryBuilds", Tools.ToolActivity.RegistryBuilds);
+                StartupPerformance.Mark("Probe.ToolDetectionReads", Tools.ToolActivity.DetectionReads);
+                StartupPerformance.Mark("Probe.ToolDetectionProbes", Tools.ToolActivity.DetectionProbes);
+                StartupPerformance.Mark("Probe.DownloadServices", Tools.ToolActivity.DownloadServices);
+                StartupPerformance.Mark("Probe.DownloadRequests", Tools.ToolActivity.DownloadRequests);
+                StartupPerformance.Mark("Probe.DownloadDiskReads", Tools.ToolActivity.DownloadDiskReads);
                 MainWindow.Close();
             };
             timer.Start();
@@ -104,6 +110,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         Skills.SkillCatalogService.StopIfCreated();
+        Tools.ToolDetectionService.StopIfCreated();
         StartupPerformance.Mark("App.Exit");
         StartupPerformance.StopAsync().Wait(TimeSpan.FromMilliseconds(500));
         base.OnExit(e);
