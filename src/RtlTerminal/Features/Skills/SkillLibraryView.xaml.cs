@@ -300,10 +300,14 @@ internal partial class SkillLibraryView : UserControl, IDisposable
                 var state = Text(UiText.Get("Checking installation...") + " / " + installation.AgentId + " / " + installation.Scope, 12, literal: true);
                 panel.Children.Add(state); panel.Children.Add(CopyableText.Create(installation.Destination, toast, true));
                 panel.Children.Add(CopyableText.Create(installation.Revision, toast, true));
+                if (controller.Catalog is { } currentCatalog) panel.Children.Add(Text(SkillInstallService.RevisionState(installation, currentCatalog), 11));
                 VerifyDestination(state, installation);
             }
             if (controller.Catalog?.Skills.FirstOrDefault(s => s.Id == record.SkillId && s.SourceIdentity == record.SourceIdentity) is { } entry)
+            {
+                if (section == "Updates") { panel.Children.Add(Text("Available catalog revision", 12)); panel.Children.Add(CopyableText.Create(entry.Revision, toast, true)); }
                 panel.Children.Add(Action("Details", () => OpenDetailAsync(entry)));
+            }
             var remove = Action("Uninstall", () => { ConfirmRemoval(record); return Task.CompletedTask; }); remove.SetResourceReference(ForegroundProperty, "AiFailedBadgeForegroundBrush");
             mutationButtons.Add(remove); panel.Children.Add(remove); Body.Children.Add(Card(panel));
         }
