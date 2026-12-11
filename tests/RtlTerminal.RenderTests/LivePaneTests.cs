@@ -107,7 +107,17 @@ internal static partial class Program
                 Call("ApplyFontSettings", new TerminalFontSettings("Consolas", 14, false, false));
                 Pump();
                 var pane = panes[i];
-                WaitFor(() => ((TerminalBuffer)Get(pane, "Buffer")!).CaptureSnapshot().Columns > 0);
+                // Applying 14pt above queues an asynchronous resize for both panes.
+                // In the second iteration the buffer can still have the previous
+                // 20pt grid. Comparing the next zoom against that stale grid makes
+                // the shrink assertion impossible, especially on fast CI runners.
+                var paneView = (TerminalView)Get(pane, "View")!;
+                WaitFor(() =>
+                {
+                    var snapshot = ((TerminalBuffer)Get(pane, "Buffer")!).CaptureSnapshot();
+                    return snapshot.Columns == (short)Call("GetColumns", paneView)! &&
+                        !((DispatcherTimer)typeof(MainWindow).GetField("_resizeTimer", flags)!.GetValue(window)!).IsEnabled;
+                });
                 var prefix = i == 0 ? "RTL_ZOOM_CMD_" : "RTL_ZOOM_PS_";
                 var tail = new string('x', 90);
                 sessions[i].Write(i == 0
