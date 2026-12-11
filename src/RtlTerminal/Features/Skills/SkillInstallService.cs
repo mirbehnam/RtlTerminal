@@ -7,7 +7,7 @@ namespace RtlTerminal.Skills;
 internal sealed record SkillTarget(string AgentId, string AgentName, string Root, string Environment = "Windows", string Scope = "User", string? ProjectDirectory = null);
 internal sealed record SkillInstallRecord(string InstallationId, string SkillId, string Name, string Publisher, string SourceIdentity,
     string Revision, string ContentId, string CatalogVersion, string AgentId, string Environment, string Scope, string Destination,
-    DateTimeOffset InstalledAt, JsonElement Manifest, string State = "Installed", string Verification = "Bytes and paths verified; POSIX modes not verified", string? ProjectDirectory = null);
+    DateTimeOffset InstalledAt, JsonElement Manifest, string State = "Installed", string Verification = "Bytes and paths verified; POSIX modes not verified", string? ProjectDirectory = null, string? OwnerId = null);
 
 internal sealed class SkillInstallService
 {
@@ -98,6 +98,15 @@ internal sealed class SkillInstallService
             var root = Path.GetFullPath(target.Root); NoLinks(root);
             Directory.CreateDirectory(root); NoLinks(root);
             var destination = Path.Combine(root, skill.Name);
+            var shared = records.FirstOrDefault(r => string.Equals(r.Destination, destination, StringComparison.OrdinalIgnoreCase));
+            if (shared is not null && shared.State == "Installed" && shared.SkillId == skill.Id && shared.SourceIdentity == skill.SourceIdentity && shared.ContentId == skill.ContentId && shared.Revision == skill.Revision &&
+                !records.Any(r => r.Destination == shared.Destination && r.AgentId == target.AgentId))
+            {
+                await VerifyAsync(shared, ct).ConfigureAwait(false);
+                var association = shared with { InstallationId = Guid.NewGuid().ToString("N"), AgentId = target.AgentId, OwnerId = shared.OwnerId ?? shared.InstallationId };
+                await SaveAsync(records.Append(association), ct).ConfigureAwait(false);
+                return association;
+            }
             SkillIntegrity.Require(!records.Any(r => string.Equals(r.Destination, destination, StringComparison.OrdinalIgnoreCase)), "A managed or interrupted installation already owns this destination. Inspect its record first.");
             SkillIntegrity.Require(!Directory.Exists(destination) && !File.Exists(destination), "Destination already exists. Existing skills are never adopted or overwritten.");
             var id = Guid.NewGuid().ToString("N"); var staging = Path.Combine(root, ".rtl-stage-" + id);
@@ -156,7 +165,7 @@ internal sealed class SkillInstallService
     internal async Task VerifyAsync(SkillInstallRecord record, CancellationToken ct, bool validateDestination = true)
     {
         var destination = validateDestination ? ValidateDestination(record) : record.Destination; NoLinks(destination);
-        SkillIntegrity.Require(Directory.Exists(destination) && await File.ReadAllTextAsync(Path.Combine(destination, ".rtl-terminal-managed"), ct).ConfigureAwait(false) == record.InstallationId, "Managed ownership marker is missing or changed.");
+        SkillIntegrity.Require(Directory.Exists(destination) && await File.ReadAllTextAsync(Path.Combine(destination, ".rtl-terminal-managed"), ct).ConfigureAwait(false) == (record.OwnerId ?? record.InstallationId), "Managed ownership marker is missing or changed.");
         var entries = record.Manifest.Array("manifest");
         var expected = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".rtl-terminal-managed" };
         foreach (var file in entries)
@@ -179,6 +188,11 @@ internal sealed class SkillInstallService
             using var owned = LockInventory(); var records = await ReadAsync(ct).ConfigureAwait(false);
             var record = records.SingleOrDefault(r => r.InstallationId == selected.InstallationId) ?? throw new InvalidDataException("Managed record no longer exists.");
             var destination = ValidateDestination(record); await VerifyAsync(record, ct).ConfigureAwait(false);
+            if (records.Any(r => r.InstallationId != record.InstallationId && string.Equals(r.Destination, destination, StringComparison.OrdinalIgnoreCase)))
+            {
+                await SaveAsync(records.Where(r => r.InstallationId != record.InstallationId), ct).ConfigureAwait(false);
+                return;
+            }
             var root = Path.GetDirectoryName(destination)!; var quarantine = Path.Combine(root, ".rtl-remove-" + record.InstallationId);
             SkillIntegrity.Require(!Directory.Exists(quarantine), "A previous removal requires manual review.");
             ct.ThrowIfCancellationRequested(); Directory.Move(destination, quarantine);

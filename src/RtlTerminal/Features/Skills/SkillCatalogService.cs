@@ -17,6 +17,7 @@ internal sealed class SkillHttpTransport : ISkillTransport, IDisposable
 {
     private readonly Lazy<Downloads.DownloadService> downloads;
     private readonly bool ownsDownloads;
+    internal IProgress<Downloads.DownloadProgress>? Progress { get; set; }
     internal SkillHttpTransport(Downloads.DownloadService? transport = null)
     { ownsDownloads = transport is null; downloads = new(() => transport ?? new()); }
     public async Task<SkillResponse> GetAsync(Uri uri, int maximumBytes, string? etag, string? modified, CancellationToken ct)
@@ -27,7 +28,7 @@ internal sealed class SkillHttpTransport : ISkillTransport, IDisposable
         var policy = new Downloads.DownloadPolicy("skills-github-v2", ["api.github.com", "raw.githubusercontent.com"])
         { Deadline = TimeSpan.FromSeconds(20), ReadTimeout = TimeSpan.FromSeconds(20) };
         var response = await downloads.Value.GetBytesAsync(new(uri, policy, maximumBytes, ETag: etag, LastModified: modified)
-        { UserAgent = "RtlTerminal-SkillLibrary/1.0", Accept = "application/vnd.github+json" }, ct).ConfigureAwait(false);
+        { UserAgent = "RtlTerminal-SkillLibrary/1.0", Accept = "application/vnd.github+json" }, ct, Progress).ConfigureAwait(false);
         return new(response.Bytes, response.ETag, response.LastModified, response.NotModified);
     }
     public void Dispose() { if (ownsDownloads && downloads.IsValueCreated) downloads.Value.Dispose(); }

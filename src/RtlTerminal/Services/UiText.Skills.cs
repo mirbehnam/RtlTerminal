@@ -3,6 +3,22 @@ namespace RtlTerminal;
 public sealed partial class UiText
 {
     private const string SkillTranslationData = """
+Required tools|ابزارهای ضروری|الأدوات المطلوبة
+Included in the selected shared package|همراه بستهٔ مشترک انتخاب‌شده نصب می‌شود|مضمن في الحزمة المشتركة المحددة
+Manual verification or installation required|نیازمند بررسی یا نصب دستی|يلزم التحقق أو التثبيت يدوياً
+Compatibility has not been verified|سازگاری تأیید نشده است|لم يُتحقق من التوافق
+Optional tools|ابزارهای اختیاری|الأدوات الاختيارية
+Select all|انتخاب همه|تحديد الكل
+Deselect all|لغو انتخاب همه|إلغاء تحديد الكل
+Confirm install|تأیید نصب|تأكيد التثبيت
+Already installed|از قبل نصب شده|مثبت مسبقاً
+Outdated|نسخه قدیمی|إصدار قديم
+Checking requirements|بررسی پیش‌نیازها|فحص المتطلبات
+Installing for selected agents|نصب برای ایجنت‌های انتخاب‌شده|التثبيت للوكلاء المحددين
+Skill scripts will not run. Only explicitly selected tools can be installed.|اسکریپت‌های مهارت اجرا نمی‌شوند. فقط ابزارهای انتخاب‌شده نصب می‌شوند.|لن تُشغَّل سكربتات المهارة. تُثبَّت الأدوات المحددة فقط.
+Only the listed tools and selected skill destinations will be changed|فقط ابزارهای فهرست‌شده و مقصدهای انتخاب‌شده تغییر می‌کنند|ستتغير الأدوات المدرجة والوجهات المحددة فقط
+Required dependencies are missing or unverified. Review them before installing the skill.|پیش‌نیازهای ضروری موجود یا تأییدشده نیستند. پیش از نصب آن‌ها را بررسی کنید.|المتطلبات المطلوبة مفقودة أو غير متحقق منها. راجعها قبل تثبيت المهارة.
+Dependency installation was not verified. Skill files have not been installed.|نصب پیش‌نیاز تأیید نشد. فایل‌های مهارت نصب نشده‌اند.|لم يُتحقق من تثبيت المتطلبات. لم تُثبَّت ملفات المهارة.
 Skill Library|کتابخانهٔ مهارت‌ها|مكتبة المهارات
 Install skill|نصب مهارت|تثبيت مهارة
 Uninstall skill|حذف مهارت|إلغاء تثبيت المهارة

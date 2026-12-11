@@ -24,12 +24,12 @@ internal sealed class DownloadService : IDisposable
             AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(10), MaxConnectionsPerServer = 3
         }) { Timeout = Timeout.InfiniteTimeSpan };
     }
-    internal async Task<DownloadBytes> GetBytesAsync(DownloadRequest request, CancellationToken ct)
+    internal async Task<DownloadBytes> GetBytesAsync(DownloadRequest request, CancellationToken ct, IProgress<DownloadProgress>? progress = null)
     {
         request.Validate();
         if (request.MaximumBytes > 16 * 1024 * 1024) throw new DownloadException(DownloadErrorKind.Size, "Metadata must use a bounded memory request.");
         using var output = new MemoryStream();
-        var (etag, modified, notModified, _) = await TransferAsync(request, output, null, null, ct).ConfigureAwait(false);
+        var (etag, modified, notModified, _) = await TransferAsync(request, output, null, progress, ct).ConfigureAwait(false);
         return new(output.ToArray(), etag, modified, notModified);
     }
     internal async Task<(string? ETag, string? Modified, bool NotModified, long Size)> TransferAsync(

@@ -28,10 +28,11 @@ internal partial class SkillLibraryView : UserControl, IDisposable
     private SkillInstallRecord[]? renderedInstalled;
     private readonly List<Button> mutationButtons = [];
     private readonly Dictionary<string, Button> navigation = [];
-    internal SkillLibraryView(SkillLibraryController? controller = null, Func<Task>? openDoctor = null, string? projectDirectory = null)
+    internal SkillLibraryView(SkillLibraryController? controller = null, Func<Task>? openDoctor = null, string? projectDirectory = null, TerminalCommandHost? commandHost = null)
     {
         Interlocked.Increment(ref SkillActivity.Views);
         this.controller = controller ?? new(); this.openDoctor = openDoctor;
+        if (commandHost is not null) this.controller.CommandHost = (plan, ct) => Dispatcher.CheckAccess() ? commandHost(plan, ct) : Dispatcher.InvokeAsync(() => commandHost(plan, ct)).Task.Unwrap();
         this.projectDirectory = projectDirectory;
         InitializeComponent(); Grid.SetRowSpan(toast, 4); Root.Children.Add(toast);
         AutomationProperties.SetLiveSetting(StatusText, AutomationLiveSetting.Polite);
@@ -46,10 +47,16 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         await controller.CheckRequirementsAsync(entry, projectDirectory);
         if (!disposed && ReferenceEquals(detail, entry)) Render();
     }
-    private Task OpenInstallDialogAsync(SkillEntry entry)
+    private SkillInstallDialog? activeInstallDialog;
+    private async Task OpenInstallDialogAsync(SkillEntry entry)
     {
+        if (activeInstallDialog is not null) { activeInstallDialog.Activate(); return; }
         var dialog = new SkillInstallDialog(controller, entry, projectDirectory, Resources) { Owner = Window.GetWindow(this) };
-        dialog.ShowDialog(); if (!disposed) Render(); return Task.CompletedTask;
+        activeInstallDialog = dialog;
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialog.Closed += (_, _) => completion.TrySetResult();
+        try { dialog.Show(); await completion.Task; }
+        finally { activeInstallDialog = null; if (!disposed) Render(); }
     }
     private Task OpenUninstallDialogAsync(SkillEntry entry)
     {
@@ -330,8 +337,8 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         {
             var result = controller.Requirements.GetValueOrDefault(entry.Id + "|" + projectDirectory)?.FirstOrDefault(r => r.Id == dep.Text("id"));
             var row = new DockPanel { Margin = new Thickness(0, 3, 0, 5) };
-            var icon = Text(result is null ? "○" : result.State == SkillRequirementState.Passed ? "✓" : result.State == SkillRequirementState.Missing ? "✕" : "?", 16, true);
-            icon.Width = 26; icon.SetResourceReference(TextBlock.ForegroundProperty, result is null ? "MutedForegroundBrush" : result.State == SkillRequirementState.Passed ? "AiInstalledBadgeForegroundBrush" : result.State == SkillRequirementState.Missing ? "AiFailedBadgeForegroundBrush" : "AiAbsentBadgeForegroundBrush");
+            var icon = Text(result is null ? "○" : result.State == SkillRequirementState.Passed ? "✓" : result.State is SkillRequirementState.Missing or SkillRequirementState.Outdated ? "✕" : "?", 16, true);
+            icon.Width = 26; icon.SetResourceReference(TextBlock.ForegroundProperty, result is null ? "MutedForegroundBrush" : result.State == SkillRequirementState.Passed ? "AiInstalledBadgeForegroundBrush" : result.State is SkillRequirementState.Missing or SkillRequirementState.Outdated ? "AiFailedBadgeForegroundBrush" : "AiAbsentBadgeForegroundBrush");
             icon.ToolTip = UiText.Get(result?.Detail ?? "Checking requirements..."); row.Children.Add(icon);
             row.Children.Add(Text(UiText.Get(kind) + " · " + dep.Text("name") + " " + dep.Text("versionConstraint") + "\n" + UiText.Get(result?.Detail ?? "Checking requirements..."), 13, literal: true));
             requirements.Children.Add(row);
@@ -424,7 +431,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         };
         menu.Items.Add(information); menu.PlacementTarget = (Button)sender; menu.IsOpen = true;
     }
-    public void Dispose() { if (disposed) return; disposed = true; Loaded -= FirstLoaded; UiText.Changed -= LanguageChanged; controller.Changed -= Changed; controller.Dispose(); Body.Children.Clear(); }
+    public void Dispose() { if (disposed) return; disposed = true; activeInstallDialog?.Close(); Loaded -= FirstLoaded; UiText.Changed -= LanguageChanged; controller.Changed -= Changed; controller.Dispose(); Body.Children.Clear(); }
 }
 
 // Bounded visual construction: discovery paginates at 24 cards. This panel only

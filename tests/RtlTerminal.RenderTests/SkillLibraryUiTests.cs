@@ -31,8 +31,10 @@ internal static partial class Program
         if (Application.Current is null) _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         UiText.Select(UiLanguage.English, false); AppTheme.Apply(AppThemeKind.Dark);
         var before = (SkillActivity.Views, SkillActivity.Services, SkillActivity.DiskReads, SkillActivity.NetworkRequests, SkillActivity.Parses, SkillActivity.Workers);
+        var toolsBefore = (RtlTerminal.Tools.ToolActivity.RegistryBuilds, RtlTerminal.Tools.ToolActivity.DetectionReads, RtlTerminal.Tools.ToolActivity.DetectionProbes, RtlTerminal.Tools.ToolActivity.DownloadServices, RtlTerminal.Tools.ToolActivity.DownloadRequests, RtlTerminal.Tools.ToolActivity.DownloadDiskReads);
         var window = new MainWindow { Width = 1120, Height = 820 };
         if (before != (SkillActivity.Views, SkillActivity.Services, SkillActivity.DiskReads, SkillActivity.NetworkRequests, SkillActivity.Parses, SkillActivity.Workers)) throw new Exception("Skills crossed the MainWindow startup boundary.");
+        if (toolsBefore != (RtlTerminal.Tools.ToolActivity.RegistryBuilds, RtlTerminal.Tools.ToolActivity.DetectionReads, RtlTerminal.Tools.ToolActivity.DetectionProbes, RtlTerminal.Tools.ToolActivity.DownloadServices, RtlTerminal.Tools.ToolActivity.DownloadRequests, RtlTerminal.Tools.ToolActivity.DownloadDiskReads)) throw new Exception("Skills dependency integration crossed the shared-tools startup boundary.");
         var directory = Path.Combine(Path.GetTempPath(), "rtl-skills-ui-" + Guid.NewGuid().ToString("N"));
         var transport = new SkillFixtureTransport(fixture);
         using var service = new SkillCatalogService(directory, transport);
@@ -68,26 +70,80 @@ internal static partial class Program
             var fakeTargets = RtlTerminal.AI.AgentCatalog.All.Select(a => targetRegistry.Target(a.Id)).OfType<SkillTarget>().ToArray();
             typeof(SkillLibraryController).GetProperty("Targets", flags)!.SetValue(controller, fakeTargets);
             var installEntry = controller.Catalog!.Skills.First(s => s.Name == "frontend-design");
+            void CaptureDialog(Window dialogWindow, string name)
+            {
+                dialogWindow.UpdateLayout();
+                var image = new RenderTargetBitmap((int)Math.Ceiling(dialogWindow.ActualWidth), (int)Math.Ceiling(dialogWindow.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+                image.Render(dialogWindow); var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(image));
+                using var file = File.Create(Path.Combine(output, name + ".png")); png.Save(file);
+            }
             var dialog = new SkillInstallDialog(controller, installEntry, project, view.Resources, loadAgents: () => Task.CompletedTask) { Owner = window };
             try
             {
-                dialog.Show(); dialog.UpdateLayout();
+                dialog.Show(); SkillsPump(() => (bool)typeof(SkillInstallDialog).GetField("requirementsReady", flags)!.GetValue(dialog)!); dialog.UpdateLayout();
                 typeof(SkillInstallDialog).GetField("globalOption", flags)!.GetValue(dialog)!.GetType().GetProperty("IsChecked")!.SetValue(typeof(SkillInstallDialog).GetField("globalOption", flags)!.GetValue(dialog), true);
-                var checkboxes = FindVisuals<CheckBox>(dialog).ToArray();
+                SkillsPump(() => (bool)typeof(SkillInstallDialog).GetField("requirementsReady", flags)!.GetValue(dialog)!);
+                var checkboxes = FindVisuals<CheckBox>(dialog).Where(c => c.Content is StackPanel).ToArray();
                 if (checkboxes.Length != fakeTargets.Length || checkboxes.Any(c => !c.IsEnabled)) throw new Exception("Global chooser did not show one enabled checkbox per detected supported agent.");
+                if (checkboxes.Any(c => c.IsChecked != true)) throw new Exception("Global agents must be selected by default.");
+                CaptureDialog(dialog, "install-global-dialog");
                 checkboxes[0].IsChecked = true;
                 ((RadioButton)typeof(SkillInstallDialog).GetField("projectOption", flags)!.GetValue(dialog)!).IsChecked = true;
+                SkillsPump(() => (bool)typeof(SkillInstallDialog).GetField("requirementsReady", flags)!.GetValue(dialog)!);
+                CaptureDialog(dialog, "install-project-dialog");
                 var radios = FindVisuals<RadioButton>(dialog).ToArray();
                 if (radios.Count(r => r.GroupName == "ProjectAgent" && r.IsChecked == true) != 1) throw new Exception("Project installation must select one agent.");
                 ((RadioButton)typeof(SkillInstallDialog).GetField("globalOption", flags)!.GetValue(dialog)!).IsChecked = true;
+                SkillsPump(() => (bool)typeof(SkillInstallDialog).GetField("requirementsReady", flags)!.GetValue(dialog)!);
                 if (!FindVisuals<CheckBox>(dialog).Any(c => c.IsChecked == true)) throw new Exception("Global choices were lost while switching scopes.");
-                foreach (var box in FindVisuals<CheckBox>(dialog)) box.IsChecked = false;
-                dialog.UpdateLayout(); var dialogRoot = (FrameworkElement)dialog;
-                var bitmap = new RenderTargetBitmap((int)Math.Ceiling(dialogRoot.ActualWidth), (int)Math.Ceiling(dialogRoot.ActualHeight), 96, 96, PixelFormats.Pbgra32);
-                bitmap.Render(dialogRoot); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
-                using var stream = File.Create(Path.Combine(output, "install-global-dialog.png")); encoder.Save(stream);
             }
             finally { dialog.Close(); }
+            // Real WPF dialog and real coordinator, isolated probe and command-host fixtures.
+            var bin = Path.Combine(directory, "bin"); Directory.CreateDirectory(bin);
+            File.WriteAllText(Path.Combine(bin, "winget.exe"), "not executed");
+            var probe = new RtlTerminal.AI.DoctorToolProbe((_, _, _, _) => Task.FromResult((0, "1.0.0", false)), () => bin, () => bin, false);
+            var detector = new RtlTerminal.Tools.ToolDetectionService(probe, Path.Combine(directory, "tool-cache"), () => bin);
+            var checker = new SkillRequirementService(testProbe: (tool, run, minimum, ct) => detector.ProbeAsync(tool, "Windows", run, minimum, ct));
+            var coordinator = new SkillDependencyInstaller(checker, new RtlTerminal.Tools.ToolInstallationService(detector, Path.Combine(directory, "tools"), publishPaths: _ => throw new Exception("Test must not edit PATH")));
+            var data = System.Text.Json.Nodes.JsonNode.Parse(installEntry.Data.GetRawText())!;
+            data["dependencies"] = System.Text.Json.Nodes.JsonNode.Parse("""{"required":[{"id":"system-tool/ffmpeg","name":"FFmpeg","versionConstraint":""},{"id":"system-tool/ffprobe","name":"FFprobe","versionConstraint":""}],"optional":[{"id":"system-tool/imagemagick","name":"ImageMagick","versionConstraint":""}]}""");
+            var dependencyEntry = new SkillEntry(System.Text.Json.JsonSerializer.SerializeToElement(data));
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            controller.CommandHost = async (_, ct) => { entered.TrySetResult(); await Task.Delay(Timeout.Infinite, ct); return new RtlTerminal.CommandResult(null, true); };
+            var dependencyDialog = new SkillInstallDialog(controller, dependencyEntry, project, view.Resources, loadAgents: () => Task.CompletedTask, dependencyInstaller: coordinator) { Owner = window };
+            try
+            {
+                dependencyDialog.Show();
+                SkillsPump(() => (bool)typeof(SkillInstallDialog).GetField("requirementsReady", flags)!.GetValue(dependencyDialog)!);
+                var selectedTools = (Dictionary<string, CheckBox>)typeof(SkillInstallDialog).GetField("dependencyChoices", flags)!.GetValue(dependencyDialog)!;
+                if (selectedTools.Count != 2 || !selectedTools["system-tool/ffmpeg"].IsChecked!.Value || selectedTools["system-tool/imagemagick"].IsChecked!.Value)
+                    throw new Exception("Required/optional consent or shared-package selection was incorrect.");
+                CaptureDialog(dependencyDialog, "install-missing-dependencies");
+                var installButton = (Button)typeof(SkillInstallDialog).GetField("action", flags)!.GetValue(dependencyDialog)!;
+                installButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                SkillsPump(() => Equals(installButton.Content, "Confirm install"));
+                CaptureDialog(dependencyDialog, "install-command-preview");
+                installButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); SkillsPump(() => entered.Task.IsCompleted);
+                SkillsPump(() => FindVisuals<TextBlock>(dependencyDialog).Any(t => t.Text == "Installing"));
+                CaptureDialog(dependencyDialog, "install-progress");
+                if (!window.IsEnabled) throw new Exception("Installer dialog disabled terminal interaction.");
+                var cancel = (Button)typeof(SkillInstallDialog).GetField("close", flags)!.GetValue(dependencyDialog)!;
+                cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                SkillsPump(() => (bool)typeof(SkillInstallDialog).GetField("finished", flags)!.GetValue(dependencyDialog)!);
+                AppTheme.Apply(AppThemeKind.Light); CaptureDialog(dependencyDialog, "install-light");
+                AppTheme.Apply(AppThemeKind.Dark);
+            }
+            finally { dependencyDialog.Close(); }
+            UiText.Select(UiLanguage.Persian, false);
+            var persianDialog = new SkillInstallDialog(controller, dependencyEntry, project, view.Resources, loadAgents: () => Task.CompletedTask, dependencyInstaller: coordinator) { Owner = window };
+            try
+            {
+                persianDialog.Show(); SkillsPump(() => (bool)typeof(SkillInstallDialog).GetField("requirementsReady", flags)!.GetValue(persianDialog)!);
+                if (persianDialog.FlowDirection != FlowDirection.RightToLeft || UiText.Get("Required tools").Contains('?')) throw new Exception("Missing dependency RTL localization.");
+                CaptureDialog(persianDialog, "install-persian");
+            }
+            finally { persianDialog.Close(); UiText.Select(UiLanguage.English, false); }
+
             var registered = new SkillInstallRecord(Guid.NewGuid().ToString("N"), installEntry.Id, installEntry.DisplayName, installEntry.Publisher,
                 installEntry.SourceIdentity, installEntry.Revision, installEntry.ContentId, controller.Catalog.Version, "codex", "Windows", "User",
                 Path.Combine(directory, "home", ".agents", "skills", installEntry.Name), DateTimeOffset.UtcNow, installEntry.Integrity);

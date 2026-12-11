@@ -5,7 +5,7 @@ using RtlTerminal.AI;
 
 namespace RtlTerminal.Skills;
 
-internal enum SkillRequirementState { Passed, Missing, Unknown }
+internal enum SkillRequirementState { Passed, Missing, Outdated, Unknown }
 internal sealed record SkillRequirementResult(string Id, string Name, bool Optional, SkillRequirementState State, string Detail);
 
 // Fixed reviewed ID mappings only. Catalog text is never used as a command.
@@ -22,7 +22,7 @@ internal sealed class SkillRequirementService
     internal async Task<string> ContextFingerprintAsync(SkillEntry entry, string? project, CancellationToken ct)
     {
         var metadata = entry.Data.GetProperty("dependencies");
-        var identity = new System.Text.StringBuilder(metadata.GetRawText()).Append('|').Append(project)
+        var identity = new System.Text.StringBuilder(metadata.GetRawText()).Append('|').Append(entry.Revision).Append('|').Append(entry.ContentId).Append('|').Append(project)
             .Append('|').Append(TerminalCommandEnvironment.PathIdentity(TerminalCommandEnvironment.EffectivePath));
         void Stamp(string path)
         {
@@ -75,7 +75,7 @@ internal sealed class SkillRequirementService
                     var minimum = Minimum(constraint);
                     var found = await probe(tool, true, minimum, ct).ConfigureAwait(false);
                     state = found.AccessDenied || found.TimedOut || found.Found && !found.Runnable ? SkillRequirementState.Unknown : !found.Found ? SkillRequirementState.Missing :
-                        found.MeetsMinimumVersion == false ? SkillRequirementState.Missing : constraint != "" && (minimum is null || found.MeetsMinimumVersion is null) ? SkillRequirementState.Unknown : SkillRequirementState.Passed;
+                        found.MeetsMinimumVersion == false ? SkillRequirementState.Outdated : constraint != "" && (minimum is null || found.MeetsMinimumVersion is null) ? SkillRequirementState.Unknown : SkillRequirementState.Passed;
                     detail = found.Error ?? found.Version ?? (found.Found ? "Found locally" : "Not installed");
                 }
                 else if (id.StartsWith("python-package/", StringComparison.Ordinal) && pythonPackages.Contains(id[15..], StringComparer.Ordinal))
@@ -125,6 +125,6 @@ internal sealed class SkillRequirementService
         if (constraint == "") return SkillRequirementState.Passed;
         var minimum = Minimum(constraint);
         return minimum is not null && Version.TryParse(minimum, out var required) && Version.TryParse(value, out var version)
-            ? version >= required ? SkillRequirementState.Passed : SkillRequirementState.Missing : SkillRequirementState.Unknown;
+            ? version >= required ? SkillRequirementState.Passed : SkillRequirementState.Outdated : SkillRequirementState.Unknown;
     }
 }

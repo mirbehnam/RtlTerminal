@@ -12,6 +12,8 @@ internal sealed class SkillLibraryController : IDisposable
     private readonly Func<string, CancellationToken, Task<bool>> verifyAgent;
     private readonly CancellationTokenSource lifetime = new();
     internal CancellationToken Token => lifetime.Token;
+    internal TerminalCommandHost? CommandHost { get; set; }
+    internal void SetDownloadProgress(IProgress<Downloads.DownloadProgress>? progress) { if (ownedTransport is not null) ownedTransport.Progress = progress; }
     internal SkillCatalog? Catalog { get; private set; }
     internal SkillInstallRecord[] Installed { get; private set; } = [];
     internal SkillTarget[] Targets { get; private set; } = [];
@@ -83,13 +85,14 @@ internal sealed class SkillLibraryController : IDisposable
         catch (Exception ex) { Fail(ex); }
         Notify();
     }
-    internal async Task CheckAgentsAsync()
+    internal async Task CheckAgentsAsync(CancellationToken cancellation = default)
     {
         if (checkingAgents || disposed) return; checkingAgents = true; Notify();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token, cancellation);
         try
         {
             var manager = AgentManager.Shared;
-            await Task.Run(() => manager.RefreshLocalAsync(false, Token), Token);
+            await Task.Run(() => manager.RefreshLocalAsync(false, stop.Token), stop.Token);
             if (disposed) return;
             Targets = manager.MemorySnapshot.Where(s => s.Environment == "Windows" && s.Installations.Any(i => i.Runnable))
                 .Select(s => installs.Target(s.Id)).OfType<SkillTarget>().ToArray();
@@ -99,23 +102,34 @@ internal sealed class SkillLibraryController : IDisposable
         finally { checkingAgents = false; Notify(); }
     }
     internal Task InstallAsync(SkillEntry entry, SkillTarget target) => InstallManyAsync(entry, [target]);
-    internal async Task<SkillTargetResult[]> InstallManyAsync(SkillEntry entry, IReadOnlyList<SkillTarget> selected)
+    internal async Task<SkillTargetResult[]> InstallManyAsync(SkillEntry entry, IReadOnlyList<SkillTarget> selected, CancellationToken cancellation = default)
     {
         if (Mutating || Catalog is null) return [];
+        using var operation = CancellationTokenSource.CreateLinkedTokenSource(Token, cancellation);
+        var operationToken = operation.Token;
         var results = new List<SkillTargetResult>();
         // One pinned skill (bounded to 64 MiB), shared only for this batch.
         var verifiedContent = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         Mutating = true; Error = null; Notify();
         try
         {
+            // Inventory may have changed in another dialog/window since cards were rendered.
+            Installed = await installs.ReadAsync(operationToken);
             foreach (var target in selected)
             {
-                Token.ThrowIfCancellationRequested();
+                operationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    SkillIntegrity.Require(await Task.Run(() => verifyAgent(target.AgentId, Token), Token), "The selected agent could not be verified.");
+                    SkillIntegrity.Require(await Task.Run(() => verifyAgent(target.AgentId, operationToken), operationToken), "The selected agent could not be verified.");
+                    var existing = Installed.FirstOrDefault(r => r.AgentId == target.AgentId && r.SkillId == entry.Id && r.ContentId == entry.ContentId && r.Revision == entry.Revision &&
+                        string.Equals(r.Destination, Path.Combine(target.Root, entry.Name), StringComparison.OrdinalIgnoreCase));
+                    if (existing is not null)
+                    {
+                        await installs.VerifyAsync(existing, operationToken);
+                        results.Add(new(target, true, "Already installed")); continue;
+                    }
                     var progress = new Progress<string>(text => { if (!disposed) { Progress = target.AgentName + " · " + text; Notify(); } });
-                    await Task.Run(() => installs.InstallAsync(entry, target, Catalog.Version, Token, progress, verifiedContent), Token);
+                    await Task.Run(() => installs.InstallAsync(entry, target, Catalog.Version, operationToken, progress, verifiedContent), operationToken);
                     results.Add(new(target, true, "Skill installed — bytes verified"));
                     Status = "Skill installed — bytes verified";
                 }

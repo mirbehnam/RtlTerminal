@@ -1,0 +1,55 @@
+using System.IO;
+using RtlTerminal.Tools;
+
+namespace RtlTerminal.Skills;
+
+internal sealed record SkillDependencyOption(SkillRequirementResult Requirement, ToolDefinition? Tool, string Constraint)
+{
+    internal string PackageIdentity => Tool?.Package.Id ?? Requirement.Id;
+    internal bool CanInstall => Requirement.State == SkillRequirementState.Missing && Tool?.CanInstallOnWindows == true;
+}
+internal sealed record SkillDependencyPlan(SkillDependencyOption[] Options, ToolInstallationPlan[] Installations);
+
+/// <summary>Skills adapter to the existing registry, requirement evaluator and tool installer, not a second installer.</summary>
+internal sealed class SkillDependencyInstaller
+{
+    private readonly SkillRequirementService requirements;
+    private readonly ToolInstallationService tools;
+    internal SkillDependencyInstaller(SkillRequirementService? requirements = null, ToolInstallationService? tools = null)
+    { this.requirements = requirements ?? new(); this.tools = tools ?? new(); }
+    internal async Task<SkillDependencyOption[]> CheckAsync(SkillEntry entry, string? project, CancellationToken ct)
+    {
+        var checkedRequirements = await requirements.CheckAsync(entry, project, ct).ConfigureAwait(false);
+        var metadata = entry.Data.GetProperty("dependencies");
+        return checkedRequirements.Select(result => new SkillDependencyOption(result, ToolRegistry.ForDependency(result.Id),
+            metadata.Array("required").Concat(metadata.Array("optional")).First(d => d.Text("id") == result.Id).Text("versionConstraint"))).ToArray();
+    }
+    internal async Task<SkillDependencyPlan> PrepareAsync(SkillEntry entry, string? project, IEnumerable<string> selected, CancellationToken ct)
+    {
+        var options = await CheckAsync(entry, project, ct).ConfigureAwait(false);
+        var approved = selected.ToHashSet(StringComparer.Ordinal);
+        if (approved.Any(id => !options.Any(o => o.Requirement.Id == id && o.Tool is not null)))
+            throw new InvalidDataException("An unregistered dependency was selected.");
+        var plans = new List<ToolInstallationPlan>();
+        foreach (var group in options.Where(o => approved.Contains(o.Requirement.Id) && o.Requirement.State != SkillRequirementState.Passed).GroupBy(o => o.PackageIdentity))
+        {
+            if (group.Any(o => !o.CanInstall)) throw new NotSupportedException("This requirement needs manual installation.");
+            // Version upgrades are not silently substituted for this install-only provider.
+            plans.Add(await tools.PlanAsync(group.First().Tool!, "Windows", project ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ct).ConfigureAwait(false));
+        }
+        return new(options, plans.ToArray());
+    }
+    internal async Task InstallAsync(SkillEntry entry, string? project, SkillDependencyPlan plan, TerminalCommandHost host,
+        IProgress<ToolOperationProgress>? progress, CancellationToken ct)
+    {
+        foreach (var installation in plan.Installations)
+        {
+            ct.ThrowIfCancellationRequested();
+            var result = await tools.InstallAsync(installation, host, progress, ct).ConfigureAwait(false);
+            if (!result.Verified || result.Cancelled) throw new IOException("Dependency installation was not verified. Skill files have not been installed.");
+        }
+        var remaining = await CheckAsync(entry, project, ct).ConfigureAwait(false);
+        if (remaining.Any(o => !o.Requirement.Optional && o.Requirement.State != SkillRequirementState.Passed))
+            throw new InvalidOperationException("Required dependencies are missing or unverified. Review them before installing the skill.");
+    }
+}
