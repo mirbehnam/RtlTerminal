@@ -112,17 +112,42 @@ regression assertion. The tab's shell is rendered before async initialization.
 
 ## Installation support and official evidence
 
-Click **Install** on a card or in Details. A compact modal asks **Current project**
+Click **Install** on a card or in Details. A compact owned dialog asks **Current project**
 or **Global**. The project is the Windows terminal's working directory captured
 when opening the library (also refreshed when reopening its menu from a terminal).
 Project mode chooses one installed agent. Global mode shows one checkbox for each
-supported installed agent; only checked agents are modified. Discovery reuses the
+supported installed agent, initially selected; Select all/Deselect all are available.
+Only checked agents are modified. Discovery reuses the
 shared `AgentManager` cache and runs only on explicit dialog use, never Discover
 startup. Recent executable verification is reused, and the path is checked again
 before writing. Each selected target reports its own verified result; failures do
 not masquerade as success for the whole selection.
 Verified pinned file bytes are reused across the selected agents within that one
 batch, avoiding repeated downloads; each destination is still verified independently.
+The dialog stays modeless so an interactive package-manager terminal remains usable.
+Required/optional tools are checked asynchronously through the same reviewed registry,
+detector and cache as Doctor. Missing required tools with install providers are selected
+by default; optional tools are not. A second confirmation shows the actual tool plan
+and skill destinations. No dependency is installed before that confirmation.
+
+`SkillDependencyInstaller` only coordinates existing `ToolInstallationService` plans;
+it does not download tools, discover executables or generate commands independently.
+Package-manager plans use the existing real ConPTY terminal host. Direct verified
+FFmpeg downloads and skill byte transfers use the shared downloader with their own
+origin/integrity policies. FFmpeg/FFprobe share one selected package/install operation
+and remain independently verified. Fixed footer progress and Cancel remain accessible
+while scrolling. Required missing, outdated or unknown requirements block skill files;
+there is no unsafe override. Missing package managers/prerequisites require explicit
+separate repair; dependencies of dependencies are not silently installed.
+
+Codex/Antigravity project targets can share `.agents/skills`. The first managed copy
+is fully verified before adding another agent ownership record; no unmanaged folder
+is adopted. Removing one association retains the files for other owners; only removal
+of the final verified owner removes the directory. Repeated confirmed installations
+verify an existing matching record rather than overwriting it.
+
+See [dependency integration and validation](skill-dependency-installation.md) for
+provider limitations, cache synchronization and actual dialog captures.
 
 | Agent | User skill root | Official documentation |
 | --- | --- | --- |
@@ -161,7 +186,8 @@ Only raw files from that skill's exact upstream commit are copied. Files are sta
 byte lengths/hashes and the exact installed file set are verified, then published
 by directory move. A durable Pending intent precedes publication; the final record
 is saved after verification. Normal failures compensate by removing only their new
-staging tree. No fetched command, hook, script or dependency is executed.
+staging tree. No fetched command, hook or skill script is executed. Explicitly selected
+dependencies use reviewed local tool providers, never remote catalog commands.
 
 Skill limits: 2,048 manifest entries, 8 MiB/file and 64 MiB/tree. Unsupported links,
 submodules, external path references, Windows reserved names, traversal, absolute
@@ -181,7 +207,8 @@ partially completed deletion is not silently forgotten.
 ## Fault boundaries and known limits
 
 - No automatic updates, batch pack installation, external source adapters,
-  external-install adoption, dependency installation or runtime compatibility tests.
+  external-install adoption or runtime compatibility tests. Dependency installation
+  is limited to the existing reviewed Windows tool providers.
 - Opening Details checks only that skill's declared requirements, using reviewed
   catalog-ID mappings and the shared Doctor tool probe. Green checks mean found/
   version-satisfied, red crosses mean missing/unsatisfied and amber question marks
@@ -190,9 +217,9 @@ partially completed deletion is not silently forgotten.
   sitecustomize or `.pth` code; a project's `.venv` is inspected as metadata only.
   Node package metadata is read from the project ancestry and standard global npm
   location. Unrecognized constraints, custom environments and external services can
-  require manual verification. No dependencies or authentication secrets are installed
-  or inspected. Refresh allows rechecking after external changes. **Open AI Setup Doctor**
-  remains an explicit separate action.
+  require manual verification. Authentication secrets are not inspected. Opening Details
+  never installs dependencies. Confirmed dependency installation is available in the
+  install dialog; **Open AI Setup Doctor** remains an optional separate action.
 - Windows checks raw bytes and paths; POSIX executable mode verification is reduced
   and explicitly reported. Checksums do not authenticate a publisher or prove safety.
 - Filesystem/registry/network operations are not one atomic transaction. Normal
