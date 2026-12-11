@@ -228,3 +228,9 @@ Bug reports, translations and pull requests are welcome.
 ## License
 
 Created by **Behnam Tajadini · behnamapps**. Licensed exclusively under the [GNU General Public License v3.0 only (GPL-3.0-only)](LICENSE).
+
+## References
+
+- [TinyASR](https://github.com/dkaraush/tinyasr) by dkaraush — the on-device speech recognition engine and models (GPL-3.0-or-later) used for voice input; RTL Terminal downloads the models from the pinned [mirbehnam/tinyasr](https://github.com/mirbehnam/tinyasr) fork. See [speech model details](docs/voice-tinyasr.md).
+- [TinyLID](https://github.com/dkaraush/tinylid) by dkaraush — spoken language identification for Automatic mode (GPL-3.0-or-later).
+- [Silero VAD](https://github.com/snakers4/silero-vad) (MIT) — voice activity detection included with the speech models.
