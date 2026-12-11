@@ -17,6 +17,15 @@ internal sealed class SkillLibraryController : IDisposable
     internal SkillCatalog? Catalog { get; private set; }
     internal SkillInstallRecord[] Installed { get; private set; } = [];
     internal SkillTarget[] Targets { get; private set; } = [];
+    internal SkillTarget[] UniversalTargets(SkillEntry entry, string? project) => installs.UniversalTargets(entry, project);
+    internal SkillInstallRecord[] AllInstalledFor(SkillEntry entry) => Installed.Where(r => r.SkillId == entry.Id && r.SourceIdentity == entry.SourceIdentity).ToArray();
+    private readonly SemaphoreSlim verificationSlots = new(2, 2);
+    internal async Task VerifyInstallationAsync(SkillInstallRecord record)
+    {
+        await verificationSlots.WaitAsync(Token);
+        try { await Task.Run(() => installs.VerifyAsync(record, Token), Token); }
+        finally { verificationSlots.Release(); }
+    }
     internal SkillTarget? ProjectTarget(string agent, string project) => installs.Target(agent, project);
     internal SkillInstallRecord[] InstalledFor(SkillEntry entry, string? project) => Installed.Where(r => r.SkillId == entry.Id && r.State == "Installed" &&
         (r.Scope == "User" || string.Equals(r.ProjectDirectory, project, StringComparison.OrdinalIgnoreCase))).ToArray();
@@ -120,7 +129,7 @@ internal sealed class SkillLibraryController : IDisposable
                 operationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    SkillIntegrity.Require(await Task.Run(() => verifyAgent(target.AgentId, operationToken), operationToken), "The selected agent could not be verified.");
+                    // Valid destinations are independent of whether the agent executable is installed.
                     var existing = Installed.FirstOrDefault(r => r.AgentId == target.AgentId && r.SkillId == entry.Id && r.ContentId == entry.ContentId && r.Revision == entry.Revision &&
                         string.Equals(r.Destination, Path.Combine(target.Root, entry.Name), StringComparison.OrdinalIgnoreCase));
                     if (existing is not null)
@@ -167,6 +176,15 @@ internal sealed class SkillLibraryController : IDisposable
         catch (OperationCanceledException) { }
         catch (Exception ex) { Fail(ex); }
         finally { checkingRequirements.Remove(key); Notify(); }
+    }
+    internal async Task RemoveManyAsync(IEnumerable<SkillInstallRecord> records)
+    {
+        var selected = records.ToArray();
+        foreach (var record in selected) await RemoveAsync(record);
+        var failed = selected.Any(r => Installed.Any(i => i.InstallationId == r.InstallationId));
+        Status = failed ? "Partial uninstall" : "Managed skill removed";
+        if (failed) Error = "Some managed destinations could not be removed. Modified files remain protected.";
+        Notify();
     }
     internal async Task RemoveAsync(SkillInstallRecord record)
     {

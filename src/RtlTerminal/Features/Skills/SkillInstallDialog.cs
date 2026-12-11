@@ -20,12 +20,10 @@ internal sealed class SkillInstallDialog : Window
     private readonly Button close = new() { Content = UiText.Get("Cancel"), MinWidth = 80, IsCancel = true };
     private readonly RadioButton projectOption = new() { Content = UiText.Get("Current project"), GroupName = "Scope" };
     private readonly RadioButton globalOption = new() { Content = UiText.Get("Global"), GroupName = "Scope" };
-    private readonly Dictionary<string, ToggleButton> choices = [];
+    private readonly Dictionary<string, Border> choices = [];
     private readonly HashSet<string> successful = [];
-    private readonly HashSet<string> selectedGlobal = [];
-    private string? selectedProject;
+    private readonly Dictionary<string, SkillTarget> destinations = [];
     private readonly StackPanel dependencies = new(), summary = new();
-    private readonly WrapPanel selection = new();
     private readonly Dictionary<string, CheckBox> dependencyChoices = [];
     private readonly SkillDependencyInstaller dependencyInstaller;
     private int requirementGeneration;
@@ -34,7 +32,6 @@ internal sealed class SkillInstallDialog : Window
     private readonly CancellationTokenSource operationStop = new();
     private SkillDependencyPlan? preparedPlan;
     private bool requirementsReady;
-    private bool globalInitialized;
     private readonly ProgressBar progressBar = new() { Height = 4, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 5, 0, 5) };
     private bool running, finished, closed, closeAfterStop;
     private SkillInstallRecord[] removals = [];
@@ -69,23 +66,16 @@ internal sealed class SkillInstallDialog : Window
             projectOption.Checked += ScopeChanged; globalOption.Checked += ScopeChanged; body.Children.Add(scope);
         }
         destination.FontSize = 11; destination.TextWrapping = TextWrapping.Wrap; destination.Margin = new Thickness(0, 0, 0, 10); body.Children.Add(destination);
+        if (!uninstall) { body.Children.Add(dependencies); body.Children.Add(summary); }
+        body.Children.Add(Label(uninstall ? "Managed destinations" : "This skill will be installed for all of the following AI agents:", 12, true));
         body.Children.Add(rows);
-        if (!uninstall)
-        {
-            foreach (var select in new[] { true, false })
-            {
-                var button = new Button { Content = UiText.Get(select ? "Select all" : "Deselect all"), Margin = new Thickness(0, 4, 6, 6) };
-                button.Click += (_, _) => { if (!running && !preparing && globalOption.IsChecked == true) foreach (var choice in choices.Values.Where(c => c.IsEnabled)) choice.IsChecked = select; };
-                selection.Children.Add(button);
-            }
-            body.Children.Add(selection); body.Children.Add(dependencies); body.Children.Add(summary);
-        }
         if (!uninstall)
         {
             var license = entry.Data.GetProperty("license");
             var review = Label(license.Text("spdx") + " · " + UiText.Get(entry.Data.GetProperty("security").Text("reviewStatus")), 11);
             review.ToolTip = license.Text("notes"); review.Margin = new Thickness(0, 12, 0, 4); body.Children.Add(review);
             body.Children.Add(Label("Skill scripts will not run. Only explicitly selected tools can be installed.", 11));
+            if (entry.Integrity.Array("externalPathReferences").Length > 0) body.Children.Add(Label("References outside the skill root are not installed or executed", 11));
         }
         status.TextWrapping = TextWrapping.Wrap; status.Margin = new Thickness(0, 10, 0, 10); footer.Children.Add(status);
         progressBar.SetResourceReference(ForegroundProperty, "AccentBrush"); footer.Children.Add(progressBar);
@@ -102,7 +92,7 @@ internal sealed class SkillInstallDialog : Window
                 if (!uninstall)
                 {
                     status.Text = UiText.Get("Checking requirements...");
-                    await (loadAgents?.Invoke() ?? controller.CheckAgentsAsync(operationStop.Token));
+                    await (loadAgents?.Invoke() ?? Task.CompletedTask);
                     await RefreshDependenciesAsync();
                 }
                 initializing = false; requirementsReady = true;
@@ -188,56 +178,37 @@ internal sealed class SkillInstallDialog : Window
     }
     private void BuildRows()
     {
-        if (closed || running) return; rows.Children.Clear(); choices.Clear();
-        selection.Visibility = globalOption.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (closed || running) return;
+        rows.Children.Clear(); choices.Clear(); destinations.Clear();
         preparedPlan = null; summary.Children.Clear(); action.Content = UiText.Get(uninstall ? "Uninstall" : "Install");
         if (uninstall)
         {
-            removals = controller.InstalledFor(entry, project);
-            foreach (var record in removals)
-                Add(record.InstallationId, record.AgentId + " · " + UiText.Get(record.Scope == "User" ? "Global" : "Current project"), record.Destination, true, false);
-            destination.Text = UiText.Get("Only selected managed copies will be removed");
+            removals = controller.AllInstalledFor(entry);
+            foreach (var record in removals) Add(record.InstallationId, record.AgentId + " / " + record.Scope, record.Destination);
+            destination.Text = UiText.Get("All managed copies across all scopes will be removed. Local edits remain protected.");
         }
         else
         {
-            var global = globalOption.IsChecked == true;
-            if (global && !globalInitialized) { foreach (var target in controller.Targets.Where(t => entry.Compatibility(t.AgentId) != "incompatible")) selectedGlobal.Add(target.AgentId); globalInitialized = true; }
-            foreach (var candidate in controller.Targets.OrderBy(t => t.AgentName))
+            foreach (var target in controller.UniversalTargets(entry, globalOption.IsChecked == true ? null : project))
             {
-                var target = global ? candidate : project is null ? null : controller.ProjectTarget(candidate.AgentId, project);
-                if (target is null) continue;
-                if (!global && selectedProject is null) selectedProject = target.AgentId;
-                Add(target.AgentId, target.AgentName, Path.Combine(target.Root, entry.Name), global ? selectedGlobal.Contains(target.AgentId) : selectedProject == target.AgentId, !global,
-                    entry.Compatibility(target.AgentId) != "incompatible");
+                var key = target.AgentId + "|" + target.Root;
+                destinations[key] = target; Add(key, target.AgentName, Path.Combine(target.Root, entry.Name));
             }
-            destination.Text = global ? UiText.Get("Available in all projects for the selected agents") : project;
-            destination.FlowDirection = global ? FlowDirection : FlowDirection.LeftToRight;
+            destination.Text = globalOption.IsChecked == true ? UiText.Get("Global") : project;
+            destination.FlowDirection = globalOption.IsChecked == true ? FlowDirection : FlowDirection.LeftToRight;
         }
-        status.Text = choices.Count == 0 ? UiText.Get("No supported installed agents were found") : UiText.Get("Choose where to install this skill");
-        UpdateAction();
+        status.Text = UiText.Get("Choose where to install this skill"); UpdateAction();
     }
-    private void Add(string id, string name, string path, bool selected, bool radio, bool supported = true)
+    private void Add(string id, string name, string path)
     {
-        var body = new StackPanel();
-        var heading = new DockPanel();
-        var icon = new System.Windows.Shapes.Path { Data = Geometry.Parse("M1,1 L5,5 1,9 M7,9 L13,9"), Width = 14, Height = 12, Stretch = Stretch.Uniform, StrokeThickness = 1.4, Margin = new Thickness(0, 0, 7, 4) };
-        icon.SetResourceReference(System.Windows.Shapes.Path.StrokeProperty, "MutedForegroundBrush"); heading.Children.Add(icon);
-        var compatibility = Label("Windows · " + UiText.Get(entry.Compatibility(id)), 10);
-        compatibility.ToolTip = entry.Compatibility(id) == "unknown" ? UiText.Get("Compatibility has not been verified") : UiText.Get(entry.Compatibility(id));
-        if (entry.Compatibility(id) == "unknown") compatibility.SetResourceReference(TextBlock.ForegroundProperty, "AiAbsentBadgeForegroundBrush");
-        DockPanel.SetDock(compatibility, Dock.Right); heading.Children.Add(compatibility);
-        var agentName = Label(name, 13, true); agentName.FlowDirection = FlowDirection.LeftToRight; heading.Children.Add(agentName); body.Children.Add(heading);
-        var pathText = Label(path, 10); pathText.FlowDirection = FlowDirection.LeftToRight;
-        pathText.TextWrapping = TextWrapping.NoWrap; pathText.TextTrimming = TextTrimming.CharacterEllipsis; pathText.ToolTip = path; body.Children.Add(pathText);
-        if (controller.InstalledFor(entry, project).Any(r => string.Equals(r.Destination, path, StringComparison.OrdinalIgnoreCase))) body.Children.Add(Label("Already installed", 11));
-        ToggleButton toggle = radio ? new RadioButton { GroupName = "ProjectAgent" } : new CheckBox();
-        toggle.Content = body; toggle.IsChecked = selected; toggle.IsEnabled = supported; toggle.Margin = new Thickness(0, 4, 0, 5); toggle.VerticalContentAlignment = VerticalAlignment.Center;
-        toggle.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush"); toggle.ToolTip = supported ? path : UiText.Get("incompatible");
-        choices[id] = toggle; rows.Children.Add(toggle);
-        toggle.Checked += (_, _) => { preparedPlan = null; summary.Children.Clear(); action.Content = UiText.Get("Install"); if (radio) selectedProject = id; else selectedGlobal.Add(id); UpdateAction(); };
-        toggle.Unchecked += (_, _) => { preparedPlan = null; summary.Children.Clear(); action.Content = UiText.Get("Install"); if (!radio) selectedGlobal.Remove(id); UpdateAction(); };
+        var body = new StackPanel(); body.Children.Add(Label(">_ " + name, 12, true));
+        var location = Label(path, 10); location.FlowDirection = FlowDirection.LeftToRight;
+        location.TextWrapping = TextWrapping.NoWrap; location.TextTrimming = TextTrimming.CharacterEllipsis; location.ToolTip = path; body.Children.Add(location);
+        var card = new Border { Child = body, Margin = new Thickness(0, 3, 0, 3) };
+        if (!uninstall) body.Children.Add(Label(controller.AllInstalledFor(entry).Any(r => string.Equals(r.Destination, path, StringComparison.OrdinalIgnoreCase)) ? "Managed copy will be verified" : "Will install", 10));
+        choices[id] = card; rows.Children.Add(card);
     }
-    private void UpdateAction() => action.IsEnabled = !running && !preparing && (uninstall || requirementsReady) && choices.Any(c => c.Value.IsChecked == true && c.Value.IsEnabled);
+    private void UpdateAction() => action.IsEnabled = !running && !preparing && (uninstall || requirementsReady) && choices.Count > 0;
     private async void Execute_Click(object sender, RoutedEventArgs e)
     {
         if (finished) { Close(); return; }
@@ -258,7 +229,7 @@ internal sealed class SkillInstallDialog : Window
                     var preview = Label(plan.Preview + (plan.Destination is { } path ? "\n" + path : ""), 10);
                     preview.FlowDirection = FlowDirection.LeftToRight; preview.ToolTip = plan.Source; summary.Children.Add(preview);
                 }
-                foreach (var choice in choices.Where(c => c.Value.IsChecked == true)) summary.Children.Add(Label(choice.Value.ToolTip?.ToString() ?? choice.Key, 10));
+                foreach (var target in destinations.Values) summary.Children.Add(Label(Path.Combine(target.Root, entry.Name), 10));
                 summary.Children.Add(Label("Only the listed tools and selected skill destinations will be changed", 11));
                 action.Content = UiText.Get("Confirm install");
             }
@@ -268,7 +239,7 @@ internal sealed class SkillInstallDialog : Window
                 foreach (var choice in dependencyChoices.Values) choice.IsEnabled = true;
                 preparing = false; globalOption.IsEnabled = true;
                 projectOption.IsEnabled = project is not null && Directory.Exists(project) && controller.ProjectTarget("claude", project) is not null;
-                foreach (var choice in choices) choice.Value.IsEnabled = entry.Compatibility(choice.Key) != "incompatible";
+                foreach (var choice in choices.Values) choice.IsEnabled = true;
                 UpdateAction(); if (operationStop.IsCancellationRequested && !closed) Close();
             }
             return;
@@ -281,7 +252,7 @@ internal sealed class SkillInstallDialog : Window
             progressBar.IsIndeterminate = p.Percentage is null;
             if (p.Percentage is { } percent) progressBar.Value = percent;
         }));
-        var chosen = choices.Where(c => c.Value.IsChecked == true && c.Value.IsEnabled).Select(c => c.Key).ToArray();
+        var chosen = choices.Keys.ToArray();
         foreach (var toggle in choices.Values) toggle.IsEnabled = false;
         foreach (var toggle in dependencyChoices.Values) toggle.IsEnabled = false;
         void SkillProgress() { if (!closed && controller.Progress is { } text) status.Text = UiText.Get("Installing for selected agents") + " · " + text; }
@@ -310,17 +281,17 @@ internal sealed class SkillInstallDialog : Window
                         if (p.Download?.Percentage is { } percent) progressBar.Value = percent;
                     }), operationStop.Token);
                 await RefreshDependenciesAsync();
-                var targets = chosen.Select(id => globalOption.IsChecked == true ? controller.Targets.Single(t => t.AgentId == id) : controller.ProjectTarget(id, project!)!).ToArray();
-                foreach (var result in await controller.InstallManyAsync(entry, targets, operationStop.Token)) if (result.Success) successful.Add(result.Target.AgentId);
+                var targets = chosen.Select(id => destinations[id]).ToArray();
+                foreach (var result in await controller.InstallManyAsync(entry, targets, operationStop.Token)) if (result.Success) successful.Add(result.Target.AgentId + "|" + result.Target.Root);
             }
             if (closed) return;
             foreach (var (id, toggle) in choices)
             {
-                toggle.Content = Label((successful.Contains(id) ? "✓ " : "✕ ") + (uninstall ? removals.Single(r => r.InstallationId == id).AgentId : controller.Targets.First(t => t.AgentId == id).AgentName), 13, true);
-                ((TextBlock)toggle.Content).SetResourceReference(TextBlock.ForegroundProperty, successful.Contains(id) ? "AiInstalledBadgeForegroundBrush" : "AiFailedBadgeForegroundBrush");
+                toggle.Child = Label((successful.Contains(id) ? "✓ " : "✕ ") + (uninstall ? removals.Single(r => r.InstallationId == id).AgentId : destinations[id].AgentName), 13, true);
+                ((TextBlock)toggle.Child).SetResourceReference(TextBlock.ForegroundProperty, successful.Contains(id) ? "AiInstalledBadgeForegroundBrush" : "AiFailedBadgeForegroundBrush");
                 toggle.Visibility = chosen.Contains(id) ? Visibility.Visible : Visibility.Collapsed;
             }
-            status.Text = operationStop.IsCancellationRequested ? UiText.Get("Cancelled") : chosen.All(successful.Contains) ? UiText.Get(uninstall ? "Managed skill removed" : "Skill installed — bytes verified") : UiText.Get(controller.Error ?? "Some installations could not be completed");
+            status.Text = operationStop.IsCancellationRequested ? UiText.Get("Cancelled") : chosen.All(successful.Contains) ? UiText.Get(uninstall ? "Managed skill removed" : "Skill installed — bytes verified") : UiText.Get(uninstall ? "Partial uninstall" : controller.Error ?? "Some installations could not be completed");
         }
         catch (OperationCanceledException) { if (!closed) status.Text = UiText.Get("Cancelled"); }
         catch (Exception ex) { if (!closed) status.Text = UiText.Get(ex.Message); }

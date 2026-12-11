@@ -83,19 +83,14 @@ internal static partial class Program
                 dialog.Show(); SkillsPump(() => (bool)typeof(SkillInstallDialog).GetField("requirementsReady", flags)!.GetValue(dialog)!); dialog.UpdateLayout();
                 typeof(SkillInstallDialog).GetField("globalOption", flags)!.GetValue(dialog)!.GetType().GetProperty("IsChecked")!.SetValue(typeof(SkillInstallDialog).GetField("globalOption", flags)!.GetValue(dialog), true);
                 SkillsPump(() => (bool)typeof(SkillInstallDialog).GetField("requirementsReady", flags)!.GetValue(dialog)!);
-                var checkboxes = FindVisuals<CheckBox>(dialog).Where(c => c.Content is StackPanel).ToArray();
-                if (checkboxes.Length != fakeTargets.Length || checkboxes.Any(c => !c.IsEnabled)) throw new Exception("Global chooser did not show one enabled checkbox per detected supported agent.");
-                if (checkboxes.Any(c => c.IsChecked != true)) throw new Exception("Global agents must be selected by default.");
+                if (FindVisuals<CheckBox>(dialog).Any(c => c.Content is StackPanel)) throw new Exception("Universal installation still exposes agent selection.");
+                var globalDestinations = (System.Collections.IDictionary)typeof(SkillInstallDialog).GetField("destinations", flags)!.GetValue(dialog)!;
+                if (globalDestinations.Count < 6) throw new Exception("Universal destinations require no installed agent.");
                 CaptureDialog(dialog, "install-global-dialog");
-                checkboxes[0].IsChecked = true;
                 ((RadioButton)typeof(SkillInstallDialog).GetField("projectOption", flags)!.GetValue(dialog)!).IsChecked = true;
                 SkillsPump(() => (bool)typeof(SkillInstallDialog).GetField("requirementsReady", flags)!.GetValue(dialog)!);
                 CaptureDialog(dialog, "install-project-dialog");
-                var radios = FindVisuals<RadioButton>(dialog).ToArray();
-                if (radios.Count(r => r.GroupName == "ProjectAgent" && r.IsChecked == true) != 1) throw new Exception("Project installation must select one agent.");
-                ((RadioButton)typeof(SkillInstallDialog).GetField("globalOption", flags)!.GetValue(dialog)!).IsChecked = true;
-                SkillsPump(() => (bool)typeof(SkillInstallDialog).GetField("requirementsReady", flags)!.GetValue(dialog)!);
-                if (!FindVisuals<CheckBox>(dialog).Any(c => c.IsChecked == true)) throw new Exception("Global choices were lost while switching scopes.");
+                if (FindVisuals<RadioButton>(dialog).Any(r => r.GroupName == "ProjectAgent")) throw new Exception("Project mode still selects individual agents.");
             }
             finally { dialog.Close(); }
             // Real WPF dialog and real coordinator, isolated probe and command-host fixtures.
@@ -151,6 +146,15 @@ internal static partial class Program
             typeof(SkillLibraryView).GetMethod("Render", flags, Type.EmptyTypes)!.Invoke(view, null); window.UpdateLayout();
             var uninstall = FindVisuals<Button>(view).FirstOrDefault(b => Equals(b.Content, "Uninstall"));
             if (uninstall?.Foreground != view.FindResource("AiFailedBadgeForegroundBrush") || !FindVisuals<TextBlock>(view).Any(t => t.Text == "✓" && t.Foreground == view.FindResource("AiInstalledBadgeForegroundBrush"))) throw new Exception("Managed installation must show a green check and red Uninstall action.");
+            typeof(SkillLibraryController).GetProperty("Installed", flags)!.SetValue(controller, new[] { registered, registered with { InstallationId = Guid.NewGuid().ToString("N"), AgentId = "claude", Scope = "Project", ProjectDirectory = project, Destination = Path.Combine(project, ".claude", "skills", installEntry.Name) } });
+            var installedPage = (Task)typeof(SkillLibraryView).GetMethod("SelectAsync", flags)!.Invoke(view, ["Installed"])!;
+            SkillsPump(() => installedPage.IsCompleted);
+            // SelectAsync reads isolated inventory; restore controlled legacy records before rendering.
+            typeof(SkillLibraryController).GetProperty("Installed", flags)!.SetValue(controller, new[] { registered, registered with { InstallationId = Guid.NewGuid().ToString("N"), AgentId = "claude", Scope = "Project", ProjectDirectory = project, Destination = Path.Combine(project, ".claude", "skills", installEntry.Name) } });
+            typeof(SkillLibraryView).GetMethod("Render", flags, Type.EmptyTypes)!.Invoke(view, null);
+            if (FindVisuals<Button>(view).Count(b => Equals(b.Content, "Uninstall")) != 1) throw new Exception("Inventory did not group multiple agents/scopes into one skill.");
+            Capture("installed-unified");
+            var backToDiscover = (Task)typeof(SkillLibraryView).GetMethod("SelectAsync", flags)!.Invoke(view, ["Discover"])!; SkillsPump(() => backToDiscover.IsCompleted);
             typeof(SkillLibraryController).GetProperty("Installed", flags)!.SetValue(controller, System.Array.Empty<SkillInstallRecord>());
             typeof(SkillLibraryView).GetMethod("Render", flags, Type.EmptyTypes)!.Invoke(view, null); window.UpdateLayout();
             var requests = transport.Requests;

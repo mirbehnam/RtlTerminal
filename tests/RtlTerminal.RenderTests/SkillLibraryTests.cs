@@ -201,12 +201,30 @@ internal static partial class Program
             node["license"]!["path"] = "skills/sample/SKILL.md";
             node["source"]!["integrity"] = JsonSerializer.SerializeToNode(new { algorithm = "sha256-tree-v1", scope = "skill-root", entryPointHash = SkillIntegrity.Hash(bytes), contentId = SkillIntegrity.TreeHash(manifest), fileCount = 1, totalBytes = bytes.Length, symlinkCount = 0, submoduleCount = 0, manifest = new[] { entry }, externalPathReferences = System.Array.Empty<string>() });
             var skill = new SkillEntry(SkillJson.Parse(Encoding.UTF8.GetBytes(node.ToJsonString())));
+            var licensed = node.DeepClone();
+            licensed["license"]!["path"] = "LICENSE";
+            licensed["license"]!["evidenceHash"] = SkillIntegrity.Hash(bytes);
+            licensed["source"]!["integrity"]!["externalPathReferences"] = JsonSerializer.SerializeToNode(new[] { "../reference.md" });
+            var licensedSkill = new SkillEntry(JsonSerializer.SerializeToElement(licensed));
+            if (SkillInstallService.BlockReason(licensedSkill) is not null) throw new Exception("Pinned external license or reference-only metadata blocked safe installation.");
             var collision = node.DeepClone();
             collision["source"]!["integrity"]!["manifest"] = JsonSerializer.SerializeToNode(new[] { entry, entry with { path = "Folder/a" }, entry with { path = "folder/b" } });
             collision["source"]!["integrity"]!["fileCount"] = 3;
             if (SkillInstallService.BlockReason(new SkillEntry(SkillJson.Parse(Encoding.UTF8.GetBytes(collision.ToJsonString()))))?.Contains("collision", StringComparison.OrdinalIgnoreCase) != true) throw new Exception("Case-insensitive directory collision accepted.");
             var transport = new ContentTransport(bytes);
             var service = new SkillInstallService(transport, Path.Combine(root, "data"), Path.Combine(root, "home"));
+            var universal = service.UniversalTargets(licensedSkill);
+            if (universal.Select(t => t.AgentId).Distinct().Count() != 6 || !universal.Any(t => t.Root.EndsWith(Path.Combine(".gemini", "config", "skills")))) throw new Exception("Universal planning omitted a reviewed destination.");
+            var licensedRecord = await service.InstallAsync(licensedSkill, service.Target("shared")!, "test", default);
+            await service.VerifyAsync(licensedRecord, default);
+            if (!File.Exists(Path.Combine(licensedRecord.Destination, ".rtl-upstream-license"))) throw new Exception("Pinned external license was not retained.");
+            await service.RemoveAsync(licensedRecord, default);
+            transport.Corrupt = true;
+            try { await service.InstallAsync(licensedSkill, service.Target("shared")!, "test", default); throw new Exception("Corrupt external license installed."); } catch (InvalidDataException) { }
+            transport.Corrupt = false;
+            foreach (var available in catalog.Skills.Where(e => e.Name is "agent-browser" or "algorithmic-art" or "docx"))
+                if (SkillInstallService.BlockReason(available) is { } reason) throw new Exception("Reviewed ordinary skill remains blocked: " + reason);
+
             var target = service.Target("claude")!;
             if (target is null) throw new Exception("Test requires default CLAUDE_CONFIG_DIR.");
             var installed = await service.InstallAsync(skill, target, "test", CancellationToken.None);
@@ -269,6 +287,17 @@ internal static partial class Program
                 if (outcomes[0].Success || !outcomes[1].Success || !File.Exists(Path.Combine(unmanaged, "user.txt"))) throw new Exception("A destination conflict blocked an independent target or overwrote unmanaged files.");
                 foreach (var record in controller.Installed) await service.RemoveAsync(record, default);
                 Directory.Delete(unmanaged, true);
+                var universalTargets = service.UniversalTargets(licensedSkill);
+                previousRequests = transport.Requests;
+                outcomes = await controller.InstallManyAsync(licensedSkill, universalTargets);
+                if (outcomes.Any(o => !o.Success) || transport.Requests - previousRequests != 2 || controller.Installed.Length != universalTargets.Length) throw new Exception("Universal install duplicated downloads or omitted an uninstalled agent.");
+                var modified = controller.Installed.Single(r => r.AgentId == "claude");
+                await File.AppendAllTextAsync(Path.Combine(modified.Destination, "SKILL.md"), "local edits");
+                await controller.RemoveManyAsync(controller.Installed);
+                if (controller.Installed.Length != 1 || controller.Status != "Partial uninstall" || !Directory.Exists(modified.Destination)) throw new Exception("Universal uninstall did not preserve edits and process independent destinations.");
+                await File.WriteAllBytesAsync(Path.Combine(modified.Destination, "SKILL.md"), bytes);
+                await controller.RemoveManyAsync(controller.Installed);
+                if (controller.Installed.Length != 0) throw new Exception("Universal uninstall left verified owned files.");
                 Console.WriteLine("PASS selected-agent bulk installation continues after a conflict and records only verified successes");
             }
             if (service.Target("claude", @"\\wsl.localhost\Ubuntu\home") is not null || service.Target("claude", "//wsl.localhost/Ubuntu/home") is not null || service.Target("claude", "relative") is not null) throw new Exception("Unsafe project root accepted.");

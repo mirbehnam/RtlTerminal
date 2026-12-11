@@ -42,7 +42,7 @@ internal static class SkillIntegrity
             var path = m.Text("path");
             if (forWindowsInstall)
             {
-                SafePath(path); Require(path != ".rtl-terminal-managed", "Reserved management marker name.");
+                SafePath(path); Require(!path.Equals(".rtl-terminal-managed", StringComparison.OrdinalIgnoreCase) && !path.Equals(".rtl-upstream-license", StringComparison.OrdinalIgnoreCase), "Reserved management marker name.");
                 var prefix = "";
                 foreach (var segment in path.Split('/'))
                 {
@@ -67,7 +67,7 @@ internal static class SkillIntegrity
         var entry = entries.SingleOrDefault(m => m.Text("path") == source.Text("entryPoint"));
         Require(entry.ValueKind == JsonValueKind.Object && entry.Text("type") == "file" && entry.Text("sha256") == source.Text("contentHash") &&
             source.Text("contentHash") == integrity.Text("entryPointHash"), "Entry-point integrity mismatch.");
-        if (forWindowsInstall) Require(integrity.Array("externalPathReferences").Length == 0, "External file references require manual review.");
+        // References are metadata only; never fetch or execute their targets.
     }
     internal static SkillCatalog Validate(SkillBundle bundle)
     {

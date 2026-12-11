@@ -4,6 +4,17 @@ public sealed partial class UiText
 {
     private const string SkillTranslationData = """
 Required tools|ابزارهای ضروری|الأدوات المطلوبة
+References outside the skill root are not installed or executed|ارجاع‌های بیرون پوشه مهارت نصب یا اجرا نمی‌شوند|لا تُثبّت أو تُشغّل المراجع خارج مجلد المهارة
+Managed destinations|مقصدهای مدیریت‌شده|الوجهات المُدارة
+Managed copy will be verified|نسخه مدیریت‌شده بررسی خواهد شد|سيتم التحقق من النسخة المُدارة
+Will install|نصب خواهد شد|سيُثبّت
+This skill will be installed for all of the following AI agents:|با نصب این مهارت، در تمام موارد زیر نصب خواهد شد:|ستُثبَّت هذه المهارة لجميع وكلاء الذكاء الاصطناعي التاليين:
+All managed copies across all scopes will be removed. Local edits remain protected.|تمام نسخه‌های مدیریت‌شده در همه محدوده‌ها حذف می‌شوند. تغییرات محلی محافظت می‌شوند.|ستُزال جميع النسخ المُدارة في كل النطاقات. تبقى التعديلات المحلية محمية.
+Checking installation...|در حال بررسی نصب…|جارٍ التحقق من التثبيت…
+Missing or modified destination|مقصد مفقود یا تغییریافته|وجهة مفقودة أو معدّلة
+Partial installation|نصب ناقص|تثبيت جزئي
+Partial uninstall|حذف ناقص|إزالة جزئية
+Some managed destinations could not be removed. Modified files remain protected.|بعضی مقصدهای مدیریت‌شده حذف نشدند. فایل‌های تغییریافته محافظت شدند.|تعذرت إزالة بعض الوجهات المُدارة. بقيت الملفات المعدّلة محمية.
 Could not open official documentation|باز کردن مستندات رسمی ممکن نشد|تعذر فتح الوثائق الرسمية
 Included in the selected shared package|همراه بستهٔ مشترک انتخاب‌شده نصب می‌شود|مضمن في الحزمة المشتركة المحددة
 Manual verification or installation required|نیازمند بررسی یا نصب دستی|يلزم التحقق أو التثبيت يدوياً
