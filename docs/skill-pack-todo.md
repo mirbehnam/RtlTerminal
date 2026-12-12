@@ -1,4 +1,7 @@
 # Pack installation
+- [x] Retain verified pack badges during asynchronous rerenders and coalesce concurrent badge checks.
+- [x] Verify Doctor detects a missing FFprobe beside FFmpeg and can plan direct package repair.
+- [x] Verify top-level Chromium archive extraction and reject failed integrity verification before publication.
 - [x] Inspect packs, universal inventory, requirement evaluation and shared providers on main.
 - [x] Add an asynchronous preview with required tools, scope selection and one confirmation.
 - [x] Reuse verified Global installations in Current Project, and preserve verified prior revisions.

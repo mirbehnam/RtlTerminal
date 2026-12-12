@@ -139,6 +139,13 @@ internal static partial class Program
         result = report.Results.Single(r => r.Id == "media-health.ffprobe");
         if (result.Status != DiagnosticStatus.Warning || result.TargetPath != Path.Combine(broken, "ffprobe.exe"))
             throw new Exception("A working fallback hid the broken PATH entry.");
+        path = working;
+        File.Delete(Path.Combine(working, "ffprobe.exe"));
+        await File.WriteAllTextAsync(Path.Combine(working, "ffmpeg.exe"), "working fixture");
+        report = await service.ScanAsync("Windows", DiagnosticScanMode.Quick, root);
+        result = report.Results.Single(r => r.Id == "media-health.ffprobe");
+        if (result.Status != DiagnosticStatus.Failed || result.Summary != "Missing package component")
+            throw new Exception("Doctor omitted the repairable missing FFprobe component.");
         Console.WriteLine("PASS Doctor quick scan reports a missing-DLL FFprobe and names the broken first PATH copy");
     }
 

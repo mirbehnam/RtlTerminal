@@ -143,6 +143,26 @@ internal static partial class Program
             if (fake.Calls.Count(x => x == "ffmpeg-distribution") != 1 || !UiText.Get("Close").Equals(action.Content))
                 throw new Exception("One-click pack installation did not complete.");
             Capture("pack-completed-dark"); dialog.Close();
+            using (var badgeController = new SkillLibraryController(cache, store))
+            {
+                typeof(SkillLibraryController).GetProperty("Catalog", flags)!.SetValue(badgeController, catalog);
+                var inventory = badgeController.ReadInstalledAsync(); SkillsPump(() => inventory.IsCompleted); inventory.GetAwaiter().GetResult();
+                using var library = new SkillLibraryView(badgeController);
+                typeof(SkillLibraryView).GetField("section", flags)!.SetValue(library, "Packs");
+                void RenderPacks()
+                {
+                    typeof(SkillLibraryView).GetMethod("Render", flags, Type.EmptyTypes)!.Invoke(library, null);
+                    library.Measure(new Size(1000, 700)); library.Arrange(new Rect(0, 0, 1000, 700)); library.UpdateLayout();
+                }
+                RenderPacks();
+                var states = (Dictionary<string, bool>)typeof(SkillLibraryView).GetField("packBadgeStates", flags)!.GetValue(library)!;
+                SkillsPump(() => states.Values.Any(v => v));
+                RenderPacks();
+                if (!FindVisuals<TextBlock>(library).Any(t => t.Text.Contains("Installed") && t.Visibility == Visibility.Visible &&
+                    t.Foreground == library.FindResource("AiInstalledBadgeForegroundBrush")))
+                    throw new Exception("A verified pack badge disappeared while rechecking after render.");
+                Console.WriteLine("PASS installed pack badge remains visible during asynchronous rerender verification");
+            }
 
             UiText.Select(UiLanguage.Persian, false); AppTheme.Apply(AppThemeKind.Light);
             dialog = new SkillPackInstallDialog(controller, "ui-pack", "Full-Stack Developer", project, resources, new PackDependenciesFake()) { Owner = owner };

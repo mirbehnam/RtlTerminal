@@ -23,6 +23,8 @@ internal partial class SkillLibraryView : UserControl, IDisposable
     private int page;
     private SkillEntry? detail;
     private JsonElement? pack;
+    private readonly Dictionary<string, bool> packBadgeStates = [];
+    private readonly Dictionary<string, Task<bool>> packBadgeChecks = [];
     private SkillCatalog? renderedCatalog;
     private SkillTarget[]? renderedTargets;
     private SkillInstallRecord[]? renderedInstalled;
@@ -279,7 +281,8 @@ internal partial class SkillLibraryView : UserControl, IDisposable
             var badge = Text("✓ " + UiText.Get("Installed"), 12, true, literal: true);
             badge.Margin = new Thickness(10, 0, 0, 0);
             badge.VerticalAlignment = VerticalAlignment.Center;
-            badge.Visibility = Visibility.Collapsed;
+            var badgeKey = PackBadgeKey(item, projectDirectory);
+            badge.Visibility = packBadgeStates.GetValueOrDefault(badgeKey) ? Visibility.Visible : Visibility.Collapsed;
             badge.SetResourceReference(TextBlock.ForegroundProperty, "AiInstalledBadgeForegroundBrush");
             row.Children.Add(badge);
             _ = CheckPackBadgeAsync(item, badge, projectDirectory);
@@ -308,10 +311,26 @@ internal partial class SkillLibraryView : UserControl, IDisposable
 
     private async Task CheckPackBadgeAsync(JsonElement item, TextBlock badge, string? project)
     {
-        try { if (await controller.IsPackInstalledAsync(item, project) && !disposed) badge.Visibility = Visibility.Visible; }
+        var key = PackBadgeKey(item, project);
+        var inventory = string.Join("|", controller.Installed.Select(r => r.InstallationId + r.State + r.ContentId + r.Destination));
+        var requestKey = key + inventory;
+        Task<bool>? check = null;
+        try
+        {
+            if (!packBadgeChecks.TryGetValue(requestKey, out check))
+                packBadgeChecks[requestKey] = check = controller.IsPackInstalledAsync(item, project);
+            var installed = await check;
+            if (disposed || key != PackBadgeKey(item, projectDirectory) || inventory !=
+                string.Join("|", controller.Installed.Select(r => r.InstallationId + r.State + r.ContentId + r.Destination))) return;
+            if (packBadgeStates.Count > 128) packBadgeStates.Clear();
+            packBadgeStates[key] = installed;
+            badge.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
+        }
         catch (OperationCanceledException) { }
         catch (Exception ex) { Trace.TraceWarning("Pack badge: {0}", ex.GetType().Name); }
+        finally { if (check?.IsCompleted == true && packBadgeChecks.GetValueOrDefault(requestKey) == check) packBadgeChecks.Remove(requestKey); }
     }
+    private string PackBadgeKey(JsonElement item, string? project) => controller.Catalog?.ContentId + "|" + project + "|" + item.Text("id");
     private void RenderSources()
     {
         Body.Children.Add(Heading("Catalog Sources", UiText.Format("{0} active", controller.Catalog!.Sources.Count(s => s.Text("id") == "rtl-terminal-skills" && s.GetProperty("defaultEnabled").GetBoolean()))));

@@ -16,17 +16,18 @@ internal sealed class MediaToolsHealthCheck(ToolDetectionService? detection = nu
         var scanner = detection ?? ToolDetectionService.Shared;
         var checks = await Task.WhenAll(new[] { "ffmpeg", "ffprobe" }.Select(id =>
             scanner.ObserveAsync(id, context.Environment, true, ct, force: true))).ConfigureAwait(false);
-        return checks.Where(check => check.Result.Found || check.State is ToolState.Unknown or ToolState.AccessDenied).Select(check =>
+        var hasMedia = checks.Any(check => check.Result.Found);
+        return checks.Where(check => check.Result.Found || hasMedia || check.State is ToolState.Unknown or ToolState.AccessDenied).Select(check =>
         {
             var result = check.Result;
             var status = result.BrokenFirstPath is not null ? DiagnosticStatus.Warning : check.State switch
             {
                 ToolState.Installed or ToolState.VersionUnknown => DiagnosticStatus.Passed,
-                ToolState.NotRunnable => DiagnosticStatus.Failed,
+                ToolState.NotRunnable or ToolState.NotInstalled => DiagnosticStatus.Failed,
                 _ => DiagnosticStatus.Unknown
             };
             var summary = result.BrokenFirstPath is not null ? "An earlier PATH copy fails. Doctor found a working copy later in PATH." :
-                result.Runnable ? "Executable verified" : result.Error ?? "Could not verify this requirement";
+                result.Runnable ? "Executable verified" : check.State == ToolState.NotInstalled ? "Missing package component" : result.Error ?? "Could not verify this requirement";
             return new DiagnosticResult("media-health." + result.ToolId, Id, Category, context.Environment, status, result.DisplayName, summary,
                 Details: result.BrokenFirstPath is null ? result.Error : result.BrokenFirstError + "\n" + result.Path,
                 CheckedAt: check.CheckedAt, TargetPath: result.BrokenFirstPath ?? result.Path, Version: result.Version);

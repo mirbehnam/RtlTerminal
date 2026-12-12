@@ -63,6 +63,9 @@ internal static partial class Program
             try { await installer.PlanAsync(ToolRegistry.Find("agent-browser")!, "Windows", root, default); throw new Exception("npm installation ignored missing Node.js."); }
             catch (NotSupportedException) { }
             File.Delete(Path.Combine(bin, "ffprobe.exe"));
+            var componentRepair = await installer.PlanAsync(ToolRegistry.Find("ffprobe")!, "Windows", root, default, preferPortable: true);
+            if (!componentRepair.Portable || componentRepair.Command is not null)
+                throw new Exception("Doctor cannot repair a missing FFprobe through the verified shared distribution.");
             var partial = await installer.PlanAsync(ToolRegistry.Find("ffmpeg")!, "Windows", root, default);
             var unverified = await installer.InstallAsync(partial, (_, _) => Task.FromResult(new CommandResult(0, false)), null, default);
             if (unverified.Verified || !unverified.Components[0].Verified || unverified.Components[1].Verified)
@@ -128,6 +131,7 @@ internal static partial class Program
     }
     private static async Task CheckArtifactResume()
     {
+        await CheckChromiumArchiveRoot();
         var root = Path.Combine(Path.GetTempPath(), "rtl-resume-" + Guid.NewGuid().ToString("N"));
         var data = "a resumed artifact must never mix revisions"u8.ToArray();
         var hash = Convert.ToHexString(SHA256.HashData(data)); var calls = 0;
@@ -156,5 +160,34 @@ internal static partial class Program
             Console.WriteLine("PASS shared artifact resume uses pinned SHA-256, strong ETag, exact Content-Range and verified final bytes");
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    private static async Task CheckChromiumArchiveRoot()
+    {
+        var root = Directory.CreateTempSubdirectory("rtl-browser-archive-").FullName;
+        try
+        {
+            var archive = Path.Combine(root, "chrome.zip");
+            await File.WriteAllBytesAsync(archive, ToolArchive(("chrome-headless-shell-win64/chrome-headless-shell.exe", "fixture"u8.ToArray(), 0)));
+            var target = Path.Combine(root, "installed");
+            var verified = false;
+            await PortableToolArchive.InstallAsync(archive, target, ["chrome-headless-shell.exe"], default,
+                "chrome-headless-shell-win64", (path, _) =>
+                {
+                    if (!File.Exists(Path.Combine(path, "chrome-headless-shell.exe"))) throw new Exception("Browser verification saw the wrong root.");
+                    verified = true; return Task.CompletedTask;
+                });
+            if (!verified || !File.Exists(Path.Combine(target, "chrome-headless-shell.exe"))) throw new Exception("Top-level Chromium directory was rejected.");
+            try
+            {
+                await PortableToolArchive.InstallAsync(archive, Path.Combine(root, "rejected"), ["chrome-headless-shell.exe"], default,
+                    "chrome-headless-shell-win64", (_, _) => throw new InvalidDataException("fixture integrity rejection"));
+                throw new Exception("Failed integrity verification was published.");
+            }
+            catch (InvalidDataException) { }
+            if (Directory.Exists(Path.Combine(root, "rejected"))) throw new Exception("Unverified browser was published.");
+            Console.WriteLine("PASS top-level Chromium archive, verification before publication and failed-integrity rollback");
+        }
+        finally { Directory.Delete(root, true); }
     }
 }
