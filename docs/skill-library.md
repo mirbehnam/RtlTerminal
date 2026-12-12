@@ -112,6 +112,10 @@ regression assertion. The tab's shell is rendered before async initialization.
 
 ## Installation support and official evidence
 
+See [local profiles, dependency preparation and execution limits](free-local-mode.md).
+For a profiled entry the initial action prepares tools only. Opt in to standard
+deployment to copy upstream files into agent directories without isolation.
+
 Click **Install** on a card or in Details. Choose **Global** or **Current project**.
 No agent selection or installed-agent prerequisite is involved. Reviewed Windows
 paths are prepared for supported agents even before those agents are installed.
@@ -128,8 +132,9 @@ are reused across the entire batch. No symlink or junction is created.
 Required/optional tools still use the same reviewed registry, shared detector and
 installation providers as Doctor, with explicit confirmation and real terminal output.
 The dialog is modeless so an interactive package-manager terminal remains usable.
-Missing, outdated or unknown required dependencies block skill files. No recursive
-or unapproved dependency installation is performed.
+Missing or unverified requirements block deployment by default. For standard
+deployment of a profiled skill, users can explicitly accept unresolved manual
+requirements in the preview. Failed selected installations still stop deployment.
 
 Installed groups by stable skill ID plus source identity, presenting one card across
 agents, revisions, scopes and projects. Existing records are read without a destructive

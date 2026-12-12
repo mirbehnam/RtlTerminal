@@ -2,7 +2,8 @@
 
 ## Behavior
 
-Install asks only Global or Current Project. There are no agent checkboxes or
+For skills with a [local profile](free-local-mode.md), standard file deployment
+requires explicit opt-in. The two scopes are Global and Current Project. There are no agent checkboxes or
 installed-executable prerequisite. Supported Windows destinations are derived from
 reviewed local policy, independent of the catalog's descriptions/commands. Unknown
 custom configuration roots are omitted rather than guessed. WSL remains unsupported.
