@@ -25,6 +25,16 @@
 >
 > **[Donate to support continued development](https://reymit.ir/mirbehnam?int)**
 
+### AI tools, ready where you work
+
+- **Install a complete skill pack with one click.** Preview the skills and required tools, then choose **Global** or **Current Project**. Existing verified installations are reused. Browse packs for **coding, 3D, game development, research, documents and media** in [Skill Library](docs/skill-library.md).
+- **Keep your coding agents close.** Manage **Codex, Claude Code, OpenCode and other supported CLIs**, check updates and launch an installed agent from the AI menu. [AI Agents](docs/ai-agents.md).
+- **Spend less time fixing setup.** **AI Setup Doctor** checks your environment and offers supported installs and repairs, including the shared FFmpeg/FFprobe package. [Doctor and tools](docs/shared-downloads-and-tools.md).
+- **Browse offline and keep control.** Cached skills remain searchable without a connection. Choose **skill files only** when you want to prepare Blender, Godot or another runtime yourself. Inspect installation details and remove managed copies together.
+- **Speak your next prompt.** **Local voice typing** supports Persian, Arabic, English and other model languages. Use **Ctrl+Shift+Alt+H** and send your text through Quick Input. [Voice input](docs/voice-tinyasr.md).
+
+Skills are pinned instructions and files. Agent runtime compatibility and managed Free Local execution are separate from installation. [Capabilities and limits](docs/free-local-mode.md).
+
 ### Screenshots
 
 These examples show the actual CLI interfaces. Claude Code and OpenCode use local sample responses. The Codex screenshot shows an unsent draft.
