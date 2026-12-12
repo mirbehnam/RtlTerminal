@@ -97,6 +97,6 @@ internal static class SkillStatisticsText
     internal static string Details(SkillRepositoryStat row, bool seed, bool offline) => row.FullName + "\n" +
         UiText.Get("GitHub repository statistics, not individual skill ratings") + "\n" +
         UiText.Get(row.FetchedAt is null ? "Repository statistics unavailable" : "Last checked") + " " + row.FetchedAt?.ToLocalTime().ToString("g") +
-        (seed ? "\n" + UiText.Get("Catalog statistics seed") : "") +
+        (seed || row.FromSeed ? "\n" + UiText.Get("Catalog statistics seed") : "") +
         (offline ? "\n" + UiText.Get("Showing cached repository statistics") : "");
 }

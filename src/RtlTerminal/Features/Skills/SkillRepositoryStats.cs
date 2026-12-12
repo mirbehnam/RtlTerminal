@@ -9,12 +9,13 @@ namespace RtlTerminal.Skills;
 internal sealed record SkillRepositoryStat(long? RepositoryId, string FullName, string RepositoryUrl, string[] Aliases,
     long? Stars, long? Forks, DateTimeOffset? FetchedAt, string Status, string Freshness)
 {
+    internal bool FromSeed { get; init; }
     internal bool IsStale(DateTimeOffset now) => Status == "stale" || FetchedAt is { } at && now - at > TimeSpan.FromHours(96);
     internal string Identity => RepositoryId is { } id ? "id:" + id.ToString(CultureInfo.InvariantCulture) : FullName.ToLowerInvariant();
 }
 
 internal sealed record SkillStatsBundle(byte[] Data, byte[] Schema, byte[]? Checksums, string Commit,
-    DateTimeOffset LastChecked, string? ETag = null, string? LastModified = null, bool Seed = false);
+    DateTimeOffset LastChecked, string? ETag = null, string? LastModified = null, bool Seed = false, SkillStatsBundle? CatalogSeed = null);
 
 // Repository popularity is optional discovery metadata, never installation or security evidence.
 internal sealed class SkillRepositoryStats(SkillStatsBundle bundle, SkillRepositoryStat[] repositories)
@@ -82,7 +83,27 @@ internal sealed class SkillRepositoryStats(SkillStatsBundle bundle, SkillReposit
                 ? id is null && stars is null && forks is null && at is null && fresh == "unknown" && row.GetProperty("repositoryUpdatedAt").ValueKind == JsonValueKind.Null && row.GetProperty("repositoryPushedAt").ValueKind == JsonValueKind.Null
                 : id is not null && stars is not null && forks is not null && at is not null && fresh == (status == "available" ? "fresh" : "stale"),
                 "Inconsistent repository statistics state.");
-            result.Add(new(id, name, row.Text("repositoryUrl"), aliases, stars, forks, at, status, fresh));
+            result.Add(new SkillRepositoryStat(id, name, row.Text("repositoryUrl"), aliases, stars, forks, at, status, fresh) { FromSeed = bundle.Seed });
+        }
+        if (bundle.CatalogSeed is { } seed)
+        {
+            SkillIntegrity.Require(!bundle.Seed && seed.Seed && seed.CatalogSeed is null, "Invalid repository statistics seed nesting.");
+            foreach (var row in Validate(seed).Repositories)
+            {
+                var existing = result.FindIndex(r => r.RepositoryId is not null && r.RepositoryId == row.RepositoryId);
+                var rowNames = row.Aliases.Append(row.FullName).Select(n => n.ToLowerInvariant()).ToArray();
+                if (existing >= 0)
+                {
+                    // Reuse the authoritative feed observation; retain old names from the seed.
+                    var current = result[existing];
+                    var aliases = current.Aliases.Concat(rowNames.Where(n => n != current.FullName.ToLowerInvariant() &&
+                        !result.Where((_, i) => i != existing).Any(r => r.Aliases.Append(r.FullName).Any(a => a.Equals(n, StringComparison.OrdinalIgnoreCase)))))
+                        .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                    result[existing] = current with { Aliases = aliases };
+                }
+                else if (!result.Any(r => r.Aliases.Append(r.FullName).Any(n => rowNames.Contains(n.ToLowerInvariant()))))
+                    result.Add(row);
+            }
         }
         return new(bundle, result.ToArray());
     }

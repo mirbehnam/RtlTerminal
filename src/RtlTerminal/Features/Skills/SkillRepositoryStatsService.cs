@@ -33,7 +33,7 @@ internal sealed class SkillRepositoryStatsService : IDisposable
             {
                 Interlocked.Increment(ref SkillActivity.DiskReads);
                 var path = Path.Combine(directory, name);
-                if (!File.Exists(path) || new FileInfo(path).Length > 6 * 1024 * 1024) continue;
+                if (!File.Exists(path) || new FileInfo(path).Length > 12 * 1024 * 1024) continue;
                 var bundle = JsonSerializer.Deserialize<SkillStatsBundle>(await File.ReadAllBytesAsync(path, shutdown.Token).ConfigureAwait(false), SkillJson.Options);
                 if (bundle is not null) return memory = SkillRepositoryStats.Validate(bundle);
             }
@@ -61,7 +61,8 @@ internal sealed class SkillRepositoryStatsService : IDisposable
     private async Task<SkillRepositoryStats?> DownloadAsync(string catalogCommit, bool force, CancellationToken ct)
     {
         var old = await CachedAsync(ct).ConfigureAwait(false);
-        if (!force && old is not null && DateTimeOffset.UtcNow - old.Bundle.LastChecked < TimeSpan.FromDays(1)) return old;
+        if (!force && old is not null && DateTimeOffset.UtcNow - old.Bundle.LastChecked < TimeSpan.FromDays(1) &&
+            (old.Bundle.Seed ? old.Bundle.Commit == catalogCommit : old.Bundle.CatalogSeed?.Commit == catalogCommit)) return old;
         try
         {
             var resolved = await transport.GetAsync(new("https://api.github.com/repos/mirbehnam/RtlTerminal-Skills/git/ref/heads/data%2Frepository-stats"),
@@ -78,6 +79,7 @@ internal sealed class SkillRepositoryStatsService : IDisposable
                 var schema = await transport.GetAsync(SkillCatalogService.Raw(commit, "schemas/repository-stats.schema.json"), 128 * 1024, null, null, ct).ConfigureAwait(false);
                 next = SkillRepositoryStats.Validate(new(data.Bytes, schema.Bytes, checksums.Bytes, commit, DateTimeOffset.UtcNow, resolved.ETag, resolved.LastModified));
             }
+            next = await SupplementAsync(next, catalogCommit, old, ct).ConfigureAwait(false);
             await PublishAsync(next, ct).ConfigureAwait(false); Error = null; return next;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return old; }
@@ -85,7 +87,14 @@ internal sealed class SkillRepositoryStatsService : IDisposable
         {
             Error = "Repository statistics could not be refreshed";
             System.Diagnostics.Trace.TraceWarning("Skills repository statistics refresh: {0}", ex.GetType().Name);
-            if (old is not null) return old;
+            if (old is not null)
+            {
+                var supplemented = await SupplementAsync(old, catalogCommit, old, ct).ConfigureAwait(false);
+                if (!ReferenceEquals(old, supplemented))
+                    try { await PublishAsync(supplemented, ct).ConfigureAwait(false); }
+                    catch (Exception save) when (save is IOException or UnauthorizedAccessException) { System.Diagnostics.Trace.TraceWarning("Statistics supplement cache: {0}", save.GetType().Name); }
+                return supplemented;
+            }
         }
         // Validated seed at the already resolved catalog commit, not mutable main.
         // It is optional and is never added to or used to validate the catalog snapshot.
@@ -100,6 +109,24 @@ internal sealed class SkillRepositoryStatsService : IDisposable
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return null; }
         catch (Exception ex)
         { System.Diagnostics.Trace.TraceWarning("Skills repository statistics seed unavailable: {0}", ex.GetType().Name); return null; }
+    }
+    private async Task<SkillRepositoryStats> SupplementAsync(SkillRepositoryStats stats, string catalogCommit, SkillRepositoryStats? old, CancellationToken ct)
+    {
+        if (stats.Bundle.Seed) return stats;
+        try
+        {
+            var seed = old?.Bundle.CatalogSeed ?? (old?.Bundle.Seed == true ? old.Bundle : null);
+            if (seed?.Commit != catalogCommit)
+            {
+                SkillIntegrity.Require(SkillIntegrity.Commit(catalogCommit), "Invalid statistics seed commit.");
+                var data = await transport.GetAsync(SkillCatalogService.Raw(catalogCommit, "repository-stats.json"), 4 * 1024 * 1024, null, null, ct).ConfigureAwait(false);
+                var schema = await transport.GetAsync(SkillCatalogService.Raw(catalogCommit, "schemas/repository-stats.schema.json"), 128 * 1024, null, null, ct).ConfigureAwait(false);
+                seed = new(data.Bytes, schema.Bytes, null, catalogCommit, DateTimeOffset.UtcNow, Seed: true);
+            }
+            return SkillRepositoryStats.Validate(stats.Bundle with { CatalogSeed = seed });
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return stats; }
+        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Statistics supplement unavailable: {0}", ex.GetType().Name); return stats; }
     }
     private async Task PublishAsync(SkillRepositoryStats stats, CancellationToken ct)
     {
