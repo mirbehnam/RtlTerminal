@@ -1,7 +1,52 @@
 # Skill Library — Phase 1
 
+## Repository statistics and local sorting
+
+Library cards, Featured/Search results, Details, Installed and Updates use the
+same repository-statistics lookup. Known zero counts stay zero; unavailable values
+are shown as a dash or omitted. Counts describe the **GitHub repository**, not a
+rating or runtime/security verification of each skill.
+
+Packs whose members resolve to one repository show that repository's own stars and
+forks, once. This includes independent collections such as UI/UX Pro Max,
+Software Engineering Books and Godot Prompter. Aliases are normalized and numeric
+repository IDs deduplicate moved/renamed sources. Multi-repository packs show the
+number of distinct sources, with individual counts in Details and the preview's
+tooltip; counts are never summed across skills or repositories.
+
+**Sort by** offers most stars, most forks, A–Z, Z–A, recently added, catalog updated
+and publisher, alongside the default relevance/recommended order. Sorting is local,
+retained during navigation, and reset by Reset filters. Packs offer the relevant
+repository/name options. Unknown values sort last and ties use names and stable IDs.
+`addedAt` and `updatedAt` are catalog dates; repository push dates are never used as
+skill revision dates. Catalog updated does not claim that skill content changed.
+
+Statistics follow the [upstream consumer contract](https://github.com/mirbehnam/RtlTerminal-Skills/blob/main/docs/REPOSITORY-STATISTICS.md).
+The consumer resolves `data/repository-stats` through GitHub's small Git-reference
+endpoint, then downloads the data, schema and checksum file from that immutable
+commit through the existing bounded Shared Download transport. Both SHA-256 values
+are checked. Only the bundled, reviewed schema v1 and local identity/state invariants
+are interpreted. Publication checksums detect mismatches, not an independent signature.
+An unavailable feed can fall back to the validated seed at the resolved catalog
+commit; statistics cannot affect catalog integrity or installation admission.
+
+The separate `repository-stats-cache.json` and one backup live beside catalog cache
+under `%LocalAppData%/RtlTerminal/Cache/AI/Skills/`. Cache reads and validation are
+async and on demand. A successful check is reused for 24 hours; Refresh Catalog
+also explicitly refreshes statistics. Observations older than 96 hours are marked
+stale. Offline/error refresh keeps the last valid data. JSON, file sizes, row/alias
+counts and timeouts are bounded; writes are atomic and refreshes single-flight.
+Closing the last library consumer cancels its shared refresh. There are no timers,
+per-card requests, GitHub credentials or startup warm-up.
+
+The 0.7.0 regression fixture contains 153 skills and 22 packs. These are test
+baselines, not application limits. Legacy 0.3.1/0.5.0/0.6.0 support is retained.
+Actual WPF captures: [Discover](assets/repository-stats/discover-dark.png),
+[independent pack](assets/repository-stats/independent-pack-dark.png),
+[Persian layout](assets/repository-stats/discover-persian-narrow.png).
+
 The consumer supports catalog schema v2, including 0.3.1, 0.5.0 and the expanded
-0.6.0 distribution. It resolves the current main commit on refresh, verifies all
+0.6.0/0.7.0 distributions. It resolves the current main commit on refresh, verifies all
 snapshot bytes and keeps the previous valid cache on failure. Counts and catalog
 versions are data, not application limits. The 0.6.0 reference has 96 entries and
 19 packs, including 3D, game development, research, learning and creative workflows.
