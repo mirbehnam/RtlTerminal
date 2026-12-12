@@ -12,7 +12,7 @@ using RtlTerminal.Skills;
 internal static partial class Program
 {
     // Opt-in installation through the real WPF library and its terminal command host.
-    private static void InstallPackInUi(string packId, bool globalScope = false)
+    private static void InstallPackInUi(string packId, bool globalScope = false, bool userInstallation = false)
     {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         var root = Directory.CreateDirectory(Path.GetFullPath("artifacts/" + packId + "-live")).FullName;
@@ -22,7 +22,7 @@ internal static partial class Program
         UiText.Select(UiLanguage.English, false); AppTheme.Apply(AppThemeKind.Dark);
         using var cache = new SkillCatalogService(Path.Combine(root, "catalog"));
         using var transport = new SkillHttpTransport();
-        var store = new SkillInstallService(transport, Path.Combine(root, "inventory"), Path.Combine(root, "home"));
+        var store = userInstallation ? new SkillInstallService(transport) : new SkillInstallService(transport, Path.Combine(root, "inventory"), Path.Combine(root, "home"));
         using var controller = new SkillLibraryController(cache, store);
         var window = new MainWindow { Width = 1040, Height = 780 };
         typeof(MainWindow).GetField("_receivingDetachedTab", flags)!.SetValue(window, true);

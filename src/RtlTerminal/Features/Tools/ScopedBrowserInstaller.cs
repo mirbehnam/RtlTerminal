@@ -104,15 +104,7 @@ internal sealed partial class ScopedPackageInstaller
         if (request.Browser == "hyperframes")
             return ConfiguredHyperframesBrowser() ?? HyperframesChromePath();
         if (request.Browser == "agent-browser")
-        {
-            var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".agent-browser");
-            if (!Directory.Exists(root)) return null;
-            DownloadIntegrity.NoLinks(root);
-            foreach (var dir in Directory.EnumerateDirectories(root, "chrome-*").Take(32).OrderDescending())
-                foreach (var relative in new[] { "chrome.exe", "chrome-win64/chrome.exe" })
-                    if (File.Exists(Path.Combine(dir, relative))) return Path.Combine(dir, relative);
-            return null;
-        }
+            return ReadToolOverride("AGENT_BROWSER_EXECUTABLE_PATH") ?? CachedAgentBrowser(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         string? browserManifest = null;
         if (request.Browser == "python-playwright")
         {
@@ -156,12 +148,25 @@ for d in m.distributions(path=roots):
         return null;
     }
 
+    internal static string? CachedAgentBrowser(string home)
+    {
+        var root = Path.Combine(home, ".agent-browser", "browsers");
+        if (!Directory.Exists(root)) return null;
+        DownloadIntegrity.NoLinks(root);
+        foreach (var dir in Directory.EnumerateDirectories(root, "chrome-*").Take(32)
+            .OrderByDescending(d => Version.TryParse(Path.GetFileName(d)[7..], out var version) ? version : new Version(0, 0)))
+            foreach (var relative in new[] { "chrome.exe", "chrome-win64/chrome.exe" })
+                if (File.Exists(Path.Combine(dir, relative))) return Path.GetFullPath(Path.Combine(dir, relative));
+        return null;
+    }
+
     private async Task<PackageObservation> CheckBrowserAsync(ScopedPackageRequest request, CancellationToken ct)
     {
         var path = await BrowserPathAsync(request, ct).ConfigureAwait(false);
-        var configured = request.Browser == "hyperframes" && ConfiguredHyperframesBrowser() is not null;
+        var configured = request.Browser == "hyperframes" && ConfiguredHyperframesBrowser() is not null ||
+            request.Browser == "agent-browser" && ReadToolOverride("AGENT_BROWSER_EXECUTABLE_PATH") is not null;
         if (configured && (path is null || !Path.IsPathFullyQualified(path) || !File.Exists(path)))
-            return new(false, false, null, "HyperFrames browser override does not point to an existing executable");
+            return new(false, false, null, "Configured browser override does not point to an existing executable");
         if (path is null || !File.Exists(path)) return new(false, true, null, "Not installed");
         DownloadIntegrity.NoLinks(path);
         // Chrome on Windows is a GUI executable. Inspect its version resource without launching it.

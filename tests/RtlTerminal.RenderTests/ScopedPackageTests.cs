@@ -52,6 +52,11 @@ internal static partial class Program
         }
         try
         {
+            var browserCache = Directory.CreateDirectory(Path.Combine(root, ".agent-browser", "browsers", "chrome-159.0.8154.59", "chrome-win64")).FullName;
+            var cachedChrome = Path.Combine(browserCache, "chrome.exe");
+            await File.WriteAllTextAsync(cachedChrome, "fixture only");
+            if (ScopedPackageInstaller.CachedAgentBrowser(root) != cachedChrome)
+                throw new Exception("Previously installed Agent Browser Chromium cache was not recognized.");
             foreach (var bad in new[] { new ScopedPackageRequest("python-package/unreviewed", "", project),
                 new ScopedPackageRequest("node-package/docx", "; exit", project), new ScopedPackageRequest("library/p5", "=1.2.3 & exit", null) })
                 if (ScopedPackageInstaller.Supports(bad)) throw new Exception("Untrusted package or constraint accepted.");

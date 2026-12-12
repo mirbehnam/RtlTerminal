@@ -132,6 +132,10 @@ internal static partial class Program
         if (Environment.GetCommandLineArgs().Contains("--conpty-persian")) { ConPtyPersianProbe.Run(); return; }
         if (Environment.GetCommandLineArgs().Contains("--skill-library-tests")) { CheckSkillLibrary().GetAwaiter().GetResult(); return; }
         if (Environment.GetCommandLineArgs().Contains("--install-video-creator")) { InstallPackInUi("video-creator"); return; }
+        if (Environment.GetCommandLineArgs().Contains("--install-browser-quality"))
+        {
+            InstallPackInUi("browser-quality", globalScope: true, userInstallation: Environment.GetCommandLineArgs().Contains("--user-installation")); return;
+        }
         if (Environment.GetCommandLineArgs().Contains("--install-document-processing"))
         {
             InstallPackInUi("document-processing", Environment.GetCommandLineArgs().Contains("--global"));
