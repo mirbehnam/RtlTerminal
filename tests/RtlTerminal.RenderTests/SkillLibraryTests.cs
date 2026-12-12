@@ -52,6 +52,7 @@ internal static partial class Program
         var fixture = SkillFixture(); var catalog = SkillIntegrity.Validate(fixture);
         CheckLocalProfiles(catalog);
         CheckSkillLibraryUi(fixture);
+        await CheckProfilePlans();
         await CheckSkillDependencyIntegration(catalog, fixture);
         if (catalog.Skills.Length == 0 || catalog.Packs.Length == 0) throw new Exception("Empty native fixture.");
         Console.WriteLine($"PASS immutable native snapshot: {catalog.Skills.Length} skills, {catalog.Packs.Length} packs, {catalog.Sources.Length} sources");

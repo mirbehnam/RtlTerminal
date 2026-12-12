@@ -23,7 +23,7 @@ internal static class ToolActivity
 }
 
 /// <summary>Reviewed local definitions only. Remote Skill metadata cannot register executables or commands.</summary>
-internal static class ToolRegistry
+internal static partial class ToolRegistry
 {
     private static readonly Lazy<ToolDefinition[]> definitions = new(Build);
     internal static IReadOnlyList<ToolDefinition> All => definitions.Value;

@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using RtlTerminal.Skills;
+using RtlTerminal.Tools;
 
 internal static partial class Program
 {
@@ -54,5 +55,57 @@ internal static partial class Program
         var next = SkillIntegrity.Validate(future with { Snapshot = JsonSerializer.SerializeToUtf8Bytes(snapshot) });
         if (next.Version != "0.6.1" || next.Skills[0].LocalProfile!.Reviewed) throw new Exception("Unknown pricing was trusted.");
         Console.WriteLine("PASS 0.3.1 / 0.5.0 / future local profiles, pinned evidence, denied risky execution policies.");
+    }
+
+    private static async Task CheckProfilePlans()
+    {
+        var catalog = SkillIntegrity.Validate(ProfileFixture());
+        foreach (var entry in catalog.Skills.Where(x => x.LocalProfile!.Reviewed))
+        {
+            var deps = SkillLocalProfile.Requirements(entry);
+            if (!deps.Array("required").Select(t => t.Text("id")).ToHashSet().SetEquals(entry.LocalProfile!.Tools.Keys)
+                || deps.Array("optional").Length != 0 ||
+                entry.LocalProfile.Tools.Keys.Any(id => ToolRegistry.ForDependency(id) is null && ToolRegistry.Manual(id) is null))
+                throw new Exception("Unmapped or out-of-profile dependency.");
+        }
+        var skill = catalog.Skills.Single(x => x.Name == "hyperframes");
+        var dir = Directory.CreateTempSubdirectory("rtl-cli-").FullName;
+        try
+        {
+            foreach (var name in new[] { "node.exe", "npm.cmd", "winget.exe" })
+                await File.WriteAllTextAsync(Path.Combine(dir, name), "fixture");
+            var probe = new RtlTerminal.AI.DoctorToolProbe((file, _, _, _) =>
+            {
+                if (file.Contains("hyperframes")) throw new Exception("Profile CLI executed.");
+                return Task.FromResult((0, "22.19.0", false));
+            }, () => dir, () => dir, false);
+            var detector = new ToolDetectionService(probe, Path.Combine(dir, "cache"), () => dir);
+            var checker = new SkillRequirementService(testProbe: (id, run, minimum, ct) =>
+                detector.ProbeAsync(id, "Windows", run, minimum, ct));
+            var service = new ToolInstallationService(detector, Path.Combine(dir, "tools"));
+            var installer = new SkillDependencyInstaller(checker, service);
+            var plan = await installer.PrepareAsync(skill, null, ["cli/hyperframes", "system-tool/ffmpeg", "system-tool/ffprobe"], default);
+            var cli = plan.Installations.Single(x => x.Tool.Id == "hyperframes");
+            if (plan.Installations.Length != 2 || !cli.Command!.Arguments.Contains("hyperframes@0.10.26") ||
+                !cli.Command.Arguments.Contains("--ignore-scripts") || ReviewedCli.Match("hyperframes", skill.Revision, "0.10.36") != null ||
+                ReviewedCli.Match("hyperframes", "18d67e145a3e8f28a039adb074d2030055fda88a", "0.10.36") is null)
+                throw new Exception("CLI pin or shared FFmpeg plan regression.");
+            var result = await service.InstallAsync(cli, async (command, ct) =>
+            {
+                var module = Path.Combine(dir, "node_modules", "hyperframes");
+                Directory.CreateDirectory(Path.Combine(module, "bin"));
+                await File.WriteAllTextAsync(Path.Combine(dir, "hyperframes.cmd"), "fixture", ct);
+                await File.WriteAllTextAsync(Path.Combine(module, "bin", "hyperframes.mjs"), "fixture", ct);
+                await File.WriteAllTextAsync(Path.Combine(module, "package.json"),
+                    """{"name":"hyperframes","version":"0.10.26","bin":{"hyperframes":"bin/hyperframes.mjs"}}""", ct);
+                return new RtlTerminal.CommandResult(0, false);
+            }, null, default);
+            if (!result.Verified || (await checker.CheckAsync(skill, null, default)).Single(r => r.Id == "cli/hyperframes").State != SkillRequirementState.Passed)
+                throw new Exception("Reviewed CLI installation was not verified.");
+            if (SkillRequirementService.CheckVersion("0.10.36", "=0.10.26") == SkillRequirementState.Passed)
+                throw new Exception("A newer release bypassed a revision pin.");
+            Console.WriteLine("PASS all local dependency sets, shared distribution, exact CLI plan and passive package verification (controlled terminal).");
+        }
+        finally { Directory.Delete(dir, true); }
     }
 }

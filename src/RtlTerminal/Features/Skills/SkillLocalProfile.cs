@@ -1,4 +1,5 @@
 using System.Text.Json;
+using RtlTerminal.Tools;
 using static RtlTerminal.Skills.SkillIntegrity;
 
 namespace RtlTerminal.Skills;
@@ -10,6 +11,24 @@ internal sealed record SkillLocalProfile(string Pricing, string[] Capabilities, 
     // Agent directories are readable outside the terminal. No current host controls their
     // process tree, inherited credentials, project inputs, relays or telemetry.
     internal bool CanExecuteLocally => false;
+
+    internal static JsonElement Requirements(SkillEntry entry)
+    {
+        var upstream = entry.Data.GetProperty("dependencies");
+        if (entry.LocalProfile is not { } profile) return upstream;
+        // The general dependency list is disclosure only for profiled entries.
+        var pins = profile.Tools.Select(t => ReviewedCli.Match(ToolRegistry.ForDependency(t.Key)?.Id ?? "",
+            entry.Revision, t.Value)).OfType<ReviewedCli>();
+        var minimumNode = pins.Select(p => Version.Parse(p.MinimumNode)).Max();
+        var required = profile.Tools.Where(_ => profile.Reviewed).Select(t => new
+        {
+            id = t.Key,
+            name = ToolRegistry.ForDependency(t.Key)?.Name ?? ToolRegistry.Manual(t.Key)?.Name ?? t.Key,
+            versionConstraint = t.Value != "" ? "=" + t.Value :
+                t.Key == "runtime/node" && minimumNode is not null ? ">=" + minimumNode : ""
+        });
+        return JsonSerializer.SerializeToElement(new { status = profile.Reviewed ? "audited" : "unverified", required, optional = Array.Empty<string>() });
+    }
 
     internal static SkillLocalProfile? Read(SkillEntry entry, bool historicalSchema)
     {

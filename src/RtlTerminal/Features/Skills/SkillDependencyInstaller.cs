@@ -3,10 +3,11 @@ using RtlTerminal.Tools;
 
 namespace RtlTerminal.Skills;
 
-internal sealed record SkillDependencyOption(SkillRequirementResult Requirement, ToolDefinition? Tool, string Constraint)
+internal sealed record SkillDependencyOption(SkillRequirementResult Requirement, ToolDefinition? Tool, string Constraint, ReviewedCli? Release = null)
 {
     internal string PackageIdentity => Tool?.Package.Id ?? Requirement.Id;
-    internal bool CanInstall => Requirement.State == SkillRequirementState.Missing && Tool?.CanInstallOnWindows == true;
+    internal bool CanInstall => Requirement.State == SkillRequirementState.Missing &&
+        (Release is not null || !Constraint.StartsWith('=') && Tool?.CanInstallOnWindows == true);
 }
 internal sealed record SkillDependencyPlan(SkillDependencyOption[] Options, ToolInstallationPlan[] Installations);
 
@@ -20,9 +21,11 @@ internal sealed class SkillDependencyInstaller
     internal async Task<SkillDependencyOption[]> CheckAsync(SkillEntry entry, string? project, CancellationToken ct)
     {
         var checkedRequirements = await requirements.CheckAsync(entry, project, ct).ConfigureAwait(false);
-        var metadata = entry.Data.GetProperty("dependencies");
+        var metadata = SkillLocalProfile.Requirements(entry);
         return checkedRequirements.Select(result => new SkillDependencyOption(result, ToolRegistry.ForDependency(result.Id),
-            metadata.Array("required").Concat(metadata.Array("optional")).First(d => d.Text("id") == result.Id).Text("versionConstraint"))).ToArray();
+            metadata.Array("required").Concat(metadata.Array("optional")).First(d => d.Text("id") == result.Id).Text("versionConstraint"),
+            ReviewedCli.Match(ToolRegistry.ForDependency(result.Id)?.Id ?? "", entry.Revision,
+                entry.LocalProfile?.Tools.GetValueOrDefault(result.Id) ?? ""))).ToArray();
     }
     internal async Task<SkillDependencyPlan> PrepareAsync(SkillEntry entry, string? project, IEnumerable<string> selected, CancellationToken ct)
     {
@@ -35,7 +38,7 @@ internal sealed class SkillDependencyInstaller
         {
             if (group.Any(o => !o.CanInstall)) throw new NotSupportedException("This requirement needs manual installation.");
             // Version upgrades are not silently substituted for this install-only provider.
-            plans.Add(await tools.PlanAsync(group.First().Tool!, "Windows", project ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ct).ConfigureAwait(false));
+            plans.Add(await tools.PlanAsync(group.First().Tool!, "Windows", project ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ct, release: group.First().Release).ConfigureAwait(false));
         }
         return new(options, plans.ToArray());
     }

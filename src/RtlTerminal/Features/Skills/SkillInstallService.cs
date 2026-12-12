@@ -61,6 +61,7 @@ internal sealed class SkillInstallService
         .SelectMany(id => AllowedTargets(id, project)).Distinct().ToArray();
     internal static string? BlockReason(SkillEntry skill)
     {
+        if (skill.LocalProfile is { Reviewed: false }) return "No reviewed local profile";
         try
         {
             SkillIntegrity.Require(skill.Status == "active" && skill.Source.Text("type") == "git" && skill.Source.Text("provider") == "github", "This source or lifecycle cannot be installed.");
