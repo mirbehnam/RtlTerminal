@@ -94,7 +94,15 @@ internal static class SkillIntegrity
         foreach (var name in new[] { "catalog", "categories", "packs", "sources" })
         { var root = SkillJson.Parse(bundle.Files[name + ".json"]); SkillSchema.Validate(root, name); data.Add(name, root); }
         Require(data["catalog"].Text("id") == "rtl-terminal-skills" && data["catalog"].Text("catalogVersion") == snapshot.Text("catalogVersion"), "Catalog identity mismatch.");
-        var skills = data["catalog"].Array("skills").Select(s => new SkillEntry(s)).ToArray();
+        // Only the historical schema may omit profiles. A missing field in a new
+        // snapshot cannot silently switch it to the legacy dependency path.
+        var historical = Hash(bundle.Files["schemas/catalog.schema.json"]) ==
+            "sha256:e4dbc72606ccc8947b0325bc65d1d2d04b3e391f872b8ab254c2253f2fcaf3d7";
+        var skills = data["catalog"].Array("skills").Select(s =>
+        {
+            var entry = new SkillEntry(s);
+            return entry with { LocalProfile = SkillLocalProfile.Read(entry, historical) };
+        }).ToArray();
         var categories = data["categories"].Array("categories"); var packs = data["packs"].Array("packs"); var sources = data["sources"].Array("sources");
         Require(skills.Length <= 10000 && skills.Select(s => s.Id).Distinct().Count() == skills.Length, "Duplicate or excessive skills.");
         foreach (var collection in new[] { categories, packs, sources }) Require(collection.Select(e => e.Text("id")).Distinct().Count() == collection.Length, "Duplicate catalog IDs.");
