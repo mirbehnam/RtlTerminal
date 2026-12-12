@@ -5,6 +5,7 @@ public sealed partial class UiText
     private const string SkillTranslationData = """
 Install skill files only|فقط فایل‌های مهارت نصب شوند|تثبيت ملفات المهارة فقط
 Recommended order|ترتیب پیشنهادی|الترتيب المقترح
+Drag to move|برای جابه‌جایی بکشید|اسحب للتحريك
 Sort by|مرتب‌سازی بر اساس|ترتيب حسب
 Most stars|بیشترین ستاره|الأكثر نجوماً
 Most forks|بیشترین فورک|الأكثر تفريعاً

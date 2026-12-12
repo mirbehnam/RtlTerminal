@@ -51,8 +51,12 @@ internal sealed class SkillPackInstallDialog : Window
         var scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         root.Children.Add(scroll);
-        var heading = Text(name, 19, true); heading.MouseLeftButtonDown += (_, e) => { if (e.ClickCount == 1) DragMove(); };
-        body.Children.Add(heading);
+        var heading = Text(name, 19, true);
+        var dragHeader = new Border { Background = Brushes.Transparent, Child = heading, Padding = new Thickness(0, 3, 0, 7), Cursor = System.Windows.Input.Cursors.SizeAll };
+        dragHeader.ToolTip = UiText.Get("Drag to move");
+        AutomationProperties.SetAutomationId(dragHeader, "PackDialogDragHandle");
+        dragHeader.MouseLeftButtonDown += (_, e) => { if (e.ClickCount == 1 && e.LeftButton == System.Windows.Input.MouseButtonState.Pressed) { e.Handled = true; DragMove(); } };
+        body.Children.Add(dragHeader);
         if (controller.Catalog is { } catalog && controller.RepositoryStats is { } statistics &&
             catalog.Packs.FirstOrDefault(p => p.Text("id") == packId) is { ValueKind: System.Text.Json.JsonValueKind.Object } pack)
         {
@@ -90,7 +94,7 @@ internal sealed class SkillPackInstallDialog : Window
         filesOnly.Checked += ScopeChanged; filesOnly.Unchecked += ScopeChanged;
         install.Click += Install_Click;
         cancel.Click += (_, _) => { if (running) { stop.Cancel(); status.Text = UiText.Get("Cancelling..."); } else Close(); };
-        Loaded += async (_, _) => { initializing = false; await PreviewAsync(); };
+        Loaded += async (_, _) => { if (!initializing) return; initializing = false; await PreviewAsync(); };
         Closing += (_, e) => { if (running) { closeAfterCancel = true; stop.Cancel(); e.Cancel = true; } };
         Closed += (_, _) => { closed = true; previewStop?.Cancel(); stop.Cancel(); };
     }

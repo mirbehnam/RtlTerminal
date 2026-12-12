@@ -29,7 +29,7 @@ internal sealed class SkillInstallDialog : Window
     private readonly SkillDependencyInstaller dependencyInstaller;
     private int requirementGeneration;
     private int scopeGeneration;
-    private bool initializing = true, preparing;
+    private bool initializing = true, preparing, loaded;
     private readonly CancellationTokenSource operationStop = new();
     private SkillDependencyPlan? preparedPlan;
     private readonly CheckBox standard = new();
@@ -106,6 +106,7 @@ internal sealed class SkillInstallDialog : Window
         Closing += (_, e) => { if (running || preparing) { closeAfterStop = true; operationStop.Cancel(); e.Cancel = true; } }; Closed += (_, _) => { closed = true; operationStop.Cancel(); };
         Loaded += async (_, _) =>
         {
+            if (loaded) return; loaded = true;
             try
             {
                 if (!uninstall)

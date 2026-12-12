@@ -28,7 +28,13 @@ commit through the existing bounded Shared Download transport. Both SHA-256 valu
 are checked. Only the bundled, reviewed schema v1 and local identity/state invariants
 are interpreted. Publication checksums detect mismatches, not an independent signature.
 An unavailable feed can fall back to the validated seed at the resolved catalog
-commit; statistics cannot affect catalog integrity or installation admission.
+commit. A feed that has not yet caught up with a catalog expansion also uses the
+seed for missing repositories only. Published feed observations take precedence;
+known numeric IDs retain seed aliases across renames. Original feed bytes and
+checksums are preserved, and the separately validated seed is cached alongside
+them. Per-repository tooltips identify seed observations. This fixes incomplete
+published feeds omitting independent collections such as UI/UX Pro Max.
+Statistics cannot affect catalog integrity or installation admission.
 
 The separate `repository-stats-cache.json` and one backup live beside catalog cache
 under `%LocalAppData%/RtlTerminal/Cache/AI/Skills/`. Cache reads and validation are
@@ -38,6 +44,14 @@ stale. Offline/error refresh keeps the last valid data. JSON, file sizes, row/al
 counts and timeouts are bounded; writes are atomic and refreshes single-flight.
 Closing the last library consumer cancels its shared refresh. There are no timers,
 per-card requests, GitHub credentials or startup warm-up.
+
+Install, pack-install and uninstall windows are scoped to their Skill Library tab.
+Switching tabs hides the window without cancelling its operation; returning restores
+the same window, progress and result. Closing the library tab cancels its operations
+and closes the associated installer. The non-modal windows allow access to the
+terminal during package-manager installation. Pack windows can be dragged using
+the full-width title area, including its empty space. Visibility is event-driven,
+without polling; see [TabOwnedDialog](tab-owned-dialog.md) for reuse.
 
 The 0.7.0 regression fixture contains 153 skills and 22 packs. These are test
 baselines, not application limits. Legacy 0.3.1/0.5.0/0.6.0 support is retained.

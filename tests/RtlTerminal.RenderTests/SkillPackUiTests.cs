@@ -125,7 +125,8 @@ internal static partial class Program
             File.WriteAllText(Path.Combine(manualCopy, "user.txt"), "manual copy must survive");
             var fake = new PackDependenciesFake { Entered = new(TaskCreationOptions.RunContinuationsAsynchronously), Release = new(TaskCreationOptions.RunContinuationsAsynchronously) };
             dialog = new SkillPackInstallDialog(controller, "ui-pack", "Full-Stack Developer", project, resources, fake) { Owner = owner };
-            dialog.Show();
+            using var tabDialog = new TabOwnedDialog(FindVisuals<SkillLibraryView>(owner).Single(), dialog);
+            var tabCompletion = tabDialog.ShowAsync();
             SkillsPump(() => typeof(SkillPackInstallDialog).GetField("plan", flags)!.GetValue(dialog) is SkillPackPlan);
             var global = (RadioButton)typeof(SkillPackInstallDialog).GetField("global", flags)!.GetValue(dialog)!;
             var local = (RadioButton)typeof(SkillPackInstallDialog).GetField("local", flags)!.GetValue(dialog)!;
@@ -148,9 +149,26 @@ internal static partial class Program
             SkillsPump(() => fake.Entered.Task.IsCompleted);
             if (action.IsEnabled || !FindVisuals<ProgressBar>(dialog).Any(p => p.IsVisible) || !owner.IsEnabled)
                 throw new Exception("Pack progress or modeless terminal access regression.");
+            var dragHandle = FindVisuals<Border>(dialog).Single(b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == "PackDialogDragHandle");
+            if (dragHandle.Cursor != System.Windows.Input.Cursors.SizeAll || dragHandle.ActualWidth < 300)
+                throw new Exception("Pack drag handle does not span the header.");
+            dialog.Left += 12; dialog.Top += 8; dialog.UpdateLayout();
             Capture("pack-progress-dark");
+            var contentHost = (ContentControl)typeof(MainWindow).GetField("InternalTabContent", flags)!.GetValue(owner)!;
+            var libraryContent = contentHost.Content;
+            contentHost.Content = new TextBlock { Text = "Other active tab" };
+            SkillsPump(() => !dialog.IsVisible);
+            if (tabCompletion.IsCompleted || !(bool)typeof(SkillPackInstallDialog).GetField("running", flags)!.GetValue(dialog)!)
+                throw new Exception("Switching tabs stopped or closed pack installation.");
             fake.Release.TrySetResult();
             SkillsPump(() => (bool)typeof(SkillPackInstallDialog).GetField("done", flags)!.GetValue(dialog)!);
+            if (dialog.IsVisible || tabCompletion.IsCompleted) throw new Exception("Hidden pack completion surfaced in another tab.");
+            contentHost.Content = libraryContent;
+            SkillsPump(() => dialog.IsVisible);
+            var completedPlan = typeof(SkillPackInstallDialog).GetField("plan", flags)!.GetValue(dialog);
+            dialog.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            if (!ReferenceEquals(completedPlan, typeof(SkillPackInstallDialog).GetField("plan", flags)!.GetValue(dialog)))
+                throw new Exception("Restoring a dialog restarted its preview and discarded progress.");
             if (fake.Calls.Count(x => x == "ffmpeg-distribution") != 1 || !UiText.Get("Close").Equals(action.Content))
                 throw new Exception("One-click pack installation did not complete.");
             Capture("pack-completed-dark"); dialog.Close();
@@ -207,7 +225,17 @@ internal static partial class Program
             SkillsPump(() => (bool)typeof(SkillPackInstallDialog).GetField("done", flags)!.GetValue(dialog)!);
             if (controller.Mutating) throw new Exception("Pack cancel left mutations locked.");
             dialog.Close();
-            Console.WriteLine("PASS native pack preview, existing green checks, one-click required tools, live progress, completion, cancellation, short RTL/Light footer and actual captures: " + output);
+            var closing = new PackDependenciesFake { Entered = new(TaskCreationOptions.RunContinuationsAsynchronously), Release = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+            dialog = new SkillPackInstallDialog(controller, "ui-pack", "Full-Stack Developer", project, resources, closing);
+            using var closingScope = new TabOwnedDialog(FindVisuals<SkillLibraryView>(owner).Single(), dialog);
+            var closedTask = closingScope.ShowAsync();
+            SkillsPump(() => typeof(SkillPackInstallDialog).GetField("plan", flags)!.GetValue(dialog) is SkillPackPlan);
+            ((Button)typeof(SkillPackInstallDialog).GetField("install", flags)!.GetValue(dialog)!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            SkillsPump(() => closing.Entered.Task.IsCompleted);
+            closingScope.Dispose();
+            SkillsPump(() => closedTask.IsCompleted);
+            if (dialog.IsVisible || controller.Mutating) throw new Exception("Closing the tab left a visible or running orphaned installer.");
+            Console.WriteLine("PASS native pack preview, tab-scoped visibility, completion while hidden, cancellation/tab disposal, full-width drag handle, RTL/Light footer and actual captures: " + output);
         }
         finally
         {

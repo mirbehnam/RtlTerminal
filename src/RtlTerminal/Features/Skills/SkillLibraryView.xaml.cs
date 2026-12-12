@@ -51,6 +51,13 @@ internal partial class SkillLibraryView : UserControl, IDisposable
     }
     private SkillInstallDialog? activeInstallDialog;
     private SkillPackInstallDialog? activePackDialog;
+    private TabOwnedDialog? activeDialogScope;
+    private async Task ShowTabDialogAsync(Window dialog)
+    {
+        using var scope = new TabOwnedDialog(this, dialog); activeDialogScope = scope;
+        try { await scope.ShowAsync(); }
+        finally { if (ReferenceEquals(activeDialogScope, scope)) activeDialogScope = null; }
+    }
     private async Task OpenPackDialogAsync(JsonElement pack)
     {
         if (activePackDialog is not null) { activePackDialog.Activate(); return; }
@@ -58,9 +65,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         var dialog = new SkillPackInstallDialog(controller, pack.Text("id"), pack.Text("name"), projectDirectory, Resources)
             { Owner = Window.GetWindow(this) };
         activePackDialog = dialog;
-        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        dialog.Closed += (_, _) => completion.TrySetResult();
-        try { dialog.Show(); await completion.Task; }
+        try { await ShowTabDialogAsync(dialog); }
         finally { activePackDialog = null; if (!disposed) Render(); }
     }
 
@@ -79,15 +84,17 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         if (activeInstallDialog is not null) { activeInstallDialog.Activate(); return; }
         var dialog = new SkillInstallDialog(controller, entry, projectDirectory, Resources) { Owner = Window.GetWindow(this) };
         activeInstallDialog = dialog;
-        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        dialog.Closed += (_, _) => completion.TrySetResult();
-        try { dialog.Show(); await completion.Task; }
+        try { await ShowTabDialogAsync(dialog); }
         finally { activeInstallDialog = null; if (!disposed) Render(); }
     }
-    private Task OpenUninstallDialogAsync(SkillEntry entry)
+    private async Task OpenUninstallDialogAsync(SkillEntry entry)
     {
+        if (activePackDialog is not null) { activePackDialog.Activate(); return; }
+        if (activeInstallDialog is not null) { activeInstallDialog.Activate(); return; }
         var dialog = new SkillInstallDialog(controller, entry, projectDirectory, Resources, uninstall: true) { Owner = Window.GetWindow(this) };
-        dialog.ShowDialog(); if (!disposed) Render(); return Task.CompletedTask;
+        activeInstallDialog = dialog;
+        try { await ShowTabDialogAsync(dialog); }
+        finally { activeInstallDialog = null; if (!disposed) Render(); }
     }
     private async void FirstLoaded(object sender, RoutedEventArgs e)
     {
@@ -634,7 +641,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         };
         menu.Items.Add(information); menu.PlacementTarget = (Button)sender; menu.IsOpen = true;
     }
-    public void Dispose() { if (disposed) return; disposed = true; activePackDialog?.Close(); activeInstallDialog?.Close(); Loaded -= FirstLoaded; UiText.Changed -= LanguageChanged; controller.Changed -= Changed; controller.Dispose(); Body.Children.Clear(); }
+    public void Dispose() { if (disposed) return; disposed = true; activeDialogScope?.Dispose(); Loaded -= FirstLoaded; UiText.Changed -= LanguageChanged; controller.Changed -= Changed; controller.Dispose(); Body.Children.Clear(); }
 }
 
 // Bounded visual construction: discovery paginates at 24 cards. This panel only
