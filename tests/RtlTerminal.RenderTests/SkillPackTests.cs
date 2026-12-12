@@ -84,6 +84,8 @@ internal static partial class Program
 
             var project = Directory.CreateDirectory(Path.Combine(root, "project")).FullName;
             var inherited = await controller.PreviewPackAsync("test-pack", project, default, fake);
+            if (!await controller.IsPackInstalledAsync(pack, project))
+                throw new Exception("Pack list did not recognize verified Global installations.");
             if (inherited.Skills.Any(s => !s.Installed) || inherited.Dependencies.Length != 0)
                 throw new Exception("Verified global installations did not satisfy project scope.");
             var inheritedResult = await controller.InstallPackAsync(inherited, null, default, fake);
@@ -92,6 +94,9 @@ internal static partial class Program
             foreach (var record in await store.ReadAsync(default))
                 if (record.SkillId != entries[0].Id) await store.RemoveAsync(record, default);
             var projectPreview = await controller.PreviewPackAsync("test-pack", project, default, fake);
+            await controller.ReadInstalledAsync();
+            if (await controller.IsPackInstalledAsync(pack, project))
+                throw new Exception("Partially installed pack could show an installed badge.");
             if (!projectPreview.Skills[0].Installed || projectPreview.Skills.Skip(1).Any(s => s.Installed) ||
                 projectPreview.Skills.Skip(1).SelectMany(s => s.Targets).Any(t => t.Target.Scope != "Project"))
                 throw new Exception("Mixed global and project pack preview used the wrong scope.");

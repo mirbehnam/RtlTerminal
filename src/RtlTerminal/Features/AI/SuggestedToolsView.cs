@@ -201,7 +201,11 @@ internal sealed class SuggestedToolsView : UserControl, IDisposable
         var busy = operations.ContainsKey(tool.Package.Id);
         if (!PackageVerified(tool) && environment == "Windows" && tool.CanInstallOnWindows && state is not (ToolState.AccessDenied or ToolState.Unknown))
         {
-            var install = Button("Install", () => PreviewAsync(tool), primary: true); install.IsEnabled = !busy; actions.Children.Add(install);
+            var broken = tool.Package.Id == "ffmpeg-distribution" && tool.Package.Components.Any(id =>
+                observations.GetValueOrDefault(id)?.State == ToolState.NotRunnable);
+            var install = broken ? Button("Repair FFmpeg package", () => RepairMediaPackageAsync(tool), primary: true)
+                : Button("Install", () => PreviewAsync(tool), primary: true);
+            install.IsEnabled = !busy; actions.Children.Add(install);
         }
         else if (!tool.CanInstallOnWindows || environment != "Windows") panel.Children.Add(Text("Manual installation"));
         var recheck = Button("Recheck", () => CheckAsync(tool)); recheck.IsEnabled = !busy; actions.Children.Add(recheck);
@@ -282,6 +286,13 @@ internal sealed class SuggestedToolsView : UserControl, IDisposable
         }
         finally { checking = null; if (!disposed) { checkAll!.IsEnabled = true; cancelChecks!.Visibility = Visibility.Collapsed; } }
     }
+    internal async Task RepairMediaPackageAsync(ToolDefinition tool)
+    {
+        if (operations.ContainsKey(tool.Package.Id)) return;
+        var plan = await Task.Run(() => installer.PlanAsync(tool, environment, workingDirectory, lifetime.Token, unattended: true), lifetime.Token);
+        if (!disposed) await InstallAsync(plan);
+    }
+
     private async Task PreviewAsync(ToolDefinition tool, bool portable = false)
     {
         notice.Text = UiText.Get("Checking prerequisites");

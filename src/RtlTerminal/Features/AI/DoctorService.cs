@@ -37,6 +37,7 @@ internal sealed class DiagnosticService
         new AiAgentsDiagnosticCheck(),
         new DevelopmentRuntimesCheck(),
         new DevelopmentToolsCheck(),
+        new MediaToolsHealthCheck(),
         new PackageManagersCheck(),
         new PathEnvironmentCheck(),
         new DependenciesCheck(),

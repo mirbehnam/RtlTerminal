@@ -22,7 +22,9 @@ internal sealed record DoctorToolProbeResult(
     string? Error = null,
     bool? MeetsMinimumVersion = null,
     bool AccessDenied = false,
-    string[]? AccessDeniedPaths = null);
+    string[]? AccessDeniedPaths = null,
+    string? BrokenFirstPath = null,
+    string? BrokenFirstError = null);
 
 internal sealed record PathAnalysisResult(
     bool ProcessPathStale,
@@ -177,7 +179,10 @@ internal sealed class DoctorToolProbe
         foreach (var candidate in paths.Take(8))
         {
             var result = await InspectAsync(candidate).ConfigureAwait(false);
-            if (result.Runnable) return result;
+            if (result.Runnable)
+                return firstFailure is { TimedOut: false, AccessDenied: false, Error: { } error }
+                    ? result with { BrokenFirstPath = firstFailure.Path, BrokenFirstError = error }
+                    : result;
             firstFailure ??= result;
         }
         return firstFailure!;

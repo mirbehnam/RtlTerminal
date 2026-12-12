@@ -6,6 +6,12 @@ public sealed partial class UiText
 Diagnostics|عیب‌یابی|التشخيص
 Publishing PATH|ثبت مسیر در PATH|تسجيل المسار في PATH
 Required DLLs are missing. Reinstall the complete distribution; copying the executable alone is insufficient.|کتابخانه‌های DLL لازم موجود نیستند بستهٔ کامل را دوباره نصب کنید کپی کردن فایل اجرایی به‌تنهایی کافی نیست|مكتبات DLL المطلوبة مفقودة أعد تثبيت التوزيعة الكاملة نسخ الملف التنفيذي وحده لا يكفي
+Repair FFmpeg package|ترمیم بستهٔ FFmpeg|إصلاح حزمة FFmpeg
+Download and verify both FFmpeg and FFprobe|دانلود و بررسی FFmpeg و FFprobe|تنزيل FFmpeg وFFprobe والتحقق منهما
+An earlier PATH copy fails. Doctor found a working copy later in PATH.|نسخهٔ اول در PATH خراب است. دکتر نسخهٔ سالم دیگری در PATH پیدا کرد.|النسخة الأولى في PATH معطلة. عثر برنامج الفحص على نسخة سليمة لاحقاً في PATH.
+Executable verified|فایل اجرایی تأیید شد|تم التحقق من الملف التنفيذي
+Prefer working copy|اولویت دادن به نسخهٔ سالم|تفضيل النسخة السليمة
+Move the verified copy ahead in PATH|نسخهٔ تأییدشده را در ابتدای PATH قرار بده|نقل النسخة المتحقق منها إلى مقدمة PATH
 Details|جزئیات|التفاصيل
 Official documentation|مستندات رسمی|الوثائق الرسمية
 Installation method|روش نصب|طريقة التثبيت

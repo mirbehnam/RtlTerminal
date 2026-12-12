@@ -3,6 +3,7 @@ namespace RtlTerminal;
 public sealed partial class UiText
 {
     private const string SkillTranslationData = """
+More information|اطلاعات بیشتر|مزيد من المعلومات
 Install pack|نصب پک|تثبيت الحزمة
 Skills|مهارت‌ها|المهارات
 Install this pack and its required tools|نصب مهارت‌های این پک و ابزارهای موردنیاز|تثبيت مهارات هذه الحزمة والأدوات المطلوبة

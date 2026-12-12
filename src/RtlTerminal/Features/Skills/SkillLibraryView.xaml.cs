@@ -272,10 +272,23 @@ internal partial class SkillLibraryView : UserControl, IDisposable
     private string CategoryName(string id) => controller.Catalog?.Categories.FirstOrDefault(c => c.Text("id") == id).Text("name") ?? id;
     private void RenderPacks()
     {
+        FrameworkElement PackTitle(JsonElement item, double size)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(Text(item.Text("name"), size, true, literal: true));
+            var badge = Text("✓ " + UiText.Get("Installed"), 12, true, literal: true);
+            badge.Margin = new Thickness(10, 0, 0, 0);
+            badge.VerticalAlignment = VerticalAlignment.Center;
+            badge.Visibility = Visibility.Collapsed;
+            badge.SetResourceReference(TextBlock.ForegroundProperty, "AiInstalledBadgeForegroundBrush");
+            row.Children.Add(badge);
+            _ = CheckPackBadgeAsync(item, badge, projectDirectory);
+            return row;
+        }
         if (pack is { } selected)
         {
             Body.Children.Add(Action("Back to packs", () => { pack = null; Render(); return Task.CompletedTask; }));
-            Body.Children.Add(Heading(selected.Text("name"))); Body.Children.Add(Text(selected.Text("description"), 14, literal: true));
+            Body.Children.Add(PackTitle(selected, 19)); Body.Children.Add(Text(selected.Text("description"), 14, literal: true));
             Body.Children.Add(InstallPackAction(selected));
             Body.Children.Add(Text(selected.Text("audience") + "\n" + selected.Text("notes"), 12, literal: true));
             Body.Children.Add(SkillGrid(selected.Array("skills").Select(id => controller.Catalog!.Skills.Single(s => s.Id == id.GetString())))); return;
@@ -283,7 +296,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         Body.Children.Add(Heading("Skill Packs")); var grid = new AdaptiveSkillPanel();
         foreach (var item in controller.Catalog!.Packs)
         {
-            var panel = new StackPanel { MinHeight = 150 }; panel.Children.Add(Text(item.Text("name"), 18, true, literal: true));
+            var panel = new StackPanel { MinHeight = 150 }; panel.Children.Add(PackTitle(item, 18));
             panel.Children.Add(Text(item.Text("description"), 13, literal: true)); panel.Children.Add(Text(UiText.Format("{0} skills", item.Array("skills").Length), 12, literal: true));
             var actions = new WrapPanel();
             actions.Children.Add(InstallPackAction(item));
@@ -291,6 +304,13 @@ internal partial class SkillLibraryView : UserControl, IDisposable
             panel.Children.Add(actions); grid.Children.Add(Card(panel));
         }
         Body.Children.Add(grid);
+    }
+
+    private async Task CheckPackBadgeAsync(JsonElement item, TextBlock badge, string? project)
+    {
+        try { if (await controller.IsPackInstalledAsync(item, project) && !disposed) badge.Visibility = Visibility.Visible; }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { Trace.TraceWarning("Pack badge: {0}", ex.GetType().Name); }
     }
     private void RenderSources()
     {
@@ -334,14 +354,16 @@ internal partial class SkillLibraryView : UserControl, IDisposable
                     var missing = controller.UniversalTargets(catalogEntry, scope.Key.ProjectDirectory).Where(t => !group.Any(r => r.AgentId == t.AgentId && string.Equals(r.Destination, Path.Combine(t.Root, catalogEntry.Name), StringComparison.OrdinalIgnoreCase))).ToArray();
                     if (missing.Length > 0) panel.Children.Add(Text(UiText.Get("Partial installation") + ": " + string.Join(", ", missing.Select(t => t.AgentName).Distinct()), 11, literal: true));
                 }
+            var installationDetails = new StackPanel();
             foreach (var installation in controller.Installed.Where(r => r.SkillId == group.Key.SkillId && r.SourceIdentity == group.Key.SourceIdentity))
             {
                 var state = Text(UiText.Get("Checking installation...") + " / " + installation.AgentId + " / " + installation.Scope, 12, literal: true);
-                panel.Children.Add(state); panel.Children.Add(CopyableText.Create(installation.Destination, toast, true));
-                panel.Children.Add(CopyableText.Create(installation.Revision, toast, true));
-                if (controller.Catalog is { } currentCatalog) panel.Children.Add(Text(SkillInstallService.RevisionState(installation, currentCatalog), 11));
+                installationDetails.Children.Add(state); installationDetails.Children.Add(CopyableText.Create(installation.Destination, toast, true));
+                installationDetails.Children.Add(CopyableText.Create(installation.Revision, toast, true));
+                if (controller.Catalog is { } currentCatalog) installationDetails.Children.Add(Text(SkillInstallService.RevisionState(installation, currentCatalog), 11));
                 VerifyDestination(state, installation);
             }
+            panel.Children.Add(Section("More information", installationDetails, false));
             if (controller.Catalog?.Skills.FirstOrDefault(s => s.Id == record.SkillId && s.SourceIdentity == record.SourceIdentity) is { } entry)
             {
                 if (section == "Updates") { panel.Children.Add(Text("Available catalog revision", 12)); panel.Children.Add(CopyableText.Create(entry.Revision, toast, true)); }
@@ -462,7 +484,9 @@ internal partial class SkillLibraryView : UserControl, IDisposable
     {
         Body.Children.Clear(); Body.Children.Add(Heading("Remove managed skill?")); Body.Children.Add(Text(record.Name, 20, true, literal: true));
         var affected = controller.Installed.Where(r => r.SkillId == record.SkillId && r.SourceIdentity == record.SourceIdentity).ToArray();
-        foreach (var item in affected) { Body.Children.Add(Text(item.Scope + " / " + item.AgentId, 12, literal: true)); Body.Children.Add(CopyableText.Create(item.Destination, toast, true)); }
+        var details = new StackPanel();
+        foreach (var item in affected) { details.Children.Add(Text(item.Scope + " / " + item.AgentId, 12, literal: true)); details.Children.Add(CopyableText.Create(item.Destination, toast, true)); }
+        Body.Children.Add(Section("More information", details, false));
         Body.Children.Add(Text("All managed copies across all scopes will be removed. Local edits remain protected.", 14));
         var actions = new WrapPanel();
         actions.Children.Add(Action("Uninstall", async () => { await controller.RemoveManyAsync(affected); if (!disposed) Render(); }));

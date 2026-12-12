@@ -41,13 +41,18 @@ internal sealed class ToolInstallationService
         if (environment != "Windows" || release is null && !tool.CanInstallOnWindows)
             throw new NotSupportedException("Automatic installation is not supported in this environment. Use the official documentation.");
         var observed = await detection.ObserveAsync(tool.Id, environment, release is null, ct, force: true).ConfigureAwait(false);
+        var brokenMedia = tool.Package.Id == "ffmpeg-distribution" && observed.State == ToolState.NotRunnable;
         if (release is not null && observed.Result.Found)
             throw new InvalidOperationException("An existing CLI requires manual review. It will not be overwritten.");
         if (observed.Verified)
         {
             var complete = true;
             foreach (var component in tool.Package.Components.Where(id => id != tool.Id))
-                complete &= (await detection.ObserveAsync(component, environment, true, ct, force: true).ConfigureAwait(false)).Verified;
+            {
+                var sibling = await detection.ObserveAsync(component, environment, true, ct, force: true).ConfigureAwait(false);
+                complete &= sibling.Verified;
+                brokenMedia |= tool.Package.Id == "ffmpeg-distribution" && sibling.State == ToolState.NotRunnable;
+            }
             if (complete && MeetsVersion(observed, minimumVersion)) throw new InvalidOperationException("This tool is already installed and runnable.");
         }
         if (observed.State is ToolState.AccessDenied or ToolState.Unknown)
@@ -59,6 +64,7 @@ internal sealed class ToolInstallationService
             var manager = await detection.ObserveAsync("winget", "Windows", true, ct, force: true).ConfigureAwait(false);
             if (manager.Verified && manager.Result.Path is { } path)
                 command = new(Guid.NewGuid(), path, new[] { "install", "--id", package.PackageId!, "--exact", "--source", "winget" }
+                    .Concat(brokenMedia ? ["--force"] : [])
                     .Concat(unattended ? ["--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"] : []).ToArray(),
                     workingDirectory, "Windows", "Installing: " + tool.Name, "WinGet");
             else if (package.Id != "ffmpeg-distribution") throw new NotSupportedException("WinGet is unavailable. Use AI Setup Doctor or official installation instructions.");

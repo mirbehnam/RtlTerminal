@@ -29,6 +29,7 @@ internal static partial class Program
             Console.WriteLine("PASS native diagnostic error mode inherited; parent error mode restored");
             var result = new RtlTerminal.AI.DoctorToolProbe(useSharedCache: false).ProbeAsync("ffprobe", "Windows", true, null, default).GetAwaiter().GetResult();
             Console.WriteLine($"Live FFprobe: runnable={result.Runnable}; path={result.Path}; detail={result.Error ?? result.Version}");
+            if (result.BrokenFirstPath is not null) Console.WriteLine($"Broken PATH copy: {result.BrokenFirstPath}; {result.BrokenFirstError}");
             return;
         }
         if (Environment.GetCommandLineArgs().Contains("--tool-infrastructure-tests")) { CheckToolInfrastructure().GetAwaiter().GetResult(); return; }

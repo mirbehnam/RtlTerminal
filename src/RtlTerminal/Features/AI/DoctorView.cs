@@ -647,7 +647,38 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
         expander.Collapsed += (_, _) => expandedResultIds.Remove(item.Id);
         var needsAction = item.Status is DiagnosticStatus.Warning or DiagnosticStatus.Failed or DiagnosticStatus.Unknown or DiagnosticStatus.Cancelled ||
             item.Status == DiagnosticStatus.Optional;
-        if (needsAction)
+        if (item.CheckId == "media-tools-health" && item.Status == DiagnosticStatus.Failed &&
+            Tools.ToolRegistry.Find(item.Id["media-health.".Length..]) is { CanInstallOnWindows: true } mediaTool)
+        {
+            var repair = MakeButton("Repair FFmpeg package", async () =>
+            {
+                ShowSuggested(true);
+                await RunRepairGuardedAsync(() => suggestedView!.RepairMediaPackageAsync(mediaTool));
+                if (!disposed) await RunScanAsync(DiagnosticScanMode.Quick);
+            }, "Download and verify both FFmpeg and FFprobe");
+            repair.Tag = item.Id;
+            rightChips.Children.Add(repair);
+        }
+        else if (item.CheckId == "media-tools-health" && item.Status == DiagnosticStatus.Warning)
+        {
+            var useVerified = MakeButton("Prefer working copy", async () =>
+            {
+                await RunRepairGuardedAsync(async () =>
+                {
+                    await Task.Run(async () =>
+                    {
+                        var id = item.Id["media-health.".Length..];
+                        var current = await Tools.ToolDetectionService.Shared.ObserveAsync(id, "Windows", true, lifetime.Token, force: true);
+                        if (!current.Verified || current.Result.Path is not { } path || Path.GetDirectoryName(path) is not { } directory)
+                            throw new IOException("Could not verify this requirement");
+                        DoctorPathRepair.AddAgentDirectories([(path, directory)], prepend: true);
+                    }, lifetime.Token);
+                });
+                if (!disposed) await RunScanAsync(DiagnosticScanMode.Quick);
+            }, "Move the verified copy ahead in PATH");
+            rightChips.Children.Add(useVerified);
+        }
+        else if (needsAction)
         {
             var primary = item.SafeRemediations.FirstOrDefault(r => r.HasExecutableAction)
                 ?? item.SafeRemediations.FirstOrDefault(r => r.Kind == DiagnosticRemediationKind.Documentation && r.DocsUrl is not null);

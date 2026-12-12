@@ -55,6 +55,7 @@ internal static partial class Program
             if (!(await persistent.ObserveAsync("ffmpeg", "Windows", true, default)).Cached || calls != 1) throw new Exception("Persistent detection cache was not reused.");
             var missingComponent = await detector.ObserveAsync("ffprobe", "Windows", true, default);
             if (missingComponent.Result.Found || missingComponent.State != ToolState.NotInstalled) throw new Exception("FFprobe was inferred from FFmpeg.");
+            await CheckMediaHealthAsync(root);
             identity = "B"; await detector.ObserveAsync("ffmpeg", "Windows", true, default);
             if (calls != 2) throw new Exception("PATH context change reused a stale tool result.");
             await detector.InvalidateAsync(["ffmpeg"], default); await detector.ObserveAsync("ffmpeg", "Windows", true, default);
@@ -114,6 +115,33 @@ internal static partial class Program
         }
         finally { Directory.Delete(root, true); }
     }
+
+    private static async Task CheckMediaHealthAsync(string root)
+    {
+        var broken = Directory.CreateDirectory(Path.Combine(root, "broken-media")).FullName;
+        var working = Directory.CreateDirectory(Path.Combine(root, "working-media")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(broken, "ffprobe.exe"), "broken fixture");
+        var path = broken;
+        var probe = new DoctorToolProbe((file, _, _, _) => Task.FromResult(
+            file.StartsWith(broken, StringComparison.OrdinalIgnoreCase)
+                ? (unchecked((int)0xC0000135u), "", false)
+                : (0, "ffprobe version 9.1", false)), () => path, () => path, false);
+        var detector = new ToolDetectionService(probe, Path.Combine(root, "media-cache"), () => path);
+        var service = new DiagnosticService(cache: new DoctorCache(Path.Combine(root, "doctor-media-cache")),
+            checks: [new MediaToolsHealthCheck(detector)], toolProbe: probe);
+        var report = await service.ScanAsync("Windows", DiagnosticScanMode.Quick, root);
+        var result = report.Results.Single(r => r.Id == "media-health.ffprobe");
+        if (result.Status != DiagnosticStatus.Failed || result.Summary != DoctorToolProbe.MissingDllError)
+            throw new Exception("Quick Scan missed the broken FFprobe or its loader error.");
+        await File.WriteAllTextAsync(Path.Combine(working, "ffprobe.exe"), "working fixture");
+        path += ";" + working;
+        report = await service.ScanAsync("Windows", DiagnosticScanMode.Quick, root);
+        result = report.Results.Single(r => r.Id == "media-health.ffprobe");
+        if (result.Status != DiagnosticStatus.Warning || result.TargetPath != Path.Combine(broken, "ffprobe.exe"))
+            throw new Exception("A working fallback hid the broken PATH entry.");
+        Console.WriteLine("PASS Doctor quick scan reports a missing-DLL FFprobe and names the broken first PATH copy");
+    }
+
     private static async Task ExpectDownloadError(Func<Task> operation, DownloadErrorKind kind)
     {
         try { await operation(); throw new Exception("Expected download error: " + kind); }

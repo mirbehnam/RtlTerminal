@@ -181,6 +181,8 @@ internal static partial class Program
             typeof(SkillLibraryView).GetMethod("Render", flags, Type.EmptyTypes)!.Invoke(view, null);
             if (FindVisuals<Button>(view).Count(b => Equals(b.Content, "Uninstall")) != 1) throw new Exception("Inventory did not group multiple agents/scopes into one skill.");
             Capture("installed-unified");
+            var more = FindVisuals<Expander>(view).Single(e => Equals(e.Header, "More information"));
+            if (more.IsExpanded) throw new Exception("Installed skill details should start collapsed.");
             var backToDiscover = (Task)typeof(SkillLibraryView).GetMethod("SelectAsync", flags)!.Invoke(view, ["Discover"])!; SkillsPump(() => backToDiscover.IsCompleted);
             typeof(SkillLibraryController).GetProperty("Installed", flags)!.SetValue(controller, System.Array.Empty<SkillInstallRecord>());
             typeof(SkillLibraryView).GetMethod("Render", flags, Type.EmptyTypes)!.Invoke(view, null); window.UpdateLayout();

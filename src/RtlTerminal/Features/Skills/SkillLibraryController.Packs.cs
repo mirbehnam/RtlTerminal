@@ -5,6 +5,35 @@ namespace RtlTerminal.Skills;
 
 internal sealed partial class SkillLibraryController
 {
+    internal async Task<bool> IsPackInstalledAsync(System.Text.Json.JsonElement pack, string? project)
+    {
+        var catalog = Catalog;
+        if (catalog is null || Installed.Length == 0) return false;
+        var records = Installed.Where(r => r.State == "Installed").ToLookup(r => (r.SkillId, r.SourceIdentity));
+        async Task<bool> HasScopeAsync(SkillEntry entry, string? directory)
+        {
+            var targets = UniversalTargets(entry, directory);
+            var matches = targets.Select(t => records[(entry.Id, entry.SourceIdentity)].FirstOrDefault(r =>
+                r.AgentId == t.AgentId && r.Scope == t.Scope &&
+                string.Equals(r.Destination, Path.Combine(t.Root, entry.Name), StringComparison.OrdinalIgnoreCase))).ToArray();
+            if (matches.Length == 0 || matches.Any(r => r is null)) return false;
+            try
+            {
+                foreach (var record in matches) await VerifyInstallationAsync(record!);
+                return true;
+            }
+            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or InvalidOperationException) { return false; }
+        }
+        var ids = pack.Array("skills");
+        foreach (var id in ids)
+        {
+            var entry = catalog.Skills.FirstOrDefault(e => e.Id == id.GetString());
+            if (entry is null || !await HasScopeAsync(entry, null) &&
+                (project is null || !await HasScopeAsync(entry, project))) return false;
+        }
+        return ids.Length > 0;
+    }
+
     internal async Task<SkillPackPlan> PreviewPackAsync(string packId, string? project, CancellationToken cancellation,
         SkillPackDependencies? dependencies = null)
     {
