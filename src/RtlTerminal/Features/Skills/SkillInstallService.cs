@@ -94,6 +94,25 @@ internal sealed class SkillInstallService
         return records;
     }
     private Task SaveAsync(IEnumerable<SkillInstallRecord> records, CancellationToken ct) => SkillStorage.AtomicWriteAsync(recordsPath, JsonSerializer.SerializeToUtf8Bytes(records, SkillJson.Options), ct);
+
+    // Repair an absent managed destination without adopting or deleting any files.
+    // Shared-root associations are removed together and recreated by normal installation.
+    internal async Task ForgetMissingAsync(SkillInstallRecord selected, CancellationToken ct)
+    {
+        await mutations.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            using var lease = LockInventory();
+            var records = await ReadAsync(ct).ConfigureAwait(false);
+            var record = records.Single(r => r.InstallationId == selected.InstallationId);
+            var destination = ValidateDestination(record); NoLinks(destination);
+            SkillIntegrity.Require(!Directory.Exists(destination) && !File.Exists(destination), "Existing files require review");
+            var owner = record.OwnerId ?? record.InstallationId;
+            await SaveAsync(records.Where(r => !string.Equals(r.Destination, destination, StringComparison.OrdinalIgnoreCase) ||
+                r.SkillId != record.SkillId || r.SourceIdentity != record.SourceIdentity || (r.OwnerId ?? r.InstallationId) != owner), ct).ConfigureAwait(false);
+        }
+        finally { mutations.Release(); }
+    }
     private FileStream LockInventory()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(recordsPath)!);

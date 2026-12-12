@@ -1,0 +1,183 @@
+using System.IO;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using RtlTerminal;
+using RtlTerminal.Skills;
+
+internal static partial class Program
+{
+    // Opt-in installation through the real WPF library and its terminal command host.
+    private static void InstallPackInUi(string packId, bool globalScope = false)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var root = Directory.CreateDirectory(Path.GetFullPath("artifacts/" + packId + "-live")).FullName;
+        var project = Directory.CreateDirectory(Path.Combine(root, "ui-project")).FullName;
+        if (Application.Current is null) _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
+        UiText.Select(UiLanguage.English, false); AppTheme.Apply(AppThemeKind.Dark);
+        using var cache = new SkillCatalogService(Path.Combine(root, "catalog"));
+        using var transport = new SkillHttpTransport();
+        var store = new SkillInstallService(transport, Path.Combine(root, "inventory"), Path.Combine(root, "home"));
+        using var controller = new SkillLibraryController(cache, store);
+        var window = new MainWindow { Width = 1040, Height = 780 };
+        typeof(MainWindow).GetField("_receivingDetachedTab", flags)!.SetValue(window, true);
+        var host = typeof(MainWindow).GetMethod("RunTerminalCommandAsync", flags)!.CreateDelegate<TerminalCommandHost>(window);
+        using var view = new SkillLibraryView(controller, projectDirectory: project, commandHost: host);
+        typeof(MainWindow).GetMethod("OpenSkillLibrary", flags)!.Invoke(window, new object[] { (Func<SkillLibraryView>)(() => view) });
+        window.Show();
+        var deadline = DateTime.UtcNow.AddMinutes(7);
+        void WaitFor(Func<bool> ready) => SkillsPump(() =>
+        {
+            if (DateTime.UtcNow > deadline) throw new TimeoutException($"Installation timed out for {packId}.");
+            // SkillsPump has a short timeout for fixture tests. It can start a fresh turn
+            // here without blocking the actual dialog dispatcher.
+            return ready();
+        }, TimeSpan.FromMinutes(7));
+        try
+        {
+            WaitFor(() => controller.Catalog is not null && !controller.Busy);
+            FindVisuals<Button>(view).Single(b => Equals(b.Content, "Packs")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Button? video = null;
+            WaitFor(() =>
+            {
+                window.UpdateLayout();
+                video = FindVisuals<Button>(view).FirstOrDefault(b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == "InstallPack-" + packId);
+                return video?.IsEnabled == true;
+            });
+            video!.BringIntoView();
+            video.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var dialogField = typeof(SkillLibraryView).GetField("activePackDialog", flags)!;
+            WaitFor(() => dialogField.GetValue(view) is SkillPackInstallDialog);
+            var dialog = (SkillPackInstallDialog)dialogField.GetValue(view)!;
+            WaitFor(() => typeof(SkillPackInstallDialog).GetField("plan", flags)!.GetValue(dialog) is SkillPackPlan);
+            if (!globalScope)
+            {
+                ((RadioButton)typeof(SkillPackInstallDialog).GetField("local", flags)!.GetValue(dialog)!).IsChecked = true;
+                WaitFor(() => typeof(SkillPackInstallDialog).GetField("plan", flags)!.GetValue(dialog) is SkillPackPlan { Project: not null });
+            }
+            var plan = (SkillPackPlan)typeof(SkillPackInstallDialog).GetField("plan", flags)!.GetValue(dialog)!;
+            foreach (var tool in plan.Dependencies) Console.WriteLine($"{tool.Name}: {tool.State} ({tool.Detail})");
+            var install = (Button)typeof(SkillPackInstallDialog).GetField("install", flags)!.GetValue(dialog)!;
+            if (install.IsEnabled)
+            {
+                install.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                WaitFor(() => (bool)typeof(SkillPackInstallDialog).GetField("done", flags)!.GetValue(dialog)!);
+            }
+            dialog.UpdateLayout();
+            var bitmap = new RenderTargetBitmap((int)Math.Ceiling(dialog.ActualWidth), (int)Math.Ceiling(dialog.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(dialog); var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bitmap));
+            using (var file = File.Create(Path.Combine(root, globalScope ? "ui-global-result.png" : "ui-result.png"))) png.Save(file);
+            var status = (TextBlock)typeof(SkillPackInstallDialog).GetField("status", flags)!.GetValue(dialog)!;
+            Console.WriteLine(status.Text); dialog.Close();
+            var verify = controller.PreviewPackAsync(packId, globalScope ? null : project, default);
+            WaitFor(() => verify.IsCompleted);
+            foreach (var item in verify.GetAwaiter().GetResult().Skills)
+            {
+                Console.WriteLine($"{item.Entry.DisplayName}: {(item.Installed ? "Installed" : "Incomplete")}");
+                if (!item.Installed) Environment.ExitCode = 1;
+            }
+            if (globalScope && Environment.ExitCode == 0)
+            {
+                var inherited = controller.PreviewPackAsync(packId, project, default);
+                WaitFor(() => inherited.IsCompleted);
+                if (inherited.GetAwaiter().GetResult().Skills.Any(s => !s.Installed))
+                    throw new Exception("Current Project did not recognize the installed Global pack.");
+            }
+        }
+        finally { window.Hide(); window.Close(); }
+    }
+
+    private static void CheckSkillPackUi(SkillCatalog original, ResourceDictionary resources, Window owner)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var root = Directory.CreateTempSubdirectory("rtl-pack-ui-").FullName;
+        var bytes = Encoding.UTF8.GetBytes("---\nname: fixture\ndescription: test\n---\nfixture\n");
+        var entries = new[] {
+            PackSample(original.Skills.First(e => e.Name == "frontend-design"), "frontend-design", bytes),
+            PackSample(original.Skills.First(e => e.Name == "web-artifacts-builder"), "web-artifacts-builder", bytes, "runtime/node", "system-tool/ffmpeg", "system-tool/ffprobe") };
+        var pack = JsonSerializer.SerializeToElement(new { id = "ui-pack", name = "Full-Stack Developer", skills = entries.Select(e => e.Id).ToArray() });
+        var catalog = new SkillCatalog(original.Bundle, original.Snapshot, entries, original.Categories, [pack], original.Sources);
+        var store = new SkillInstallService(new ContentTransport(bytes), Path.Combine(root, "data"), Path.Combine(root, "home"));
+        using var cache = new SkillCatalogService(Path.Combine(root, "cache"), new SkillFixtureTransport(original.Bundle));
+        using var controller = new SkillLibraryController(cache, store);
+        typeof(SkillLibraryController).GetProperty("Catalog", flags)!.SetValue(controller, catalog);
+        var project = Directory.CreateDirectory(Path.Combine(root, "project")).FullName;
+        var output = Directory.CreateDirectory(Path.GetFullPath("artifacts/skill-pack-screenshots")).FullName;
+        SkillPackInstallDialog? dialog = null;
+        void Capture(string name)
+        {
+            dialog!.UpdateLayout();
+            var bitmap = new RenderTargetBitmap((int)Math.Ceiling(dialog.ActualWidth), (int)Math.Ceiling(dialog.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(dialog); var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bitmap));
+            using var file = File.Create(Path.Combine(output, name + ".png")); png.Save(file);
+        }
+        try
+        {
+            var installed = Task.Run(async () => { foreach (var target in store.UniversalTargets(entries[0])) await store.InstallAsync(entries[0], target, catalog.Version, default); });
+            SkillsPump(() => installed.IsCompleted); installed.GetAwaiter().GetResult();
+            var fake = new PackDependenciesFake { Entered = new(TaskCreationOptions.RunContinuationsAsynchronously), Release = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+            dialog = new SkillPackInstallDialog(controller, "ui-pack", "Full-Stack Developer", project, resources, fake) { Owner = owner };
+            dialog.Show();
+            SkillsPump(() => typeof(SkillPackInstallDialog).GetField("plan", flags)!.GetValue(dialog) is SkillPackPlan);
+            var global = (RadioButton)typeof(SkillPackInstallDialog).GetField("global", flags)!.GetValue(dialog)!;
+            var local = (RadioButton)typeof(SkillPackInstallDialog).GetField("local", flags)!.GetValue(dialog)!;
+            var action = (Button)typeof(SkillPackInstallDialog).GetField("install", flags)!.GetValue(dialog)!;
+            if (global.IsChecked != true || local.IsChecked == true) throw new Exception("Pack installation should default to Global.");
+            SkillsPump(() => typeof(SkillPackInstallDialog).GetField("plan", flags)!.GetValue(dialog) is SkillPackPlan { Project: null });
+            if (!FindVisuals<TextBlock>(dialog).Any(t => t.Text.Contains("✓") && t.Foreground == dialog.FindResource("AiInstalledBadgeForegroundBrush")))
+                throw new Exception("Pack preview did not show a verified green installed check.");
+            if (FindVisuals<CheckBox>(dialog).Any()) throw new Exception("Pack preview requires extra selections.");
+            Capture("pack-global-dark");
+            action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            SkillsPump(() => fake.Entered.Task.IsCompleted);
+            if (action.IsEnabled || !FindVisuals<ProgressBar>(dialog).Any(p => p.IsVisible) || !owner.IsEnabled)
+                throw new Exception("Pack progress or modeless terminal access regression.");
+            Capture("pack-progress-dark");
+            fake.Release.TrySetResult();
+            SkillsPump(() => (bool)typeof(SkillPackInstallDialog).GetField("done", flags)!.GetValue(dialog)!);
+            if (fake.Calls.Count(x => x == "ffmpeg-distribution") != 1 || !UiText.Get("Close").Equals(action.Content))
+                throw new Exception("One-click pack installation did not complete.");
+            Capture("pack-completed-dark"); dialog.Close();
+
+            UiText.Select(UiLanguage.Persian, false); AppTheme.Apply(AppThemeKind.Light);
+            dialog = new SkillPackInstallDialog(controller, "ui-pack", "Full-Stack Developer", project, resources, new PackDependenciesFake()) { Owner = owner };
+            dialog.Show(); SkillsPump(() => typeof(SkillPackInstallDialog).GetField("plan", flags)!.GetValue(dialog) is SkillPackPlan);
+            ((RadioButton)typeof(SkillPackInstallDialog).GetField("local", flags)!.GetValue(dialog)!).IsChecked = true;
+            SkillsPump(() => typeof(SkillPackInstallDialog).GetField("plan", flags)!.GetValue(dialog) is SkillPackPlan { Project: not null });
+            dialog.SizeToContent = SizeToContent.Manual; dialog.Height = 360; dialog.UpdateLayout();
+            var primary = (Button)typeof(SkillPackInstallDialog).GetField("install", flags)!.GetValue(dialog)!;
+            var bounds = primary.TransformToAncestor(dialog).TransformBounds(new Rect(primary.RenderSize));
+            if (dialog.FlowDirection != FlowDirection.RightToLeft || bounds.Bottom > dialog.ActualHeight || primary.ActualHeight < 16)
+                throw new Exception("Pack footer clipped in narrow Persian layout.");
+            Capture("pack-project-persian-light"); dialog.Close();
+            UiText.Select(UiLanguage.English, false); AppTheme.Apply(AppThemeKind.Dark);
+
+            var remove = Task.Run(async () =>
+            {
+                foreach (var record in await store.ReadAsync(default))
+                    if (record.SkillId == entries[1].Id) await store.RemoveAsync(record, default);
+            });
+            SkillsPump(() => remove.IsCompleted); remove.GetAwaiter().GetResult();
+            var paused = new PackDependenciesFake { Entered = new(TaskCreationOptions.RunContinuationsAsynchronously), Release = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+            dialog = new SkillPackInstallDialog(controller, "ui-pack", "Full-Stack Developer", project, resources, paused) { Owner = owner };
+            dialog.Show(); SkillsPump(() => typeof(SkillPackInstallDialog).GetField("plan", flags)!.GetValue(dialog) is SkillPackPlan);
+            ((Button)typeof(SkillPackInstallDialog).GetField("install", flags)!.GetValue(dialog)!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            SkillsPump(() => paused.Entered.Task.IsCompleted);
+            ((Button)typeof(SkillPackInstallDialog).GetField("cancel", flags)!.GetValue(dialog)!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            SkillsPump(() => (bool)typeof(SkillPackInstallDialog).GetField("done", flags)!.GetValue(dialog)!);
+            if (controller.Mutating) throw new Exception("Pack cancel left mutations locked.");
+            dialog.Close();
+            Console.WriteLine("PASS native pack preview, existing green checks, one-click required tools, live progress, completion, cancellation, short RTL/Light footer and actual captures: " + output);
+        }
+        finally
+        {
+            dialog?.Close(); UiText.Select(UiLanguage.English, false); AppTheme.Apply(AppThemeKind.Dark);
+            Directory.Delete(root, true);
+        }
+    }
+}

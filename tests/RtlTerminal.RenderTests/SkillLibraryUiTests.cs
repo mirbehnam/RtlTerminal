@@ -11,9 +11,9 @@ using RtlTerminal.Skills;
 
 internal static partial class Program
 {
-    private static void SkillsPump(Func<bool> ready)
+    private static void SkillsPump(Func<bool> ready, TimeSpan? timeout = null)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(15);
+        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(15));
         while (!ready())
         {
             if (DateTime.UtcNow > deadline) throw new Exception("Skill UI operation did not complete.");
@@ -65,6 +65,7 @@ internal static partial class Program
                 using var stream = File.Create(Path.Combine(output, name + ".png")); encoder.Save(stream);
             }
             Capture("discover-dark");
+            if (controller.Catalog!.Version == "0.3.1") CheckSkillPackUi(controller.Catalog, view.Resources, window);
             var project = Path.Combine(directory, "project"); Directory.CreateDirectory(project);
             var targetRegistry = new SkillInstallService(transport, Path.Combine(directory, "data"), Path.Combine(directory, "home"));
             var fakeTargets = RtlTerminal.AI.AgentCatalog.All.Select(a => targetRegistry.Target(a.Id)).OfType<SkillTarget>().ToArray();

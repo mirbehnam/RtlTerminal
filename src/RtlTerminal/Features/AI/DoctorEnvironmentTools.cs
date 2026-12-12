@@ -41,6 +41,7 @@ internal sealed record EnvironmentRefreshOutcome(
 
 internal sealed class DoctorToolProbe
 {
+    internal const string MissingDllError = "Required DLLs are missing. Reinstall the complete distribution; copying the executable alone is insufficient.";
     private readonly Func<string, string[], string, CancellationToken, Task<(int Code, string Text, bool TimedOut)>> runner;
     private readonly Func<string?> processPathProvider;
     private readonly Func<string?> effectivePathProvider;
@@ -194,7 +195,7 @@ internal sealed class DoctorToolProbe
             bool? meets = minimumVersion is not null && ver is not null ? CompareVersions(ver, minimumVersion) is >= 0 : null;
             return new(normalized, displayName, environment, true, runnable, executable, ver, paths,
                 Error: runnable ? null : unchecked((uint)code) == 0xC0000135u
-                    ? "Required DLLs are missing. Reinstall the complete distribution; copying the executable alone is insufficient."
+                    ? MissingDllError
                     : $"Exited with code {code}.", MeetsMinimumVersion: meets,
                 AccessDeniedPaths: deniedPaths.Length > 0 ? deniedPaths : null);
         }

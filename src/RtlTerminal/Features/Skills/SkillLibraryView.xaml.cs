@@ -48,8 +48,32 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         if (!disposed && ReferenceEquals(detail, entry)) Render();
     }
     private SkillInstallDialog? activeInstallDialog;
+    private SkillPackInstallDialog? activePackDialog;
+    private async Task OpenPackDialogAsync(JsonElement pack)
+    {
+        if (activePackDialog is not null) { activePackDialog.Activate(); return; }
+        if (activeInstallDialog is not null) { activeInstallDialog.Activate(); return; }
+        var dialog = new SkillPackInstallDialog(controller, pack.Text("id"), pack.Text("name"), projectDirectory, Resources)
+            { Owner = Window.GetWindow(this) };
+        activePackDialog = dialog;
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialog.Closed += (_, _) => completion.TrySetResult();
+        try { dialog.Show(); await completion.Task; }
+        finally { activePackDialog = null; if (!disposed) Render(); }
+    }
+
+    private Button InstallPackAction(JsonElement pack)
+    {
+        var action = Action("Install pack", () => OpenPackDialogAsync(pack));
+        AutomationProperties.SetAutomationId(action, "InstallPack-" + pack.Text("id"));
+        action.SetResourceReference(ForegroundProperty, "AccentBrush");
+        action.IsEnabled = !controller.Mutating && !controller.Busy;
+        mutationButtons.Add(action); return action;
+    }
+
     private async Task OpenInstallDialogAsync(SkillEntry entry)
     {
+        if (activePackDialog is not null) { activePackDialog.Activate(); return; }
         if (activeInstallDialog is not null) { activeInstallDialog.Activate(); return; }
         var dialog = new SkillInstallDialog(controller, entry, projectDirectory, Resources) { Owner = Window.GetWindow(this) };
         activeInstallDialog = dialog;
@@ -252,6 +276,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         {
             Body.Children.Add(Action("Back to packs", () => { pack = null; Render(); return Task.CompletedTask; }));
             Body.Children.Add(Heading(selected.Text("name"))); Body.Children.Add(Text(selected.Text("description"), 14, literal: true));
+            Body.Children.Add(InstallPackAction(selected));
             Body.Children.Add(Text(selected.Text("audience") + "\n" + selected.Text("notes"), 12, literal: true));
             Body.Children.Add(SkillGrid(selected.Array("skills").Select(id => controller.Catalog!.Skills.Single(s => s.Id == id.GetString())))); return;
         }
@@ -260,7 +285,10 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         {
             var panel = new StackPanel { MinHeight = 150 }; panel.Children.Add(Text(item.Text("name"), 18, true, literal: true));
             panel.Children.Add(Text(item.Text("description"), 13, literal: true)); panel.Children.Add(Text(UiText.Format("{0} skills", item.Array("skills").Length), 12, literal: true));
-            panel.Children.Add(Action("View pack", () => { pack = item; Render(); Scroll.ScrollToTop(); return Task.CompletedTask; })); grid.Children.Add(Card(panel));
+            var actions = new WrapPanel();
+            actions.Children.Add(InstallPackAction(item));
+            actions.Children.Add(Action("View pack", () => { pack = item; Render(); Scroll.ScrollToTop(); return Task.CompletedTask; }));
+            panel.Children.Add(actions); grid.Children.Add(Card(panel));
         }
         Body.Children.Add(grid);
     }
@@ -496,7 +524,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         };
         menu.Items.Add(information); menu.PlacementTarget = (Button)sender; menu.IsOpen = true;
     }
-    public void Dispose() { if (disposed) return; disposed = true; activeInstallDialog?.Close(); Loaded -= FirstLoaded; UiText.Changed -= LanguageChanged; controller.Changed -= Changed; controller.Dispose(); Body.Children.Clear(); }
+    public void Dispose() { if (disposed) return; disposed = true; activePackDialog?.Close(); activeInstallDialog?.Close(); Loaded -= FirstLoaded; UiText.Changed -= LanguageChanged; controller.Changed -= Changed; controller.Dispose(); Body.Children.Clear(); }
 }
 
 // Bounded visual construction: discovery paginates at 24 cards. This panel only

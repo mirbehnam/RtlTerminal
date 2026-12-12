@@ -15,7 +15,9 @@ releases its UI, localization subscriptions and service lease.
   compatibility claims, dependencies, license evidence and distinct security
   signals. Technical paths and hashes reuse copy-to-clipboard with toast feedback.
 - Packs: catalog-defined groupings, real member resolution, per-skill review.
-  Packs never silently install their members or dependencies.
+  **Install pack** previews the skills and their required tools. Global is selected
+  by default. Choose Current Project for a project install. Select Install once
+  to start the batch. Verified Global skills are skipped in project installs.
 - Installed: independent records for each managed skill/agent/environment/scope,
   paths, revision and installation time; user-confirmed, ownership-checked removal.
 - Updates: identity/revision/content comparison. A different commit is **Revision
@@ -175,7 +177,7 @@ partially completed deletion is not silently forgotten.
 
 ## Fault boundaries and known limits
 
-- No automatic updates, batch pack installation, external source adapters,
+- No automatic updates, external source adapters,
   external-install adoption or runtime compatibility tests. Dependency installation
   is limited to the existing reviewed Windows tool providers.
 - Opening Details checks only that skill's declared requirements, using reviewed

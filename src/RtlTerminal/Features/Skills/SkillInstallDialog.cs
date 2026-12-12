@@ -181,7 +181,7 @@ internal sealed class SkillInstallDialog : Window
         catch (Exception ex) { if (!closed) status.Text = ex.Message; }
         finally { if (generation == scopeGeneration) { requirementsReady = succeeded; if (!closed) { if (succeeded) BuildRows(); else UpdateAction(); } } }
     }
-    private static Style ScopeStyle()
+    internal static Style ScopeStyle()
     {
         var border = new FrameworkElementFactory(typeof(Border), "Surface");
         border.SetValue(Border.CornerRadiusProperty, new CornerRadius(5)); border.SetValue(Border.BorderThicknessProperty, new Thickness(1));

@@ -3,6 +3,24 @@ namespace RtlTerminal;
 public sealed partial class UiText
 {
     private const string SkillTranslationData = """
+Install pack|نصب پک|تثبيت الحزمة
+Skills|مهارت‌ها|المهارات
+Install this pack and its required tools|نصب مهارت‌های این پک و ابزارهای موردنیاز|تثبيت مهارات هذه الحزمة والأدوات المطلوبة
+Installs standard skill files. Agent execution is not isolated.|فایل‌های عادی مهارت نصب می‌شوند. اجرای ایجنت ایزوله نیست.|يتم تثبيت ملفات المهارة العادية. تشغيل الوكيل غير معزول.
+Ready to install|آمادهٔ نصب|جاهز للتثبيت
+No additional tools required|ابزار دیگری لازم نیست|لا حاجة إلى أدوات إضافية
+{0} skills · {1} already installed · {2} required tools|{0} مهارت · {1} از قبل نصب‌شده · {2} ابزار موردنیاز|{0} مهارة · {1} مثبتة مسبقاً · {2} أداة مطلوبة
+{0} installed · {1} already installed · {2} need review|{0} نصب شد · {1} از قبل نصب بود · {2} نیازمند بررسی|{0} تم تثبيتها · {1} مثبتة مسبقاً · {2} تحتاج مراجعة
+This pack is already installed|این پک از قبل نصب شده است|هذه الحزمة مثبتة مسبقاً
+Pack installed|پک نصب شد|تم تثبيت الحزمة
+Pack partially installed|پک به‌صورت ناقص نصب شد|تم تثبيت الحزمة جزئياً
+Conflicting dependency versions|نسخه‌های پیش‌نیاز با هم تعارض دارند|إصدارات المتطلبات متعارضة
+Required tools could not be verified|ابزارهای ضروری تأیید نشدند|تعذر التحقق من الأدوات المطلوبة
+Existing files require review|فایل‌های موجود نیازمند بررسی هستند|الملفات الموجودة تحتاج مراجعة
+Another installation is running|نصب دیگری در حال اجراست|هناك عملية تثبيت أخرى
+Installed version requires review|نسخهٔ نصب‌شده نیازمند بررسی است|الإصدار المثبت يحتاج مراجعة
+No supported installation destinations|مقصد نصب پشتیبانی‌شده موجود نیست|لا توجد وجهات تثبيت مدعومة
+Cancelling...|در حال لغو…|جارٍ الإلغاء…
 Prepare Node.js and npm first, then reopen this dialog.|ابتدا Node.js و npm را آماده کنید، سپس این پنجره را دوباره باز کنید.|جهّز Node.js وnpm أولاً ثم أعد فتح هذه النافذة.
 Catalog changed. Reopen this skill to review its requirements.|کاتالوگ تغییر کرده است. برای بررسی پیش‌نیازها مهارت را دوباره باز کنید.|تغير الفهرس. أعد فتح المهارة لمراجعة المتطلبات.
 Copy standard files even if manual requirements remain unverified|حتی اگر پیش‌نیازهای دستی تأیید نشدند، فایل‌ها به‌صورت عادی کپی شوند|نسخ الملفات العادية حتى إذا لم يتم التحقق من المتطلبات اليدوية

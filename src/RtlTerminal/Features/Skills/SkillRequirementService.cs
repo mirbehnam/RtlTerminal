@@ -13,10 +13,12 @@ internal sealed record SkillRequirementResult(string Id, string Name, bool Optio
 internal sealed class SkillRequirementService
 {
     private readonly Func<string, bool, string?, CancellationToken, Task<DoctorToolProbeResult>> probe;
+    private readonly ScopedPackageInstaller packages;
     internal SkillRequirementService(DoctorToolProbe? probe = null, Func<string, bool, string?, CancellationToken, Task<DoctorToolProbeResult>>? testProbe = null)
     {
         var toolProbe = probe ?? new();
         this.probe = testProbe ?? ((tool, run, minimum, ct) => toolProbe.ProbeAsync(tool, "Windows", run, minimum, ct));
+        packages = new(this.probe);
     }
     internal async Task<string> ContextFingerprintAsync(SkillEntry entry, string? project, CancellationToken ct)
     {
@@ -35,6 +37,7 @@ internal sealed class SkillRequirementService
         foreach (var dep in metadata.Array("required").Concat(metadata.Array("optional")))
         {
             var id = dep.Text("id");
+            identity.Append('|').Append(ToolDetectionService.Revision(id));
             var definition = Tools.ToolRegistry.ForDependency(id);
             if (definition is not null || id.StartsWith("python-package/", StringComparison.Ordinal))
             {
@@ -44,7 +47,8 @@ internal sealed class SkillRequirementService
             }
             if (ToolRegistry.Manual(id) is { Kind: DependencyKind.NodePackage or DependencyKind.Library, Package: { } package })
             {
-                var roots = new List<string> { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm", "node_modules") };
+                var roots = new List<string>();
+                if (project is null && await packages.NodeRootAsync(null, ct).ConfigureAwait(false) is { } global) roots.Add(global);
                 for (var current = project; current is not null && roots.Count < 32; current = Path.GetDirectoryName(current)) roots.Add(Path.Combine(current, "node_modules"));
                 foreach (var root in roots) Stamp(Path.Combine(root, package, "package.json"));
             }
@@ -84,42 +88,17 @@ internal sealed class SkillRequirementService
                     var tool = definition.Executables[0];
                     var minimum = Minimum(constraint);
                     var found = await probe(tool, true, minimum, ct).ConfigureAwait(false);
-                    state = found.AccessDenied || found.TimedOut || found.Found && !found.Runnable ? SkillRequirementState.Unknown : !found.Found ? SkillRequirementState.Missing :
+                    state = found.AccessDenied || found.TimedOut || found.Error is not null && !found.Found || found.Found && !found.Runnable ? SkillRequirementState.Unknown : !found.Found ? SkillRequirementState.Missing :
                         found.MeetsMinimumVersion == false ? SkillRequirementState.Outdated : constraint != "" && (minimum is null || found.MeetsMinimumVersion is null) ? SkillRequirementState.Unknown : SkillRequirementState.Passed;
                     detail = found.Error ?? found.Version ?? (found.Found ? "Found locally" : "Not installed");
                 }
-                else if (ToolRegistry.Manual(id)?.Kind == DependencyKind.PythonDistribution)
+                else if (ToolRegistry.Manual(id) is not null)
                 {
-                    var python = await probe("python", false, null, ct).ConfigureAwait(false);
-                    if (python.Path is null) { state = python.AccessDenied ? SkillRequirementState.Unknown : SkillRequirementState.Missing; detail = "Python is unavailable"; }
-                    else
-                    {
-                        const string script = "import importlib.metadata as m,sys,sysconfig\nroots=[sys.argv[2]] if sys.argv[2] else [sysconfig.get_path('purelib'),sysconfig.get_path('purelib',scheme='nt_user')]\nnorm=lambda s:s.lower().replace('_','-')\nfor d in m.distributions(path=roots):\n if norm(d.metadata.get('Name',''))==norm(sys.argv[1]):\n  print(d.version)\n  sys.exit(0)\nsys.exit(3)";
-                        var projectSite = project is not null && Directory.Exists(Path.Combine(project, ".venv")) ? Path.Combine(project, ".venv", "Lib", "site-packages") : "";
-                        // -I -S avoids project imports, sitecustomize and .pth execution.
-                        // Only distribution metadata is read, including user site or the selected project venv.
-                        var read = await DoctorToolProbe.RunProcessBoundedAsync(python.Path, ["-I", "-S", "-c", script, id[15..], projectSite], Environment.SystemDirectory, ct).ConfigureAwait(false);
-                        state = read.TimedOut ? SkillRequirementState.Unknown : read.Code == 3 ? SkillRequirementState.Missing : read.Code != 0 ? SkillRequirementState.Unknown : CheckVersion(read.Text.Trim(), constraint);
-                        detail = read.Code == 0 ? read.Text.Trim() + " · " + UiText.Get("Default Python environment") : "Not found in the default Python environment";
-                        if (projectSite != "") detail = read.Code == 0 ? read.Text.Trim() + " · .venv" : "Not found in the project virtual environment";
-                    }
-                }
-                else if (ToolRegistry.Manual(id) is { Kind: DependencyKind.NodePackage or DependencyKind.Library, Package: { } nameOnDisk })
-                {
-                    string? version = null;
-                    var roots = new List<string>();
-                    if (project is not null)
-                        for (var directory = project; directory is not null; directory = Path.GetDirectoryName(directory)) roots.Add(Path.Combine(directory, "node_modules"));
-                    if (entry.LocalProfile is null) roots.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm", "node_modules"));
-                    foreach (var root in roots.Take(32))
-                    {
-                        var path = Path.Combine(root, nameOnDisk, "package.json");
-                        if (!File.Exists(path) || new FileInfo(path).Length > 262144) continue;
-                        var package = SkillJson.Parse(await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false));
-                        if (package.Text("name") == nameOnDisk) { version = package.Text("version"); break; }
-                    }
-                    state = version is null ? SkillRequirementState.Missing : CheckVersion(version, constraint);
-                    detail = version ?? (entry.LocalProfile is null ? "Not found in project or standard global npm locations" : UiText.Get("Project package required"));
+                    var request = new ScopedPackageRequest(id, constraint, project, SkillBrowserRequest.Consumer(entry));
+                    var observed = await packages.CheckAsync(request, ct).ConfigureAwait(false);
+                    state = observed.Installed ? SkillRequirementState.Passed : observed.Missing ? SkillRequirementState.Missing :
+                        observed.Version is not null ? SkillRequirementState.Outdated : SkillRequirementState.Unknown;
+                    detail = observed.Detail;
                 }
                 else { state = SkillRequirementState.Unknown; detail = "Requires manual verification"; }
             }

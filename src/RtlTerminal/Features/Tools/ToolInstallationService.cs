@@ -7,7 +7,7 @@ using RtlTerminal.Downloads;
 namespace RtlTerminal.Tools;
 
 internal sealed record ToolInstallationPlan(ToolDefinition Tool, string Environment, string Scope, string Source,
-    string? Destination, CommandPlan? Command, bool Portable, ReviewedCli? Release = null)
+    string? Destination, CommandPlan? Command, bool Portable, ReviewedCli? Release = null, bool Unattended = false, string? MinimumVersion = null)
 {
     internal string Method => Portable ? "Verified portable archive" : Command!.Method;
     internal string Preview => Command?.Command ?? Source;
@@ -32,10 +32,12 @@ internal sealed class ToolInstallationService
         this.publishPaths = publishPaths ?? (paths => DoctorPathRepair.AddAgentDirectories(paths.Select(path => (path, Path.GetDirectoryName(path)!)).ToArray(), prepend: true));
     }
     internal async Task<ToolInstallationPlan> PlanAsync(ToolDefinition tool, string environment, string workingDirectory,
-        CancellationToken ct, bool preferPortable = false, ReviewedCli? release = null)
+        CancellationToken ct, bool preferPortable = false, ReviewedCli? release = null, bool unattended = false, string? minimumVersion = null)
     {
         if (!ReferenceEquals(ToolRegistry.Find(tool.Id), tool)) throw new NotSupportedException("Only reviewed local tool definitions can create installation plans.");
         release?.Validate(tool);
+        if (minimumVersion is not null && (tool.Id != "node" || !Version.TryParse(minimumVersion, out _)))
+            throw new NotSupportedException("Unsupported runtime upgrade");
         if (environment != "Windows" || release is null && !tool.CanInstallOnWindows)
             throw new NotSupportedException("Automatic installation is not supported in this environment. Use the official documentation.");
         var observed = await detection.ObserveAsync(tool.Id, environment, release is null, ct, force: true).ConfigureAwait(false);
@@ -46,7 +48,7 @@ internal sealed class ToolInstallationService
             var complete = true;
             foreach (var component in tool.Package.Components.Where(id => id != tool.Id))
                 complete &= (await detection.ObserveAsync(component, environment, true, ct, force: true).ConfigureAwait(false)).Verified;
-            if (complete) throw new InvalidOperationException("This tool is already installed and runnable.");
+            if (complete && MeetsVersion(observed, minimumVersion)) throw new InvalidOperationException("This tool is already installed and runnable.");
         }
         if (observed.State is ToolState.AccessDenied or ToolState.Unknown)
             throw new InvalidOperationException("Installation could not be verified. Recheck before installing.");
@@ -56,7 +58,8 @@ internal sealed class ToolInstallationService
         {
             var manager = await detection.ObserveAsync("winget", "Windows", true, ct, force: true).ConfigureAwait(false);
             if (manager.Verified && manager.Result.Path is { } path)
-                command = new(Guid.NewGuid(), path, ["install", "--id", package.PackageId!, "--exact", "--source", "winget"],
+                command = new(Guid.NewGuid(), path, new[] { "install", "--id", package.PackageId!, "--exact", "--source", "winget" }
+                    .Concat(unattended ? ["--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"] : []).ToArray(),
                     workingDirectory, "Windows", "Installing: " + tool.Name, "WinGet");
             else if (package.Id != "ffmpeg-distribution") throw new NotSupportedException("WinGet is unavailable. Use AI Setup Doctor or official installation instructions.");
         }
@@ -76,16 +79,17 @@ internal sealed class ToolInstallationService
                 "Windows", "Installing: " + tool.Name, "npm");
             if (release is not null)
                 return new(tool, environment, "Global npm prefix", "https://registry.npmjs.org/" + release.Package, null,
-                    command with { Verify = async token => Matches(await VerifyAsync(package, token, release), release) }, false, release);
+                    command with { Verify = async token => Matches(await VerifyAsync(package, token, release), release) }, false, release, unattended);
         }
         if (command is not null)
             return new(tool, environment, package.Scope, tool.Website, null,
-                command with { Verify = async token => (await VerifyAsync(package, token).ConfigureAwait(false)).All(p => p.Verified && p.Result.Version is not null) }, false);
+                command with { Verify = async token => Matches(await VerifyAsync(package, token).ConfigureAwait(false), null, minimumVersion) },
+                false, Unattended: unattended, MinimumVersion: minimumVersion);
         if (package.Id != "ffmpeg-distribution") throw new NotSupportedException("Manual installation: use the official documentation.");
         if (!System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.Equals(System.Runtime.InteropServices.Architecture.X64))
             throw new NotSupportedException("The reviewed Gyan portable distribution supports Windows x64 only.");
         return new(tool, environment, "Current user · RTL Terminal managed tools", "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip",
-            Path.Combine(root, package.Id), null, true);
+            Path.Combine(root, package.Id), null, true, Unattended: unattended);
     }
     internal async Task<ToolInstallationResult> InstallAsync(ToolInstallationPlan plan, TerminalCommandHost host,
         IProgress<ToolOperationProgress>? progress, CancellationToken ct)
@@ -97,10 +101,10 @@ internal sealed class ToolInstallationService
         using var lease = await ArtifactCache.LockAsync(Path.Combine(locks, plan.Tool.Package.Id + ".lock"), ct).ConfigureAwait(false);
         plan.Release?.Validate(plan.Tool);
         var existing = await VerifyAsync(plan.Tool.Package, ct, plan.Release).ConfigureAwait(false);
-        if (Matches(existing, plan.Release))
+        if (Matches(existing, plan.Release, plan.MinimumVersion))
             return new(true, false, 0, "Already installed · verified without reinstalling", existing);
         // A preview is not authority to execute stale or mutated command data.
-        var refreshed = await PlanAsync(plan.Tool, plan.Environment, plan.Command?.WorkingDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ct, plan.Portable, plan.Release).ConfigureAwait(false);
+        var refreshed = await PlanAsync(plan.Tool, plan.Environment, plan.Command?.WorkingDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ct, plan.Portable, plan.Release, plan.Unattended, plan.MinimumVersion).ConfigureAwait(false);
         if (refreshed.Command?.Command != plan.Command?.Command || refreshed.Source != plan.Source || refreshed.Destination != plan.Destination)
             throw new InvalidOperationException("The installation plan changed. Review it again before continuing.");
         CommandResult? commandResult = null; var cancelled = false;
@@ -127,16 +131,19 @@ internal sealed class ToolInstallationService
         progress?.Report(new("Verifying installation"));
         using var verification = new CancellationTokenSource(TimeSpan.FromSeconds(25));
         var components = await VerifyAsync(plan.Tool.Package, verification.Token, plan.Release).ConfigureAwait(false);
-        var verified = !cancelled && (plan.Portable || commandResult?.ExitCode == 0) && Matches(components, plan.Release);
+        var verified = !cancelled && (plan.Portable || commandResult?.ExitCode == 0) && Matches(components, plan.Release, plan.MinimumVersion);
         var message = cancelled ? "Cancelled. The package was rechecked; cancellation does not guarantee rollback." : verified ? "Installation verified" :
             "Verification required. Review the terminal output and executable paths; existing terminals may have an older PATH.";
         progress?.Report(new(cancelled ? "Cancelled" : verified ? "Completed" : "Verification required"));
         Trace.TraceInformation("Tool operation {0}: verified={1}; cancelled={2}", plan.Tool.Id, verified, cancelled);
         return new(verified, cancelled, plan.Portable ? 0 : commandResult?.ExitCode, message, components);
     }
-    private static bool Matches(ToolObservation[] components, ReviewedCli? release) => components.Length > 0 &&
+    private static bool MeetsVersion(ToolObservation observation, string? minimum) => minimum is null ||
+        observation.Result.Version is { } version && DoctorToolProbe.CompareVersions(version, minimum) is >= 0;
+
+    private static bool Matches(ToolObservation[] components, ReviewedCli? release, string? minimum = null) => components.Length > 0 &&
         components.All(p => release is null ? p.Verified && p.Result.Version is not null :
-            p.Result.Found && p.Result.Version == release.Version);
+            p.Result.Found && p.Result.Version == release.Version) && MeetsVersion(components[0], minimum);
 
     private async Task<ToolObservation[]> VerifyAsync(ToolPackage package, CancellationToken ct, ReviewedCli? release = null)
     {

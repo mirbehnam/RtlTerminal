@@ -130,6 +130,12 @@ internal static partial class Program
         if (Environment.GetCommandLineArgs().Contains("--conpty-child")) { ConPtyPersianProbe.Child(); return; }
         if (Environment.GetCommandLineArgs().Contains("--conpty-persian")) { ConPtyPersianProbe.Run(); return; }
         if (Environment.GetCommandLineArgs().Contains("--skill-library-tests")) { CheckSkillLibrary().GetAwaiter().GetResult(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--install-video-creator")) { InstallPackInUi("video-creator"); return; }
+        if (Environment.GetCommandLineArgs().Contains("--install-document-processing"))
+        {
+            InstallPackInUi("document-processing", Environment.GetCommandLineArgs().Contains("--global"));
+            return;
+        }
         if (Environment.GetCommandLineArgs().Contains("--skill-catalog-live")) { CheckLiveSkillCatalog().GetAwaiter().GetResult(); return; }
         if (Environment.GetCommandLineArgs().Contains("--skill-install-user")) { InstallUserSampleSkill().GetAwaiter().GetResult(); return; }
         UiText.Select(UiLanguage.English, persist: false);

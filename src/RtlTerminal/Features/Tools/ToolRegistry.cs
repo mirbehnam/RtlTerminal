@@ -81,7 +81,7 @@ internal static partial class ToolRegistry
             T("pnpm", "pnpm", dev, "pnpm", "--version", "Manage JavaScript dependencies and workspaces.", "pnpm contributors", "https://pnpm.io/installation", "https://github.com/pnpm/pnpm", "MIT", npm: "pnpm", dependencies: ["runtime/pnpm"], kind: ToolKind.PackageManager),
             T("7zip", "7-Zip", dev, "7z", "i", "Inspect and extract common archive formats.", "Igor Pavlov", "https://www.7-zip.org/download.html", "https://github.com/ip7z/7zip", "LGPL-2.1-or-later / BSD-3-Clause / unRAR restriction", "7zip.7zip"),
             T("sqlite", "SQLite CLI", dev, "sqlite3", "--version", "Inspect and query local SQLite databases.", "SQLite", "https://sqlite.org/download.html", "https://sqlite.org/src/", "Public domain", "SQLite.SQLite"),
-            T("python", "Python", dev, "python", "--version", "Python runtime.", "Python Software Foundation", "https://www.python.org/downloads/", "https://github.com/python/cpython", "Python-2.0", dependencies: ["runtime/python"], kind: ToolKind.Runtime) with { Suggested = false },
+            T("python", "Python", dev, "python", "--version", "Python runtime.", "Python Software Foundation", "https://www.python.org/downloads/", "https://github.com/python/cpython", "Python-2.0", "Python.Python.3.13", dependencies: ["runtime/python"], kind: ToolKind.Runtime) with { Suggested = false },
             T("node", "Node.js", dev, "node", "--version", "JavaScript runtime.", "OpenJS Foundation", "https://nodejs.org/", "https://github.com/nodejs/node", "MIT", dependencies: ["runtime/node"], kind: ToolKind.Runtime) with
             {
                 Suggested = false,

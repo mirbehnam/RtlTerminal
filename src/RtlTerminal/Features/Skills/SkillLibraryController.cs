@@ -3,7 +3,7 @@ using RtlTerminal.AI;
 
 namespace RtlTerminal.Skills;
 
-internal sealed class SkillLibraryController : IDisposable
+internal sealed partial class SkillLibraryController : IDisposable
 {
     private readonly SkillCatalogService catalog;
     private readonly IDisposable lease;
@@ -133,34 +133,50 @@ internal sealed class SkillLibraryController : IDisposable
         Mutating = true; Error = null; Notify();
         try
         {
-            // Inventory may have changed in another dialog/window since cards were rendered.
-            Installed = await installs.ReadAsync(operationToken);
-            foreach (var target in selected)
-            {
-                operationToken.ThrowIfCancellationRequested();
-                try
-                {
-                    // Valid destinations are independent of whether the agent executable is installed.
-                    var existing = Installed.FirstOrDefault(r => r.AgentId == target.AgentId && r.SkillId == entry.Id && r.ContentId == entry.ContentId && r.Revision == entry.Revision &&
-                        string.Equals(r.Destination, Path.Combine(target.Root, entry.Name), StringComparison.OrdinalIgnoreCase));
-                    if (existing is not null)
-                    {
-                        await installs.VerifyAsync(existing, operationToken);
-                        results.Add(new(target, true, "Already installed")); continue;
-                    }
-                    var progress = new Progress<string>(text => { if (!disposed) { Progress = target.AgentName + " · " + text; Notify(); } });
-                    await Task.Run(() => installs.InstallAsync(entry, target, validatedCatalog.Version, operationToken, progress, verifiedContent), operationToken);
-                    results.Add(new(target, true, "Skill installed — bytes verified"));
-                    Status = "Skill installed — bytes verified";
-                }
-                catch (OperationCanceledException) { throw; }
-                catch (Exception ex) { Fail(ex); results.Add(new(target, false, Error!)); }
-                await ReadInstalledAsync();
-            }
+            results.AddRange(await InstallTargetsAsync(entry, selected, validatedCatalog.Version, operationToken, verifiedContent));
+            if (results.Count > 0 && results.All(r => r.Success)) Status = "Skill installed — bytes verified";
         }
         catch (OperationCanceledException) { Status = "Cancelled"; }
         catch (Exception ex) { Fail(ex); }
         finally { Mutating = false; Progress = null; Notify(); }
+        return results.ToArray();
+    }
+
+    private async Task<SkillTargetResult[]> InstallTargetsAsync(SkillEntry entry, IReadOnlyList<SkillTarget> selected,
+        string version, CancellationToken ct, Dictionary<string, byte[]> verifiedContent, bool retainOlder = false)
+    {
+        var results = new List<SkillTargetResult>();
+        Installed = await installs.ReadAsync(ct);
+        foreach (var target in selected)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                var existing = Installed.FirstOrDefault(r => r.AgentId == target.AgentId && r.SkillId == entry.Id &&
+                    r.SourceIdentity == entry.SourceIdentity && (retainOlder || r.ContentId == entry.ContentId && r.Revision == entry.Revision) &&
+                    string.Equals(r.Destination, Path.Combine(target.Root, entry.Name), StringComparison.OrdinalIgnoreCase));
+                if (existing is not null)
+                {
+                    if (retainOlder && !Directory.Exists(existing.Destination) && !File.Exists(existing.Destination))
+                    {
+                        await installs.ForgetMissingAsync(existing, ct);
+                        Installed = await installs.ReadAsync(ct);
+                        existing = null;
+                    }
+                }
+                if (existing is not null)
+                {
+                    await Task.Run(() => installs.VerifyAsync(existing, ct), ct);
+                    results.Add(new(target, true, "Already installed")); continue;
+                }
+                var progress = new Progress<string>(text => { if (!disposed) { Progress = target.AgentName + " · " + text; Notify(); } });
+                await Task.Run(() => installs.InstallAsync(entry, target, version, ct, progress, verifiedContent), ct);
+                results.Add(new(target, true, "Skill installed — bytes verified"));
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) { Fail(ex); results.Add(new(target, false, Error!)); }
+            Installed = await installs.ReadAsync(ct);
+        }
         return results.ToArray();
     }
     internal async Task CheckRequirementsAsync(SkillEntry entry, string? project)
