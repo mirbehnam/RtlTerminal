@@ -12,6 +12,7 @@ An earlier PATH copy fails. Doctor found a working copy later in PATH.|نسخه�
 Executable verified|فایل اجرایی تأیید شد|تم التحقق من الملف التنفيذي
 Use installed Chrome for HyperFrames or download the pinned Chromium build|استفاده از Chrome نصب‌شده برای HyperFrames یا دانلود نسخهٔ مشخص Chromium|استخدام Chrome المثبت لـ HyperFrames أو تنزيل إصدار Chromium المحدد
 HyperFrames browser override does not point to an existing executable|مسیر مرورگر تنظیم‌شده برای HyperFrames به فایل اجرایی موجود اشاره نمی‌کند|مسار المتصفح المضبوط لـ HyperFrames لا يشير إلى ملف تنفيذي موجود
+Configured browser does not meet the required version|مرورگر تنظیم‌شده با نسخهٔ موردنیاز مطابقت ندارد|المتصفح المضبوط لا يطابق الإصدار المطلوب
 Prefer working copy|اولویت دادن به نسخهٔ سالم|تفضيل النسخة السليمة
 Move the verified copy ahead in PATH|نسخهٔ تأییدشده را در ابتدای PATH قرار بده|نقل النسخة المتحقق منها إلى مقدمة PATH
 Details|جزئیات|التفاصيل

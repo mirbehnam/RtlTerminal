@@ -87,6 +87,16 @@ internal static partial class Program
             var portable = await portableInstaller.InstallAsync(portablePlan, (_, _) => throw new Exception("Portable install created a command process."), null, default);
             if (!portable.Verified || network != 2 || !File.Exists(Path.Combine(portableBin, "ffmpeg.exe")) || !File.Exists(Path.Combine(portableBin, "ffprobe.exe")))
                 throw new Exception("Controlled portable installation did not verify both components from one archive.");
+            await File.WriteAllTextAsync(Path.Combine(bin, "ffprobe.exe"), "broken FFprobe fixture");
+            var brokenProbe = new DoctorToolProbe((file, _, _, _) => Task.FromResult(
+                Path.GetFileName(file).Equals("ffprobe.exe", StringComparison.OrdinalIgnoreCase)
+                    ? (unchecked((int)0xC0000135u), "", false)
+                    : (0, "version 9.1", false)), () => bin, () => bin, false);
+            var brokenDetector = new ToolDetectionService(brokenProbe, Path.Combine(root, "broken-cache"), () => bin);
+            var repair = await new ToolInstallationService(brokenDetector, portableRoot)
+                .PlanAsync(ToolRegistry.Find("ffprobe")!, "Windows", root, default);
+            if (!repair.Portable || repair.Command is not null)
+                throw new Exception("A broken FFprobe with WinGet available must use the built-in downloader.");
             if (published is not { Length: 2 } || published.Any(path => !File.Exists(path)) ||
                 DoctorPathRepair.PrioritizeDirectories("C:\\old;C:\\new;C:\\keep", ["C:\\new"]) != "C:\\new;C:\\old;C:\\keep")
                 throw new Exception("Installed package PATH publication must include both executables and prioritize without duplicates.");

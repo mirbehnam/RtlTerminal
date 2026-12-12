@@ -289,7 +289,7 @@ internal sealed class SuggestedToolsView : UserControl, IDisposable
     internal async Task RepairMediaPackageAsync(ToolDefinition tool)
     {
         if (operations.ContainsKey(tool.Package.Id)) return;
-        var plan = await Task.Run(() => installer.PlanAsync(tool, environment, workingDirectory, lifetime.Token, unattended: true), lifetime.Token);
+        var plan = await Task.Run(() => installer.PlanAsync(tool, environment, workingDirectory, lifetime.Token, preferPortable: true), lifetime.Token);
         if (!disposed) await InstallAsync(plan);
     }
 

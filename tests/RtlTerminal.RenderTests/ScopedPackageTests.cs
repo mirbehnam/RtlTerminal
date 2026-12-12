@@ -85,12 +85,10 @@ internal static partial class Program
             if (zero.Verified) throw new Exception("Exit-code-only package success accepted.");
             if (!invalidated.Contains("python") || !invalidated.Contains("node")) throw new Exception("Requirement caches were not invalidated.");
 
-            var hyper = Directory.CreateDirectory(Path.Combine(global, "hyperframes")).FullName;
-            await File.WriteAllTextAsync(Path.Combine(hyper, "package.json"), """{"name":"hyperframes","version":"0.10.26"}""");
-            var browser = await provider.PlansAsync(new("system-tool/chromium", "", null, "hyperframes"), default);
-            if (!browser.Single().Arguments.Any(a => a.Contains("158.0.8127.107")) ||
-                browser.Single().Arguments.Any(a => a == "render" || a == "login"))
-                throw new Exception("Browser preparation invoked an application operation.");
+            if (!ScopedPackageInstaller.Supports(new("system-tool/chromium", "=158.0.8127.107", null, "hyperframes")) ||
+                ScopedPackageInstaller.Supports(new("system-tool/chromium", "=159.0.0.0", null, "hyperframes")) ||
+                ScopedPackageInstaller.Supports(new("system-tool/chromium", "=158.0.8127.107", null, "python-playwright")))
+                throw new Exception("Browser version constraints were ignored.");
             var playwright = await provider.PlansAsync(new("system-tool/chromium", "", project, "python-playwright"), default);
             if (!playwright.Single().Arguments.SequenceEqual(new[] { "-I", "-m", "playwright", "install", "chromium" }))
                 throw new Exception("Python browser provider command changed.");

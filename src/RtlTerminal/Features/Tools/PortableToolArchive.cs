@@ -7,7 +7,8 @@ namespace RtlTerminal.Tools;
 
 internal static class PortableToolArchive
 {
-    internal static async Task InstallAsync(string archive, string destination, string[] executables, CancellationToken ct)
+    internal static async Task InstallAsync(string archive, string destination, string[] executables, CancellationToken ct,
+        string? browserFolder = null, Func<string, CancellationToken, Task>? verify = null)
     {
         DownloadIntegrity.NoLinks(destination);
         if (Directory.Exists(destination) || File.Exists(destination)) throw new IOException("Existing tool files cannot be overwritten.");
@@ -48,13 +49,19 @@ internal static class PortableToolArchive
                 }
                 if (written != entry.Length) throw new InvalidDataException("Truncated archive entry.");
             }
-            var bins = Directory.EnumerateDirectories(stage, "bin", SearchOption.AllDirectories)
+            var candidateDirectories = browserFolder is null
+                ? Directory.EnumerateDirectories(stage, "bin", SearchOption.AllDirectories)
+                : new[] { Path.Combine(stage, browserFolder) };
+            var bins = candidateDirectories
                 .Where(bin => executables.All(exe => File.Exists(Path.Combine(bin, exe)))).ToArray();
             if (bins.Length != 1) throw new InvalidDataException("Required package executables were not found in one unambiguous bin directory.");
             var packageRoot = Path.GetDirectoryName(bins[0])!;
             if (packageRoot == stage) throw new InvalidDataException("Expected a single distribution directory.");
-            await File.WriteAllBytesAsync(Path.Combine(packageRoot, "rtl-managed-tool.json"), JsonSerializer.SerializeToUtf8Bytes(new
-            { Package = "ffmpeg-distribution", InstalledAt = DateTimeOffset.UtcNow, Components = executables }), ct).ConfigureAwait(false);
+            if (browserFolder is null)
+                await File.WriteAllBytesAsync(Path.Combine(packageRoot, "rtl-managed-tool.json"), JsonSerializer.SerializeToUtf8Bytes(new
+                { Package = "ffmpeg-distribution", InstalledAt = DateTimeOffset.UtcNow, Components = executables }), ct).ConfigureAwait(false);
+            else packageRoot = bins[0];
+            if (verify is not null) await verify(packageRoot, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             DownloadIntegrity.NoLinks(destination);
             Directory.Move(packageRoot, destination);

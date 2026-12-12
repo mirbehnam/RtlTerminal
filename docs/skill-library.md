@@ -24,8 +24,16 @@ screenshot capture when the pinned headless shell is missing. Setup saves
 `HYPERFRAMES_BROWSER_PATH` for the current user. If a broken FFprobe shadows a
 verified copy, setup can also set `HYPERFRAMES_FFPROBE_PATH`. Existing overrides
 are preserved. Reopen RTL Terminal to pick up the settings for new sessions.
-The pinned headless shell remains necessary for BeginFrame capture.
+The pinned headless shell remains necessary for BeginFrame capture. The built-in
+downloader fetches it from Chrome for Testing and checks the extracted files
+against the digest published in HyperFrames source. An explicit browser version
+constraint cannot be satisfied by a different version of installed Chrome.
 See the [HyperFrames browser and encoding diagnostics](https://github.com/heygen-com/hyperframes/blob/main/skills/hyperframes-cli/references/doctor-browser.md).
+
+On Windows x64, repairing a broken FFmpeg or FFprobe downloads the complete
+FFmpeg distribution and verifies the published SHA-256. The two tools are
+installed and checked together. Existing files are preserved if the original
+installation is broken.
 - Installed: independent records for each managed skill/agent/environment/scope,
   paths, revision and installation time; user-confirmed, ownership-checked removal.
 - Updates: identity/revision/content comparison. A different commit is **Revision

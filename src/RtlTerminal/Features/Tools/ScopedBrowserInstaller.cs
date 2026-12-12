@@ -1,5 +1,7 @@
 using System.IO;
 using System.Text.Json;
+using System.Security.Cryptography;
+using System.Text;
 using RtlTerminal.Downloads;
 
 namespace RtlTerminal.Tools;
@@ -8,6 +10,54 @@ internal sealed partial class ScopedPackageInstaller
 {
     // Review: HyperFrames engine chromeHostCeiling.ts at f2aa3c6 and 18d67e1.
     private const string HyperframesChrome = "158.0.8127.107";
+    private const string HyperframesChromeFolder = "chrome-headless-shell-win64";
+    private static string HyperframesChromePath() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache", "puppeteer",
+            "chrome-headless-shell", "win64-" + HyperframesChrome, HyperframesChromeFolder, "chrome-headless-shell.exe");
+
+    internal static bool SupportsBrowserVersion(ScopedPackageRequest request) =>
+        request.Constraint == "" || request.Browser == "hyperframes" && Satisfies(HyperframesChrome, request.Constraint);
+
+    private static async Task DownloadHyperframesChromeAsync(CancellationToken ct, IProgress<DownloadProgress>? progress)
+    {
+        if (System.Runtime.InteropServices.RuntimeInformation.OSArchitecture != System.Runtime.InteropServices.Architecture.X64)
+            throw new NotSupportedException("Reviewed browser installation supports Windows x64 only.");
+        var target = Path.GetDirectoryName(HyperframesChromePath())!;
+        DownloadIntegrity.NoLinks(target);
+        var parent = Path.GetDirectoryName(target)!;
+        Directory.CreateDirectory(parent);
+        var archive = Path.Combine(parent, Guid.NewGuid().ToString("N") + ".zip");
+        var source = new Uri($"https://storage.googleapis.com/chrome-for-testing-public/{HyperframesChrome}/win64/chrome-headless-shell-win64.zip");
+        using var downloads = new DownloadService();
+        try
+        {
+            await using (var file = new FileStream(archive, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 65536, FileOptions.Asynchronous))
+                await downloads.TransferAsync(new(source, new("chrome-for-testing", ["storage.googleapis.com"]), 384L * 1024 * 1024),
+                    file, null, progress, ct).ConfigureAwait(false);
+            await PortableToolArchive.InstallAsync(archive, target, ["chrome-headless-shell.exe"], ct,
+                HyperframesChromeFolder, VerifyHyperframesChromeAsync).ConfigureAwait(false);
+        }
+        finally { DownloadIntegrity.DeleteIfExists(archive); }
+    }
+
+    private static async Task VerifyHyperframesChromeAsync(string directory, CancellationToken ct)
+    {
+        // HyperFrames' upstream Windows x64 tree digest (chromeHostCeiling.ts).
+        const string expected = "35dc67c347e189859659dee776c0fe1850c1900b686d916b5809ce4b82bc6a57";
+        using var tree = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var files = Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
+            .Select(path => (Path: path, Name: Path.GetRelativePath(directory, path).Replace('\\', '/')))
+            .Where(item => item.Name is not ("debug.log" or "chrome_debug.log"))
+            .OrderBy(item => item.Name, StringComparer.Ordinal);
+        foreach (var file in files)
+        {
+            DownloadIntegrity.NoLinks(file.Path);
+            var sha256 = await DownloadIntegrity.HashAsync(file.Path, ct).ConfigureAwait(false);
+            tree.AppendData(Encoding.UTF8.GetBytes(file.Name + "\0" + sha256.ToLowerInvariant() + "\n"));
+        }
+        if (!Convert.ToHexString(tree.GetHashAndReset()).Equals(expected, StringComparison.OrdinalIgnoreCase))
+            throw new DownloadException(DownloadErrorKind.Integrity, "Chromium does not match the reviewed build.");
+    }
     private const string HyperframesBrowserVariable = "HYPERFRAMES_BROWSER_PATH";
     private static string? ConfiguredHyperframesBrowser() => ReadToolOverride(HyperframesBrowserVariable);
 
@@ -52,8 +102,7 @@ internal sealed partial class ScopedPackageInstaller
     private async Task<string?> BrowserPathAsync(ScopedPackageRequest request, CancellationToken ct)
     {
         if (request.Browser == "hyperframes")
-            return ConfiguredHyperframesBrowser() ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache", "puppeteer",
-                "chrome-headless-shell", "win64-" + HyperframesChrome, "chrome-headless-shell-win64", "chrome-headless-shell.exe");
+            return ConfiguredHyperframesBrowser() ?? HyperframesChromePath();
         if (request.Browser == "agent-browser")
         {
             var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".agent-browser");
@@ -118,8 +167,13 @@ for d in m.distributions(path=roots):
         // Chrome on Windows is a GUI executable. Inspect its version resource without launching it.
         var metadata = System.Diagnostics.FileVersionInfo.GetVersionInfo(path);
         var version = metadata.ProductVersion ?? metadata.FileVersion;
-        var okay = Version.TryParse(version, out _) &&
+        var okay = Version.TryParse(version, out _) && Satisfies(version!, request.Constraint) &&
             (request.Browser != "hyperframes" || configured || version == HyperframesChrome);
+        if (configured && !okay)
+            return new(false, request.Constraint != "" && !File.Exists(HyperframesChromePath()), version,
+                "Configured browser does not meet the required version");
+        if (okay && request.Browser == "hyperframes" && !configured)
+            await VerifyHyperframesChromeAsync(Path.GetDirectoryName(path)!, ct).ConfigureAwait(false);
         var detail = configured ? "Configured Chrome · " + version : version;
         return new(okay, false, okay ? version : null, okay ? detail! : "Could not verify this requirement");
     }
@@ -140,44 +194,23 @@ for d in m.distributions(path=roots):
             var node = await probe("node", true, null, ct).ConfigureAwait(false);
             var root = await NodeRootAsync(null, ct).ConfigureAwait(false) ?? throw new NotSupportedException("Node.js package manager is unavailable");
             executable = node.Path ?? throw new NotSupportedException("Node.js is unavailable");
-            if (request.Browser == "hyperframes")
-            {
-                var package = Path.Combine(root, "hyperframes", "package.json");
-                DownloadIntegrity.NoLinks(package);
-                args = ["-e", HyperframesDownload, package];
-            }
-            else if (request.Browser == "agent-browser")
+            if (request.Browser == "agent-browser")
             {
                 var entry = Path.Combine(root, "agent-browser", "bin", "agent-browser.js");
                 DownloadIntegrity.NoLinks(entry);
                 args = [entry, "install"];
             }
-            else
+            else if (request.Browser == "playwright-cli")
             {
                 var cli = Path.Combine(root, "@playwright", "cli", "node_modules", "playwright", "cli.js");
                 DownloadIntegrity.NoLinks(cli);
                 if (!File.Exists(cli)) throw new NotSupportedException("The installed Playwright CLI layout requires manual review.");
                 args = [cli, "install", "chromium"];
             }
+            else throw new NotSupportedException("This browser uses the built-in downloader.");
         }
         return [new(Guid.NewGuid(), executable, args, Environment.SystemDirectory, "Windows", "Installing: Chromium",
             "Reviewed browser installer")];
     }
 
-    // Only the pinned headless shell is acquired. No HyperFrames operations are invoked.
-    private const string HyperframesDownload = """
-(async()=>{
- const {createRequire}=require('node:module');
- const {pathToFileURL}=require('node:url');
- const path=require('node:path');
- const fs=require('node:fs');
- const pkg=process.argv[1];
- const metadata=JSON.parse(fs.readFileSync(pkg,'utf8'));
- if(metadata.name!=='hyperframes'||!['0.10.26','0.10.36'].includes(metadata.version))throw Error('Unreviewed HyperFrames package');
- const resolve=createRequire(pkg);
- const {install,Browser,BrowserPlatform}=await import(pathToFileURL(resolve.resolve('@puppeteer/browsers')).href);
- await install({browser:Browser.CHROMEHEADLESSSHELL,buildId:'158.0.8127.107',platform:BrowserPlatform.WIN64,
-  cacheDir:path.join(require('node:os').homedir(),'.cache','puppeteer')});
-})().catch(e=>{console.error(e.message);process.exit(1)});
-""";
 }

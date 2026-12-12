@@ -29,7 +29,7 @@ internal sealed class ToolInstallationService
         this.root = root ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RtlTerminal", "Tools");
         this.downloadFactory = downloadFactory ?? (() => new());
         this.cacheDirectory = cacheDirectory;
-        this.publishPaths = publishPaths ?? (paths => DoctorPathRepair.AddAgentDirectories(paths.Select(path => (path, Path.GetDirectoryName(path)!)).ToArray(), prepend: true));
+        this.publishPaths = publishPaths ?? DoctorPathRepair.PublishUserTools;
     }
     internal async Task<ToolInstallationPlan> PlanAsync(ToolDefinition tool, string environment, string workingDirectory,
         CancellationToken ct, bool preferPortable = false, ReviewedCli? release = null, bool unattended = false, string? minimumVersion = null)
@@ -59,12 +59,11 @@ internal sealed class ToolInstallationService
             throw new InvalidOperationException("Installation could not be verified. Recheck before installing.");
         var package = tool.Package;
         CommandPlan? command = null;
-        if (!preferPortable && package.Method == ToolInstallMethod.WinGet)
+        if (!preferPortable && !brokenMedia && package.Method == ToolInstallMethod.WinGet)
         {
             var manager = await detection.ObserveAsync("winget", "Windows", true, ct, force: true).ConfigureAwait(false);
             if (manager.Verified && manager.Result.Path is { } path)
                 command = new(Guid.NewGuid(), path, new[] { "install", "--id", package.PackageId!, "--exact", "--source", "winget" }
-                    .Concat(brokenMedia ? ["--force"] : [])
                     .Concat(unattended ? ["--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"] : []).ToArray(),
                     workingDirectory, "Windows", "Installing: " + tool.Name, "WinGet");
             else if (package.Id != "ffmpeg-distribution") throw new NotSupportedException("WinGet is unavailable. Use AI Setup Doctor or official installation instructions.");
@@ -173,7 +172,10 @@ internal sealed class ToolInstallationService
         if (plan.Tool.Package.Id != "ffmpeg-distribution" || plan.Source != "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" || plan.Destination != Path.Combine(root, plan.Tool.Package.Id))
             throw new NotSupportedException("Unreviewed portable source or destination.");
         DownloadIntegrity.NoLinks(plan.Destination);
-        if (Directory.Exists(plan.Destination) || File.Exists(plan.Destination)) throw new IOException("Destination already exists. Existing files will not be overwritten.");
+        // Install beside a damaged or user-owned directory. Publish it only after
+        // verifying the download and extracting both executables.
+        var target = Directory.Exists(plan.Destination) || File.Exists(plan.Destination)
+            ? plan.Destination + "-" + Guid.NewGuid().ToString("N") : plan.Destination;
         using var downloads = downloadFactory();
         var policy = new DownloadPolicy("gyan-ffmpeg-essentials-v1", ["www.gyan.dev", "gyan.dev"], Redirects: 2);
         progress?.Report(new("Checking published checksum"));
@@ -184,8 +186,8 @@ internal sealed class ToolInstallationService
         using var artifact = await cache.FetchAsync(new(new(plan.Source), policy, 256L * 1024 * 1024, Sha256: hash), "gyan-ffmpeg-essentials", hash,
             ct, new ForwardProgress(progress)).ConfigureAwait(false);
         progress?.Report(new("Extracting"));
-        await PortableToolArchive.InstallAsync(artifact.Path, plan.Destination, ["ffmpeg.exe", "ffprobe.exe"], ct).ConfigureAwait(false);
+        await PortableToolArchive.InstallAsync(artifact.Path, target, ["ffmpeg.exe", "ffprobe.exe"], ct).ConfigureAwait(false);
         progress?.Report(new("Publishing PATH"));
-        publishPaths([Path.Combine(plan.Destination, "bin", "ffmpeg.exe"), Path.Combine(plan.Destination, "bin", "ffprobe.exe")]);
+        publishPaths([Path.Combine(target, "bin", "ffmpeg.exe"), Path.Combine(target, "bin", "ffprobe.exe")]);
     }
 }

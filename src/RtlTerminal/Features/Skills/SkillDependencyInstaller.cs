@@ -7,7 +7,9 @@ internal sealed record SkillDependencyOption(SkillRequirementResult Requirement,
     ReviewedCli? Release = null, ScopedPackageRequest? Browser = null)
 {
     internal string PackageIdentity => Tool?.Package.Id ?? Requirement.Id;
-    internal bool CanInstall => Requirement.State == SkillRequirementState.Missing &&
+    internal bool RepairMedia => Tool is { CanInstallOnWindows: true, Package.Id: "ffmpeg-distribution" } &&
+        Requirement.Detail == AI.DoctorToolProbe.MissingDllError;
+    internal bool CanInstall => RepairMedia || Requirement.State == SkillRequirementState.Missing &&
         (Browser is not null || Release is not null || !Constraint.StartsWith('=') && Tool?.CanInstallOnWindows == true);
 }
 internal sealed record SkillDependencyPlan(SkillDependencyOption[] Options, ToolInstallationPlan[] Installations)
@@ -32,8 +34,14 @@ internal sealed class SkillDependencyInstaller
             metadata.Array("required").Concat(metadata.Array("optional")).First(d => d.Text("id") == result.Id).Text("versionConstraint"),
             ReviewedCli.Match(ToolRegistry.ForDependency(result.Id)?.Id ?? "", entry.Revision,
                 entry.LocalProfile?.Tools.GetValueOrDefault(result.Id) ?? ""),
-            result.Id == "system-tool/chromium" && SkillBrowserRequest.Consumer(entry) == "hyperframes"
-                ? new ScopedPackageRequest(result.Id, "", project, "hyperframes") : null)).ToArray();
+            BrowserRequest(entry, project, result.Id, metadata))).ToArray();
+    }
+    private static ScopedPackageRequest? BrowserRequest(SkillEntry entry, string? project, string id, System.Text.Json.JsonElement metadata)
+    {
+        if (id != "system-tool/chromium") return null;
+        var constraint = metadata.Array("required").Concat(metadata.Array("optional")).First(d => d.Text("id") == id).Text("versionConstraint");
+        var request = new ScopedPackageRequest(id, constraint, project, SkillBrowserRequest.Consumer(entry));
+        return ScopedPackageInstaller.Supports(request) ? request : null;
     }
     internal async Task<SkillDependencyPlan> PrepareAsync(SkillEntry entry, string? project, IEnumerable<string> selected, CancellationToken ct)
     {
@@ -48,7 +56,8 @@ internal sealed class SkillDependencyInstaller
             if (group.Any(o => !o.CanInstall)) throw new NotSupportedException("This requirement needs manual installation.");
             if (group.First().Browser is { } browser) { browsers.Add(browser); continue; }
             // Version upgrades are not silently substituted for this install-only provider.
-            plans.Add(await tools.PlanAsync(group.First().Tool!, "Windows", project ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ct, release: group.First().Release).ConfigureAwait(false));
+            plans.Add(await tools.PlanAsync(group.First().Tool!, "Windows", project ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                ct, preferPortable: group.Any(o => o.RepairMedia), release: group.First().Release).ConfigureAwait(false));
         }
         return new(options, plans.ToArray()) { Browsers = browsers.ToArray() };
     }
@@ -66,8 +75,9 @@ internal sealed class SkillDependencyInstaller
         foreach (var browser in plan.Browsers)
         {
             progress?.Report(new("Preparing"));
-            var result = await packages.InstallAsync(browser, host, ct).ConfigureAwait(false);
-            if (!result.Verified) throw new IOException("Browser installation could not be verified");
+            var result = await packages.InstallAsync(browser, host, ct,
+                progress is null ? null : new Progress<RtlTerminal.Downloads.DownloadProgress>(p => progress.Report(new(p.Stage, p)))).ConfigureAwait(false);
+            if (!result.Verified) throw new IOException(result.Detail);
         }
         if (toolsOnly) return;
         var remaining = await CheckAsync(entry, project, ct).ConfigureAwait(false);

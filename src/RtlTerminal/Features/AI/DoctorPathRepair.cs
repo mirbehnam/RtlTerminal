@@ -43,6 +43,18 @@ internal static class DoctorPathRepair
     }
     internal static string Clean(string[] selected) => Change(v => v with { Raw = RemoveMissing(v.Raw, selected, DoctorToolProbe.ProbeDirectoryState) });
 
+    internal static void PublishUserTools(string[] paths)
+    {
+        if (paths.Any(path => !File.Exists(path))) throw new IOException("Installed tool files could not be found.");
+        var directories = paths.Select(path => Path.GetDirectoryName(path)!).ToArray();
+        var user = Read("User");
+        var process = Read("Process");
+        Write(user with { Raw = PrioritizeDirectories(user.Raw, directories) });
+        Write(process with { Raw = PrioritizeDirectories(process.Raw, directories) });
+        SendMessageTimeout(new IntPtr(0xffff), 0x001A, IntPtr.Zero, "Environment", 2, 1000, out _);
+        ShellProfiles.ResetSearch();
+    }
+
     internal static string PrioritizeDirectories(string? raw, IEnumerable<string> directories)
     {
         var added = directories.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();

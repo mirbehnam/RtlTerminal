@@ -1,3 +1,4 @@
+using System.IO;
 using RtlTerminal.Tools;
 
 namespace RtlTerminal.Skills;
@@ -130,8 +131,9 @@ internal class SkillPackDependencies
         else
         {
             if (current.State == SkillRequirementState.Outdated) return false;
-            var result = await packages.InstallAsync(current.Request(project), host, ct).ConfigureAwait(false);
-            if (!result.Verified) return false;
+            var result = await packages.InstallAsync(current.Request(project), host, ct,
+                progress is null ? null : new Progress<RtlTerminal.Downloads.DownloadProgress>(p => progress.Report(new(p.Stage, p)))).ConfigureAwait(false);
+            if (!result.Verified) throw new IOException(result.Detail);
         }
         return (await CheckAsync(dependency, project, ct).ConfigureAwait(false)).State == SkillRequirementState.Passed;
     }

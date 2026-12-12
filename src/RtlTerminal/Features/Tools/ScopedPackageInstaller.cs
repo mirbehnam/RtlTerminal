@@ -34,7 +34,7 @@ internal sealed partial class ScopedPackageInstaller
         (definition.Kind != DependencyKind.Browser || request.Browser is "hyperframes" or "python-playwright" or "playwright-cli" or "agent-browser") &&
         !(definition.Kind is DependencyKind.NodePackage or DependencyKind.Library && request.Project is not null &&
             File.Exists(Path.Combine(request.Project, "yarn.lock"))) &&
-        SafeConstraint(request.Constraint) && (request.Project is null ||
+        SafeConstraint(request.Constraint) && (definition.Kind != DependencyKind.Browser || SupportsBrowserVersion(request)) && (request.Project is null ||
         Path.IsPathFullyQualified(request.Project) && !request.Project.StartsWith(@"\\", StringComparison.Ordinal) &&
         Directory.Exists(request.Project) && Path.GetPathRoot(request.Project) != Path.TrimEndingDirectorySeparator(request.Project));
 
@@ -166,7 +166,8 @@ sys.exit(3)
         return plans.ToArray();
     }
 
-    internal async Task<PackageInstallResult> InstallAsync(ScopedPackageRequest request, TerminalCommandHost host, CancellationToken ct)
+    internal async Task<PackageInstallResult> InstallAsync(ScopedPackageRequest request, TerminalCommandHost host, CancellationToken ct,
+        IProgress<DownloadProgress>? progress = null)
     {
         if ((await CheckAsync(request, ct).ConfigureAwait(false)).Installed) return new(true, "Already installed");
         var identity = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
@@ -179,11 +180,13 @@ sys.exit(3)
         {
             // Use an existing Chrome installation when the pinned shell is absent.
             // An explicit browser override always belongs to the user.
-            if (request.Id == "system-tool/chromium" && request.Browser == "hyperframes" &&
-                ConfiguredHyperframesBrowser() is null && FindInstalledChrome() is { } chrome)
+            if (request.Id == "system-tool/chromium" && request.Browser == "hyperframes" && Supports(request))
             {
                 ct.ThrowIfCancellationRequested();
-                ConfigureInstalledChrome(chrome);
+                if (request.Constraint == "" && ConfiguredHyperframesBrowser() is null && FindInstalledChrome() is { } chrome)
+                    ConfigureInstalledChrome(chrome);
+                else if (!File.Exists(HyperframesChromePath()))
+                    await DownloadHyperframesChromeAsync(ct, progress).ConfigureAwait(false);
                 await PreferVerifiedHyperframesProbeAsync(ct).ConfigureAwait(false);
                 var configured = await CheckAsync(request, ct).ConfigureAwait(false);
                 return new(configured.Installed, configured.Detail);
