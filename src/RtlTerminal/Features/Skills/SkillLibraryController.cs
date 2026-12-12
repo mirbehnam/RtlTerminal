@@ -143,7 +143,7 @@ internal sealed partial class SkillLibraryController : IDisposable
     }
 
     private async Task<SkillTargetResult[]> InstallTargetsAsync(SkillEntry entry, IReadOnlyList<SkillTarget> selected,
-        string version, CancellationToken ct, Dictionary<string, byte[]> verifiedContent, bool retainOlder = false)
+        string version, CancellationToken ct, Dictionary<string, byte[]> verifiedContent, bool retainOlder = false, IReadOnlySet<string>? preservePaths = null)
     {
         var results = new List<SkillTargetResult>();
         Installed = await installs.ReadAsync(ct);
@@ -170,11 +170,17 @@ internal sealed partial class SkillLibraryController : IDisposable
                     results.Add(new(target, true, "Already installed")); continue;
                 }
                 var progress = new Progress<string>(text => { if (!disposed) { Progress = target.AgentName + " · " + text; Notify(); } });
-                await Task.Run(() => installs.InstallAsync(entry, target, version, ct, progress, verifiedContent), ct);
+                await Task.Run(() => installs.InstallAsync(entry, target, version, ct, progress, verifiedContent,
+                    preserveExisting: preservePaths?.Contains(Path.Combine(target.Root, entry.Name)) == true), ct);
                 results.Add(new(target, true, "Skill installed — bytes verified"));
             }
             catch (OperationCanceledException) { throw; }
-            catch (Exception ex) { Fail(ex); results.Add(new(target, false, Error!)); }
+            catch (Exception ex)
+            {
+                Fail(ex);
+                results.Add(new(target, false, ex is UnauthorizedAccessException ? "Access denied to installation destination" :
+                    ex is IOException or InvalidDataException or NotSupportedException ? ex.Message : Error!));
+            }
             Installed = await installs.ReadAsync(ct);
         }
         return results.ToArray();

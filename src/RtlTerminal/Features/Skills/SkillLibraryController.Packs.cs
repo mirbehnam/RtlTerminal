@@ -83,6 +83,8 @@ internal sealed partial class SkillLibraryController
                     }
                     catch (OperationCanceledException) { throw; }
                     catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Pack destination check: {0}", ex.GetType().Name); error = "Existing files require review"; }
+                    if (record is null && Directory.Exists(path) && error == "Existing files require review")
+                        return new(target, null, null, PreserveExisting: true);
                     return new(target, record, error);
                 }
                 items.Add(new(entry, targets.ToArray(), SkillInstallService.BlockReason(entry) ??
@@ -191,7 +193,8 @@ internal sealed partial class SkillLibraryController
                 else if (error is null)
                 {
                     targets = await InstallTargetsAsync(item.Entry, item.Targets.Select(t => t.Target).ToArray(),
-                        plan.CatalogVersion, ct, new(StringComparer.Ordinal), retainOlder: true);
+                        plan.CatalogVersion, ct, new(StringComparer.Ordinal), retainOlder: true,
+                        preservePaths: item.Targets.Where(t => t.PreserveExisting).Select(t => Path.Combine(t.Target.Root, item.Entry.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase));
                     if (targets.Length == 0 || targets.Any(t => !t.Success)) error = "Some installations could not be completed";
                 }
                 completed++;

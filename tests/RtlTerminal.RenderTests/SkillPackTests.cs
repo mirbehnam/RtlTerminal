@@ -106,6 +106,27 @@ internal static partial class Program
             if (partial.Skills[1].Success || !partial.Skills[0].Success || !partial.Skills[2].Success ||
                 await File.ReadAllTextAsync(Path.Combine(blocked, "user.txt")) != "preserve" || !partial.Skills[1].Targets.Any(t => t.Success))
                 throw new Exception("One destination conflict interrupted independent skills or destroyed user content.");
+            var recoveryPlan = await controller.PreviewPackAsync("test-pack", project, default, fake);
+            if (!recoveryPlan.Skills[1].Targets.Any(t => t.PreserveExisting))
+                throw new Exception("Manual installation was not disclosed as a backup during preview.");
+            var recovered = await controller.InstallPackAsync(recoveryPlan, null, default, fake);
+            if (recovered.Skills.Any(s => !s.Success)) throw new Exception("Previewed manual conflict did not recover generically.");
+            var replacement = (await store.ReadAsync(default)).Single(r => r.SkillId == entries[1].Id && r.Scope == "Project" && r.AgentId == "claude");
+            if (replacement.PreviousContentBackup is null ||
+                await File.ReadAllTextAsync(Path.Combine(replacement.PreviousContentBackup, "user.txt")) != "preserve")
+                throw new Exception("Manual skill content was lost instead of backed up.");
+            await store.RemoveAsync(replacement, default);
+            if (!File.Exists(Path.Combine(replacement.PreviousContentBackup, "user.txt")))
+                throw new Exception("Managed uninstall removed the external backup.");
+            var rollbackTarget = store.Target("claude", Directory.CreateDirectory(Path.Combine(root, "rollback")).FullName)!;
+            var rollbackPath = Path.Combine(rollbackTarget.Root, entries[1].Name);
+            Directory.CreateDirectory(rollbackPath); await File.WriteAllTextAsync(Path.Combine(rollbackPath, "user.txt"), "keep on failure");
+            transport.Corrupt = true;
+            try { await store.InstallAsync(entries[1], rollbackTarget, catalog.Version, default, preserveExisting: true); throw new Exception("Corrupt replacement accepted."); }
+            catch (InvalidDataException) { }
+            finally { transport.Corrupt = false; }
+            if (await File.ReadAllTextAsync(Path.Combine(rollbackPath, "user.txt")) != "keep on failure")
+                throw new Exception("Failed download changed the previous installation.");
 
             var failureProject = Directory.CreateDirectory(Path.Combine(root, "failure")).FullName;
             var failing = new PackDependenciesFake { FailNode = true };

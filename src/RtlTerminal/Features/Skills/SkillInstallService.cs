@@ -7,7 +7,7 @@ namespace RtlTerminal.Skills;
 internal sealed record SkillTarget(string AgentId, string AgentName, string Root, string Environment = "Windows", string Scope = "User", string? ProjectDirectory = null);
 internal sealed record SkillInstallRecord(string InstallationId, string SkillId, string Name, string Publisher, string SourceIdentity,
     string Revision, string ContentId, string CatalogVersion, string AgentId, string Environment, string Scope, string Destination,
-    DateTimeOffset InstalledAt, JsonElement Manifest, string State = "Installed", string Verification = "Bytes and paths verified; POSIX modes not verified", string? ProjectDirectory = null, string? OwnerId = null);
+    DateTimeOffset InstalledAt, JsonElement Manifest, string State = "Installed", string Verification = "Bytes and paths verified; POSIX modes not verified", string? ProjectDirectory = null, string? OwnerId = null, string? PreviousContentBackup = null);
 
 internal sealed class SkillInstallService
 {
@@ -118,7 +118,7 @@ internal sealed class SkillInstallService
         Directory.CreateDirectory(Path.GetDirectoryName(recordsPath)!);
         return new FileStream(recordsPath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
     }
-    internal async Task<SkillInstallRecord> InstallAsync(SkillEntry skill, SkillTarget target, string catalogVersion, CancellationToken ct, IProgress<string>? progress = null, Dictionary<string, byte[]>? verifiedContent = null)
+    internal async Task<SkillInstallRecord> InstallAsync(SkillEntry skill, SkillTarget target, string catalogVersion, CancellationToken ct, IProgress<string>? progress = null, Dictionary<string, byte[]>? verifiedContent = null, bool preserveExisting = false)
     {
         await mutations.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -142,7 +142,9 @@ internal sealed class SkillInstallService
                 return association;
             }
             SkillIntegrity.Require(!records.Any(r => string.Equals(r.Destination, destination, StringComparison.OrdinalIgnoreCase)), "A managed or interrupted installation already owns this destination. Inspect its record first.");
-            SkillIntegrity.Require(!Directory.Exists(destination) && !File.Exists(destination), "Destination already exists. Existing skills are never adopted or overwritten.");
+            SkillIntegrity.Require(!File.Exists(destination) && (!Directory.Exists(destination) || preserveExisting), "Destination already exists. Existing skills are never adopted or overwritten.");
+            var backup = preserveExisting && Directory.Exists(destination)
+                ? Path.Combine(Path.GetDirectoryName(root)!, ".rtl-skill-backups", skill.Name + "-" + Guid.NewGuid().ToString("N")) : null;
             var installedManifest = skill.Integrity.Clone();
             byte[]? notice = null;
             var license = skill.Data.GetProperty("license");
@@ -160,7 +162,7 @@ internal sealed class SkillInstallService
             }
             var id = Guid.NewGuid().ToString("N"); var staging = Path.Combine(root, ".rtl-stage-" + id);
             var record = new SkillInstallRecord(id, skill.Id, skill.DisplayName, skill.Publisher, skill.SourceIdentity, skill.Revision, skill.ContentId,
-                catalogVersion, target.AgentId, "Windows", target.Scope, destination, DateTimeOffset.UtcNow, installedManifest, "Pending", ProjectDirectory: target.ProjectDirectory);
+                catalogVersion, target.AgentId, "Windows", target.Scope, destination, DateTimeOffset.UtcNow, installedManifest, "Pending", ProjectDirectory: target.ProjectDirectory, PreviousContentBackup: backup);
             var moved = false; var journaled = false;
             try
             {
@@ -187,6 +189,11 @@ internal sealed class SkillInstallService
                 // Durable intent precedes publish. Interrupted intents remain visible
                 // in Installed and are never silently adopted or removed.
                 ct.ThrowIfCancellationRequested(); NoLinks(root); NoLinks(destination);
+                if (backup is not null)
+                {
+                    NoLinks(backup); Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
+                    Directory.Move(destination, backup);
+                }
                 Directory.Move(staging, destination); moved = true;
                 await VerifyAsync(record, ct).ConfigureAwait(false);
                 record = record with { State = "Installed" };
@@ -197,6 +204,11 @@ internal sealed class SkillInstallService
             {
                 // Compensating rollback is restricted to this operation's new tree.
                 if (moved) { NoLinks(destination); Directory.Move(destination, staging); }
+                if (backup is not null && Directory.Exists(backup))
+                {
+                    NoLinks(backup); NoLinks(destination);
+                    Directory.Move(backup, destination);
+                }
                 if (journaled) await SaveAsync(records, CancellationToken.None).ConfigureAwait(false);
                 throw;
             }

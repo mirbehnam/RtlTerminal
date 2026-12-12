@@ -17,6 +17,7 @@ internal sealed class SkillPackInstallDialog : Window
     private readonly RadioButton global = new() { Content = UiText.Get("Global"), GroupName = "PackScope" };
     private readonly RadioButton local = new() { Content = UiText.Get("Current project"), GroupName = "PackScope" };
     private readonly StackPanel skills = new(), tools = new(), details = new();
+    private Expander? detailsExpander;
     private readonly TextBlock location = Text(""), status = Text("Checking requirements...");
     private readonly ProgressBar progress = new() { Height = 4, IsIndeterminate = true, Margin = new Thickness(0, 8, 0, 10) };
     private readonly Button install = new() { Content = UiText.Get("Install"), IsDefault = true, IsEnabled = false, MinWidth = 100 };
@@ -62,6 +63,7 @@ internal sealed class SkillPackInstallDialog : Window
         body.Children.Add(Text("Required tools", 13, true)); body.Children.Add(tools);
         var technical = new Expander { Header = UiText.Get("Details"), Content = details, Margin = new(0, 8, 0, 6) };
         technical.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush"); body.Children.Add(technical);
+        detailsExpander = technical;
         body.Children.Add(Text("Installs standard skill files. Agent execution is not isolated.", 11));
         var footer = new StackPanel(); Grid.SetRow(footer, 1); root.Children.Add(footer);
         footer.Children.Add(new ScrollViewer { Content = status, MaxHeight = 60, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
@@ -104,10 +106,13 @@ internal sealed class SkillPackInstallDialog : Window
             foreach (var item in next.Skills)
             {
                 var state = item.Installed ? "Already installed" : item.Error is not null ? "Unavailable" :
-                    item.Targets.Any(t => t.Error is not null) ? "Partial installation" : "Ready to install";
+                    item.Targets.Any(t => t.Error is not null) ? "Partial installation" :
+                    item.Targets.Any(t => t.PreserveExisting) ? "Existing copy will be backed up" : "Ready to install";
                 AddRow(skills, "skill:" + item.Entry.Id, item.Entry.DisplayName, state, item.Installed);
                 foreach (var target in item.Targets) details.Children.Add(Text(target.Target.AgentName + " · " +
                     Path.Combine(target.Target.Root, item.Entry.Name), 10));
+                if (item.Targets.Any(t => t.PreserveExisting))
+                    skills.Children.Add(Text("Existing copies will be preserved outside the skills directory before installation.", 11));
             }
             foreach (var group in next.Dependencies.GroupBy(d => d.PackageIdentity))
             {
@@ -139,6 +144,7 @@ internal sealed class SkillPackInstallDialog : Window
     {
         var row = new DockPanel { Margin = new(0, 4, 0, 5) };
         var indicator = Text((installed ? "✓ " : "○ ") + UiText.Get(state), 11, installed);
+        indicator.MaxWidth = 180; indicator.TextTrimming = TextTrimming.CharacterEllipsis;
         indicator.VerticalAlignment = VerticalAlignment.Center;
         indicator.SetResourceReference(TextBlock.ForegroundProperty, installed ? "AiInstalledBadgeForegroundBrush" : "MutedForegroundBrush");
         DockPanel.SetDock(indicator, Dock.Right); row.Children.Add(indicator);
@@ -169,15 +175,26 @@ internal sealed class SkillPackInstallDialog : Window
                     label.SetResourceReference(TextBlock.ForegroundProperty, okay ? "AiInstalledBadgeForegroundBrush" :
                         p.Stage is "Failed" or "Partial installation" ? "AiFailedBadgeForegroundBrush" : "AccentBrush");
                 }
+                if (p.Stage == "Failed" && p.Detail is not null)
+                    details.Children.Add(Text(p.Key + " · " + UiText.Get(p.Detail), 11));
             }), stop.Token, dependencies);
             if (!closed)
             {
                 foreach (var skill in result.Skills)
+                {
+                    foreach (var target in skill.Targets.Where(t => !t.Success))
+                        details.Children.Add(Text(target.Target.AgentName + " · " + target.Target.Root + "\n" + UiText.Get(target.Message), 11));
                     if (indicators.TryGetValue("skill:" + skill.SkillId, out var label))
                     {
-                        label.Text = (skill.Success ? "✓ " : "✕ ") + UiText.Get(skill.Success ? skill.AlreadyInstalled ? "Already installed" : "Installed" : skill.Message);
+                        label.Text = (skill.Success ? "✓ " : "✕ ") + UiText.Get(skill.Success ? skill.AlreadyInstalled ? "Already installed" : "Installed" : "Needs review");
+                        label.ToolTip = UiText.Get(skill.Message);
                         label.SetResourceReference(TextBlock.ForegroundProperty, skill.Success ? "AiInstalledBadgeForegroundBrush" : "AiFailedBadgeForegroundBrush");
                     }
+                }
+                foreach (var record in controller.Installed.Where(r => r.PreviousContentBackup is not null &&
+                    result.Skills.Any(s => s.SkillId == r.SkillId)).DistinctBy(r => r.PreviousContentBackup))
+                    details.Children.Add(Text(UiText.Get("Previous copy preserved") + " · " + record.PreviousContentBackup, 11));
+                if (result.Skills.Any(s => !s.Success) && detailsExpander is not null) detailsExpander.IsExpanded = true;
                 if (result.Cancelled)
                     foreach (var item in plan.Skills.Where(s => !result.Skills.Any(r => r.SkillId == s.Entry.Id) && !s.Installed))
                         if (indicators.TryGetValue("skill:" + item.Entry.Id, out var label)) label.Text = UiText.Get("Cancelled");

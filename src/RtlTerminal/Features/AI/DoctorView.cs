@@ -682,25 +682,21 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
         {
             var primary = item.SafeRemediations.FirstOrDefault(r => r.HasExecutableAction)
                 ?? item.SafeRemediations.FirstOrDefault(r => r.Kind == DiagnosticRemediationKind.Documentation && r.DocsUrl is not null);
-            var label = primary?.Title.StartsWith("Install", StringComparison.OrdinalIgnoreCase) == true ? "Install" : primary?.HasExecutableAction != true ? "Fix options" : "Fix";
+            var label = primary?.HasExecutableAction == true ? primary.Title : primary?.DocsUrl is not null ? "Official documentation" : "Details";
             var fix = MakeButton(label, async () =>
             {
                 if (primary?.Kind == DiagnosticRemediationKind.Command) await RunRepairGuardedAsync(() => ExecuteCommandRemediationAsync(item, primary));
                 else if (primary?.Kind == DiagnosticRemediationKind.EnvironmentRefresh) await RunRepairGuardedAsync(() => ExecuteInternalRemediationAsync(primary));
                 else if (primary?.Kind == DiagnosticRemediationKind.InternalRepair) await RunRepairGuardedAsync(() => ExecuteInternalRepairAsync(item, primary));
+                else if (Uri.TryCreate(primary?.DocsUrl, UriKind.Absolute, out var url) && url.Scheme == "https")
+                    Process.Start(new ProcessStartInfo(url.AbsoluteUri) { UseShellExecute = true });
                 else await ShowRepairOptionsAsync(item);
-            }, primary?.Summary ?? "Review safe repair options for this issue");
+            }, primary?.Summary ?? "No automatic repair is available. Review details.");
             fix.Tag = item.Id;
             fix.MinHeight = 24; fix.Padding = new Thickness(9, 2, 9, 2); fix.Margin = new Thickness(6, 0, 0, 0);
-            if (((item.Id is "pkg.npm" or "tools.git") && primary?.HasExecutableAction == true) || item.Category == DiagnosticCategory.SuggestedTools)
+            if (((item.Id is "pkg.npm" or "tools.git") || item.Category == DiagnosticCategory.SuggestedTools) && primary?.HasExecutableAction == true)
             {
                 PrimaryActionButton.Apply(fix, pulse: item.Category != DiagnosticCategory.SuggestedTools);
-                if (item.Category == DiagnosticCategory.SuggestedTools && primary?.HasExecutableAction != true)
-                {
-                    fix.IsEnabled = false;
-                    fix.ToolTip = UiText.Get("Install Windows App Installer (WinGet) to enable one-click downloads.");
-                    ToolTipService.SetShowOnDisabled(fix, true);
-                }
                 var actionLabel = item.Category == DiagnosticCategory.SuggestedTools ? "Download and install" : item.Id == "pkg.npm" ? "Install npm" : "Install Git";
                 fix.SetCurrentValue(ContentControl.ContentProperty, UiText.Get(actionLabel));
                 // Replace the small-label binding so language changes keep the dedicated title.

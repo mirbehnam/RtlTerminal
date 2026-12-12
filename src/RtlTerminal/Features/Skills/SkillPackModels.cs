@@ -2,7 +2,7 @@ using RtlTerminal.Tools;
 
 namespace RtlTerminal.Skills;
 
-internal sealed record PackTarget(SkillTarget Target, SkillInstallRecord? Existing, string? Error);
+internal sealed record PackTarget(SkillTarget Target, SkillInstallRecord? Existing, string? Error, bool PreserveExisting = false);
 internal sealed record PackSkill(SkillEntry Entry, PackTarget[] Targets, string? Error, string[] Requirements)
 {
     internal bool Installed => Targets.Length > 0 && Targets.All(t => t.Existing is not null && t.Error is null);

@@ -1,4 +1,6 @@
 # Pack installation
+- [x] Disclose unmanaged destination conflicts before confirmation, preserve old directories outside skill discovery roots and record backup paths. Verify failed downloads and managed uninstall preserve the previous files.
+- [x] Show per-destination errors in pack Details and distinguish documentation/details from executable Doctor repairs.
 - [x] Retain verified pack badges during asynchronous rerenders and coalesce concurrent badge checks.
 - [x] Verify Doctor detects a missing FFprobe beside FFmpeg and can plan direct package repair.
 - [x] Verify top-level Chromium archive extraction and reject failed integrity verification before publication.

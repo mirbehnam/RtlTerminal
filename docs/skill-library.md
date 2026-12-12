@@ -1,5 +1,12 @@
 # Skill Library — Phase 1
 
+Pack previews disclose unmanaged folders that need replacement. After confirmation,
+the previous folder is moved into a uniquely named backup beneath the agent root's
+sibling `.rtl-skill-backups` directory. Verified new content is staged first. The
+inventory records the backup path and pack Details shows it. Backups are retained
+when uninstalling the new managed skill. Modified managed files and unexpected
+conflicts that appear after preview still require review.
+
 Open **AI → Skill Library**. The library is a singleton internal-content tab in
 each main window. It does not create a shell, ConPTY session or separate app.
 Reopening the menu selects the existing tab. Closing it cancels its waits and

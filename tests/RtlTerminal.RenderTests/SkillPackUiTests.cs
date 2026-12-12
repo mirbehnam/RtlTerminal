@@ -120,6 +120,9 @@ internal static partial class Program
         {
             var installed = Task.Run(async () => { foreach (var target in store.UniversalTargets(entries[0])) await store.InstallAsync(entries[0], target, catalog.Version, default); });
             SkillsPump(() => installed.IsCompleted); installed.GetAwaiter().GetResult();
+            var manualCopy = Path.Combine(store.Target("shared")!.Root, entries[1].Name);
+            Directory.CreateDirectory(manualCopy);
+            File.WriteAllText(Path.Combine(manualCopy, "user.txt"), "manual copy must survive");
             var fake = new PackDependenciesFake { Entered = new(TaskCreationOptions.RunContinuationsAsynchronously), Release = new(TaskCreationOptions.RunContinuationsAsynchronously) };
             dialog = new SkillPackInstallDialog(controller, "ui-pack", "Full-Stack Developer", project, resources, fake) { Owner = owner };
             dialog.Show();
@@ -132,6 +135,8 @@ internal static partial class Program
             if (!FindVisuals<TextBlock>(dialog).Any(t => t.Text.Contains("✓") && t.Foreground == dialog.FindResource("AiInstalledBadgeForegroundBrush")))
                 throw new Exception("Pack preview did not show a verified green installed check.");
             if (FindVisuals<CheckBox>(dialog).Any()) throw new Exception("Pack preview requires extra selections.");
+            if (!FindVisuals<TextBlock>(dialog).Any(t => t.Text == "Existing copies will be preserved outside the skills directory before installation."))
+                throw new Exception("Pack did not disclose manual-file backup before confirmation.");
             Capture("pack-global-dark");
             action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             SkillsPump(() => fake.Entered.Task.IsCompleted);
@@ -143,6 +148,10 @@ internal static partial class Program
             if (fake.Calls.Count(x => x == "ffmpeg-distribution") != 1 || !UiText.Get("Close").Equals(action.Content))
                 throw new Exception("One-click pack installation did not complete.");
             Capture("pack-completed-dark"); dialog.Close();
+            var saved = controller.Installed.Where(r => r.SkillId == entries[1].Id && r.PreviousContentBackup is not null).ToArray();
+            if (saved.Length < 2 || saved.Select(r => r.PreviousContentBackup).Distinct().Count() != 1 ||
+                File.ReadAllText(Path.Combine(saved[0].PreviousContentBackup!, "user.txt")) != "manual copy must survive")
+                throw new Exception("Shared destinations duplicated or lost the preserved manual copy.");
             using (var badgeController = new SkillLibraryController(cache, store))
             {
                 typeof(SkillLibraryController).GetProperty("Catalog", flags)!.SetValue(badgeController, catalog);

@@ -3,6 +3,11 @@ namespace RtlTerminal;
 public sealed partial class UiText
 {
     private const string SkillTranslationData = """
+Needs review|نیازمند بررسی|يحتاج مراجعة
+Existing copy will be backed up|نسخهٔ موجود پشتیبان‌گیری می‌شود|سيتم حفظ نسخة احتياطية من النسخة الموجودة
+Existing copies will be preserved outside the skills directory before installation.|نسخه‌های موجود پیش از نصب در پوشهٔ پشتیبان خارج از پوشهٔ مهارت‌ها حفظ می‌شوند.|سيتم حفظ النسخ الموجودة خارج مجلد المهارات قبل التثبيت.
+Previous copy preserved|نسخهٔ قبلی حفظ شد|تم حفظ النسخة السابقة
+Access denied to installation destination|دسترسی به مقصد نصب مجاز نیست|الوصول إلى وجهة التثبيت مرفوض
 More information|اطلاعات بیشتر|مزيد من المعلومات
 Install pack|نصب پک|تثبيت الحزمة
 Skills|مهارت‌ها|المهارات
