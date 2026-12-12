@@ -35,7 +35,7 @@ internal sealed partial class SkillLibraryController
     }
 
     internal async Task<SkillPackPlan> PreviewPackAsync(string packId, string? project, CancellationToken cancellation,
-        SkillPackDependencies? dependencies = null)
+        SkillPackDependencies? dependencies = null, bool filesOnly = false)
     {
         var snapshot = Catalog ?? throw new InvalidOperationException("Catalog unavailable");
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token, cancellation);
@@ -99,7 +99,7 @@ internal sealed partial class SkillLibraryController
                     required[i] = required[i] with { State = SkillRequirementState.Unknown, Detail = "Could not verify this requirement" }; }
             }
             return new SkillPackPlan(snapshot.ContentId, snapshot.Version, packId, pack.Text("name"), project,
-                items.Select(s => s with { Requirements = required.Where(d => d.NeededBy.Contains(s.Entry.Id)).Select(d => d.Key).ToArray() }).ToArray(), required);
+                items.Select(s => s with { Requirements = required.Where(d => d.NeededBy.Contains(s.Entry.Id)).Select(d => d.Key).ToArray() }).ToArray(), required) { FilesOnly = filesOnly };
         }, ct);
         if (Catalog?.ContentId != snapshot.ContentId) throw new InvalidOperationException("Catalog changed. Reopen this skill to review its requirements.");
         return result;
@@ -118,7 +118,7 @@ internal sealed partial class SkillLibraryController
         var results = new List<PackSkillResult>();
         var toolsReady = new Dictionary<string, bool>(StringComparer.Ordinal);
         var packagesDone = new HashSet<string>(StringComparer.Ordinal);
-        var total = plan.Skills.Length + plan.Dependencies.Length;
+        var total = plan.Skills.Length + (plan.FilesOnly ? 0 : plan.Dependencies.Length);
         var completed = 0;
         var cancelled = false;
         Mutating = true; Error = null; Notify();
@@ -128,7 +128,7 @@ internal sealed partial class SkillLibraryController
             progress?.Report(new("", p.Stage, completed, total, Download: p))));
         try
         {
-            foreach (var dependency in plan.Dependencies)
+            foreach (var dependency in plan.FilesOnly ? [] : plan.Dependencies)
             {
                 ct.ThrowIfCancellationRequested();
                 Report("tool:" + dependency.Key, "Checking requirements...");
@@ -164,7 +164,7 @@ internal sealed partial class SkillLibraryController
                 Report(key, "Installing");
                 var targets = Array.Empty<SkillTargetResult>();
                 var error = item.Installed ? null : item.Error;
-                if (!item.Installed && item.Requirements.Any(k => !toolsReady.GetValueOrDefault(k)))
+                if (!plan.FilesOnly && !item.Installed && item.Requirements.Any(k => !toolsReady.GetValueOrDefault(k)))
                     error ??= "Required tools could not be verified";
                 if (item.Installed)
                 {

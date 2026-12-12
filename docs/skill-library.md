@@ -1,5 +1,23 @@
 # Skill Library — Phase 1
 
+The consumer supports catalog schema v2, including 0.3.1, 0.5.0 and the expanded
+0.6.0 distribution. It resolves the current main commit on refresh, verifies all
+snapshot bytes and keeps the previous valid cache on failure. Counts and catalog
+versions are data, not application limits. The 0.6.0 reference has 96 entries and
+19 packs, including 3D, game development, research, learning and creative workflows.
+
+**Install skill files only** in the pack preview skips dependency installation.
+Missing Blender, Godot or other runtimes remain visible as requirements for running
+the workflow. Exact reviewed native runtime versions can be detected; unsupported
+automatic providers remain manual. New registry mappings cover Blender, Godot,
+Gitleaks, Bandit and Phaser. Unity accounts, activation and editor launch are never
+part of installing skill files.
+
+Pack icons use reviewed, embedded Material paths keyed by the catalog's icon token,
+with a generic vector fallback for future tokens. This follows the optional-artwork
+fallback contract without fetching a separate asset for each card or interpreting
+remote SVG/XAML. Apache-2.0 notices are included under Features/Skills/Artwork.
+
 Discover opens with compact horizontal Skill Packs and Featured shelves, with
 installation and details actions on pack cards. Search
 and filters still operate locally across the catalog. Scroll normally for the page

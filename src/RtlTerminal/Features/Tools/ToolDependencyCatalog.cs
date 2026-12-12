@@ -11,7 +11,7 @@ internal static partial class ToolRegistry
     {
         if (id.StartsWith("python-package/", StringComparison.Ordinal) &&
             id[15..] is "anthropic" or "markitdown" or "mcp" or "openai" or "openpyxl" or "pandas" or
-                "pdfplumber" or "playwright" or "pypdf" or "reportlab" or "pyyaml" or "pillow" or "imageio" or "numpy")
+                "pdfplumber" or "playwright" or "pypdf" or "reportlab" or "pyyaml" or "pillow" or "imageio" or "numpy" or "bandit")
         {
             var package = id[15..];
             return new(DependencyKind.PythonDistribution, package switch
@@ -21,7 +21,7 @@ internal static partial class ToolRegistry
             }, "https://pypi.org/project/" + package + "/", package);
         }
         if (id.StartsWith("node-package/", StringComparison.Ordinal) &&
-            id[13..] is "docx" or "pptxgenjs" or "react-icons" or "parcel" or "html-inline")
+            id[13..] is "docx" or "pptxgenjs" or "react-icons" or "parcel" or "html-inline" or "phaser")
             return new(DependencyKind.NodePackage, id[13..], "https://www.npmjs.com/package/" + id[13..], id[13..]);
         return id switch
         {

@@ -7,6 +7,12 @@ using RtlTerminal.Tools;
 
 internal static partial class Program
 {
+    private static SkillBundle CurrentSkillFixture()
+    {
+        using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Skills", "catalog-060.json.gz"));
+        using var zip = new GZipStream(file, CompressionMode.Decompress);
+        return JsonSerializer.Deserialize<SkillBundle>(zip, SkillJson.Options)!;
+    }
     private static SkillBundle ProfileFixture()
     {
         using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Skills", "profiles-bundle.json.gz"));
@@ -16,6 +22,19 @@ internal static partial class Program
 
     private static void CheckLocalProfiles(SkillCatalog legacy)
     {
+        using (var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Skills", "catalog-060.json.gz")))
+        using (var zip = new GZipStream(file, CompressionMode.Decompress))
+        {
+            var current = SkillIntegrity.Validate(JsonSerializer.Deserialize<SkillBundle>(zip, SkillJson.Options)!);
+            if (current.Version != "0.6.0" || current.Skills.Length != 96 || current.Packs.Length != 19 || current.Skills.Count(s => s.Status == "active") != 91)
+                throw new Exception("Current catalog baseline failed.");
+            foreach (var pack in current.Packs)
+                if (SkillPackIcons.Create(pack.Text("icon")).Data is null) throw new Exception("Missing native pack artwork fallback.");
+            foreach (var skill in current.Skills.Where(s => s.LocalProfile!.Reviewed))
+                foreach (var id in skill.LocalProfile!.Tools.Keys)
+                    if (ToolRegistry.ForDependency(id) is null && ToolRegistry.Manual(id) is null) throw new Exception("Unmapped current dependency: " + id);
+            Console.WriteLine("PASS immutable catalog 0.6.0, 96 entries, 19 dynamic packs, current dependency IDs and native artwork");
+        }
         var fixture = ProfileFixture();
         var catalog = SkillIntegrity.Validate(fixture);
         if (legacy.Version != "0.3.1" || legacy.Skills.Any(x => x.LocalProfile != null) ||

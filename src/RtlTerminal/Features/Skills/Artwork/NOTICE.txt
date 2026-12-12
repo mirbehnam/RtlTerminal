@@ -1,0 +1,4 @@
+Material Icons. Copyright Google LLC. Apache-2.0.
+Source google/material-design-icons commit 10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7.
+Pack artwork mapping reviewed at RtlTerminal-Skills commit 154b594fa3e31ac405c2646948b41dcc841d947b.
+The embedded geometry is a static fallback for catalog icon tokens. Remote SVG is not executed.

@@ -3,6 +3,9 @@ namespace RtlTerminal;
 public sealed partial class UiText
 {
     private const string SkillTranslationData = """
+Install skill files only|فقط فایل‌های مهارت نصب شوند|تثبيت ملفات المهارة فقط
+Skip tool installation. Runtime requirements remain visible.|نصب ابزارها رد می‌شود. پیش‌نیازهای اجرا همچنان نمایش داده می‌شوند.|يتم تجاوز تثبيت الأدوات وتظل متطلبات التشغيل ظاهرة.
+Required to run|برای اجرا لازم است|مطلوب للتشغيل
 Needs review|نیازمند بررسی|يحتاج مراجعة
 Existing copy will be backed up|نسخهٔ موجود پشتیبان‌گیری می‌شود|سيتم حفظ نسخة احتياطية من النسخة الموجودة
 Existing copies will be preserved outside the skills directory before installation.|نسخه‌های موجود پیش از نصب در پوشهٔ پشتیبان خارج از پوشهٔ مهارت‌ها حفظ می‌شوند.|سيتم حفظ النسخ الموجودة خارج مجلد المهارات قبل التثبيت.

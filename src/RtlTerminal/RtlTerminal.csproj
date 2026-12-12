@@ -45,6 +45,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Features/Skills/Schemas/*.json" />
     <EmbeddedResource Include="Features/Skills/Schemas/LICENSE.txt" />
+    <EmbeddedResource Include="Features/Skills/Artwork/*" />
     <None Include="..\..\LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <None Include="..\..\COPYRIGHT.txt" Link="COPYRIGHT.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>

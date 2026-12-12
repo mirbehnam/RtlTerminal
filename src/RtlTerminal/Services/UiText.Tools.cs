@@ -3,6 +3,7 @@ namespace RtlTerminal;
 public sealed partial class UiText
 {
     private const string ToolTranslationData = """
+3D & Animation|سه‌بعدی و پویانمایی|ثلاثي الأبعاد والرسوم المتحركة
 No automatic repair is available. Review details.|تعمیر خودکار موجود نیست. جزئیات را بررسی کنید.|الإصلاح التلقائي غير متاح. راجع التفاصيل.
 Missing package component|بخشی از بسته نصب نشده است|أحد مكونات الحزمة غير مثبت
 Diagnostics|عیب‌یابی|التشخيص

@@ -200,6 +200,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
                     var packHeader = new DockPanel();
                     var more = Action("More", () => SelectAsync("Packs"));
                     more.HorizontalAlignment = HorizontalAlignment.Right;
+                    more.VerticalAlignment = VerticalAlignment.Center;
                     AutomationProperties.SetAutomationId(more, "SkillPacksMore");
                     DockPanel.SetDock(more, Dock.Right); packHeader.Children.Add(more);
                     packHeader.Children.Add(Heading("Skill Packs")); results.Children.Add(packHeader);
@@ -314,6 +315,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
     private FrameworkElement PackTitle(JsonElement item, double size)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(SkillPackIcons.Create(item.Text("icon")));
         row.Children.Add(Text(item.Text("name"), size, true, literal: true));
         var badge = Text("✓ " + UiText.Get("Installed"), 12, true, literal: true);
         badge.Margin = new Thickness(10, 0, 0, 0);

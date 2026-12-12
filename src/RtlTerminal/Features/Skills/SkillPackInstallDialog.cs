@@ -16,6 +16,7 @@ internal sealed class SkillPackInstallDialog : Window
     private readonly CancellationTokenSource stop = new();
     private readonly RadioButton global = new() { Content = UiText.Get("Global"), GroupName = "PackScope" };
     private readonly RadioButton local = new() { Content = UiText.Get("Current project"), GroupName = "PackScope" };
+    private readonly CheckBox filesOnly = new() { Content = UiText.Get("Install skill files only"), Margin = new Thickness(0, 4, 0, 8) };
     private readonly StackPanel skills = new(), tools = new(), details = new();
     private Expander? detailsExpander;
     private readonly TextBlock location = Text(""), status = Text("Checking requirements...");
@@ -58,6 +59,8 @@ internal sealed class SkillPackInstallDialog : Window
         local.IsEnabled = project is not null && Directory.Exists(project) && controller.ProjectTarget("shared", project) is not null;
         global.IsChecked = true;
         local.ToolTip = project; body.Children.Add(scopes);
+        filesOnly.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush"); body.Children.Add(filesOnly);
+        filesOnly.ToolTip = UiText.Get("Skip tool installation. Runtime requirements remain visible.");
         location.FontSize = 11; location.FlowDirection = FlowDirection.LeftToRight; body.Children.Add(location);
         body.Children.Add(Text("Skills", 13, true)); body.Children.Add(skills);
         body.Children.Add(Text("Required tools", 13, true)); body.Children.Add(tools);
@@ -75,6 +78,7 @@ internal sealed class SkillPackInstallDialog : Window
         AutomationProperties.SetName(progress, UiText.Get("Installation progress"));
         frame.Child = root; Content = frame;
         global.Checked += ScopeChanged; local.Checked += ScopeChanged;
+        filesOnly.Checked += ScopeChanged; filesOnly.Unchecked += ScopeChanged;
         install.Click += Install_Click;
         cancel.Click += (_, _) => { if (running) { stop.Cancel(); status.Text = UiText.Get("Cancelling..."); } else Close(); };
         Loaded += async (_, _) => { initializing = false; await PreviewAsync(); };
@@ -100,7 +104,7 @@ internal sealed class SkillPackInstallDialog : Window
         location.Text = context ?? UiText.Get("Global");
         try
         {
-            var next = await controller.PreviewPackAsync(packId, context, ct, dependencies);
+            var next = await controller.PreviewPackAsync(packId, context, ct, dependencies, filesOnly: filesOnly.IsChecked == true);
             if (closed || current != generation) return;
             plan = next;
             foreach (var item in next.Skills)
@@ -117,7 +121,7 @@ internal sealed class SkillPackInstallDialog : Window
             foreach (var group in next.Dependencies.GroupBy(d => d.PackageIdentity))
             {
                 var passed = group.All(d => d.State == SkillRequirementState.Passed);
-                var state = passed ? "Installed" : group.Where(d => d.State != SkillRequirementState.Passed).All(d => SkillPackDependencies.CanInstall(d, context)) ? "Will install" : "Unavailable";
+                var state = passed ? "Installed" : next.FilesOnly ? "Required to run" : group.Where(d => d.State != SkillRequirementState.Passed).All(d => SkillPackDependencies.CanInstall(d, context)) ? "Will install" : "Unavailable";
                 var name = string.Join(" + ", group.Select(d => d.Name + (d.Browser == "" ? "" : " · " + d.Browser)));
                 var label = AddRow(tools, "tool:" + group.First().Key, name, state, passed);
                 foreach (var dependency in group)
@@ -157,7 +161,7 @@ internal sealed class SkillPackInstallDialog : Window
     {
         if (done) { Close(); return; }
         if (plan is null || running || !install.IsEnabled) return;
-        running = true; install.IsEnabled = global.IsEnabled = local.IsEnabled = false;
+        running = true; filesOnly.IsEnabled = install.IsEnabled = global.IsEnabled = local.IsEnabled = false;
         progress.Visibility = Visibility.Visible; progress.IsIndeterminate = true;
         try
         {

@@ -133,6 +133,12 @@ internal static partial class Program
             var failurePlan = await controller.PreviewPackAsync("test-pack", failureProject, default, failing);
             var failure = await controller.InstallPackAsync(failurePlan, null, default, failing);
             if (!failure.Skills[0].Success || failure.Skills[1].Success || !failure.Skills[2].Success) throw new Exception("Dependency failure did not isolate affected skills.");
+            var filesOnlyProject = Directory.CreateDirectory(Path.Combine(root, "files-only")).FullName;
+            var filesOnly = await controller.PreviewPackAsync("test-pack", filesOnlyProject, default, failing, filesOnly: true);
+            var beforeCalls = failing.Calls.Count;
+            var files = await controller.InstallPackAsync(filesOnly, null, default, failing);
+            if (files.Skills.Any(s => !s.Success) || failing.Calls.Count != beforeCalls)
+                throw new Exception("Files-only deployment installed tools or was blocked by a missing runtime.");
 
             var cancelProject = Directory.CreateDirectory(Path.Combine(root, "cancel")).FullName;
             var paused = new PackDependenciesFake { Entered = new(TaskCreationOptions.RunContinuationsAsynchronously), Release = new(TaskCreationOptions.RunContinuationsAsynchronously) };

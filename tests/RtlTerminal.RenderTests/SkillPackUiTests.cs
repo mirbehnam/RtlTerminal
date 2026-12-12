@@ -132,9 +132,15 @@ internal static partial class Program
             var action = (Button)typeof(SkillPackInstallDialog).GetField("install", flags)!.GetValue(dialog)!;
             if (global.IsChecked != true || local.IsChecked == true) throw new Exception("Pack installation should default to Global.");
             SkillsPump(() => typeof(SkillPackInstallDialog).GetField("plan", flags)!.GetValue(dialog) is SkillPackPlan { Project: null });
+            var filesOnly = FindVisuals<CheckBox>(dialog).Single(c => Equals(c.Content, "Install skill files only"));
+            filesOnly.IsChecked = true;
+            SkillsPump(() => typeof(SkillPackInstallDialog).GetField("plan", flags)!.GetValue(dialog) is SkillPackPlan { FilesOnly: true });
+            filesOnly.IsChecked = false;
+            SkillsPump(() => typeof(SkillPackInstallDialog).GetField("plan", flags)!.GetValue(dialog) is SkillPackPlan { FilesOnly: false });
             if (!FindVisuals<TextBlock>(dialog).Any(t => t.Text.Contains("✓") && t.Foreground == dialog.FindResource("AiInstalledBadgeForegroundBrush")))
                 throw new Exception("Pack preview did not show a verified green installed check.");
-            if (FindVisuals<CheckBox>(dialog).Any()) throw new Exception("Pack preview requires extra selections.");
+            if (FindVisuals<CheckBox>(dialog).Any(c => !Equals(c.Content, "Install skill files only") || c.IsChecked == true))
+                throw new Exception("Pack preview requires extra consent or defaults to files-only mode.");
             if (!FindVisuals<TextBlock>(dialog).Any(t => t.Text == "Existing copies will be preserved outside the skills directory before installation."))
                 throw new Exception("Pack did not disclose manual-file backup before confirmation.");
             Capture("pack-global-dark");

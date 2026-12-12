@@ -25,8 +25,8 @@ internal static partial class Program
         if (before != (ToolActivity.RegistryBuilds, ToolActivity.DetectionReads, ToolActivity.DetectionProbes, ToolActivity.DownloadServices, ToolActivity.DownloadRequests, ToolActivity.DownloadDiskReads))
             throw new Exception("MainWindow startup activated tool or download infrastructure.");
         var tools = ToolRegistry.All;
-        if (tools.Select(t => t.Id).Distinct().Count() != tools.Count || ToolRegistry.Suggested.Count() < 30 || ToolRegistry.Suggested.Select(t => t.Category).Distinct().Count() != 7)
-            throw new Exception("Tool registry must provide distinct stable identities and seven useful categories.");
+        if (tools.Select(t => t.Id).Distinct().Count() != tools.Count || ToolRegistry.Suggested.Count() < 30 || ToolRegistry.Suggested.Select(t => t.Category).Distinct().Count() != 8)
+            throw new Exception("Tool registry must provide distinct stable identities and eight useful categories including 3D.");
         if (ToolRegistry.Find("ffprobe")!.Package != ToolRegistry.Find("ffmpeg")!.Package || ToolRegistry.Find("uv")!.Package != ToolRegistry.Find("uvx")!.Package ||
             ToolRegistry.ForDependency("system-tool/ffprobe")?.Id != "ffprobe" || ToolRegistry.ForDependency("untrusted/execute-me") is not null)
             throw new Exception("Registry package components or reviewed dependency mappings are incorrect.");

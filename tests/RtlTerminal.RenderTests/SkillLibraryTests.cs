@@ -53,6 +53,7 @@ internal static partial class Program
         CheckLocalProfiles(catalog);
         CheckSkillLibraryUi(fixture);
         CheckSkillLibraryUi(ProfileFixture());
+        CheckSkillLibraryUi(CurrentSkillFixture());
         await CheckProfilePlans();
         await CheckSkillPacks(catalog);
         await CheckScopedPackageProviders();

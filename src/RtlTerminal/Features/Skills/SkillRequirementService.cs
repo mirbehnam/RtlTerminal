@@ -91,6 +91,8 @@ internal sealed class SkillRequirementService
                     state = found.AccessDenied || found.TimedOut || found.Error is not null && !found.Found || found.Found && !found.Runnable ? SkillRequirementState.Unknown : !found.Found ? SkillRequirementState.Missing :
                         found.MeetsMinimumVersion == false ? SkillRequirementState.Outdated : constraint != "" && (minimum is null || found.MeetsMinimumVersion is null) ? SkillRequirementState.Unknown : SkillRequirementState.Passed;
                     detail = found.Error ?? found.Version ?? (found.Found ? "Found locally" : "Not installed");
+                    if (constraint.StartsWith('=') && found.Runnable && !found.AccessDenied && !found.TimedOut && found.Version is { } exact)
+                        state = CheckVersion(exact, constraint);
                 }
                 else if (ToolRegistry.Manual(id) is not null)
                 {
