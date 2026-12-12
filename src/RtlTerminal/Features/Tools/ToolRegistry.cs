@@ -25,6 +25,7 @@ internal static class ToolActivity
 /// <summary>Reviewed local definitions only. Remote Skill metadata cannot register executables or commands.</summary>
 internal static partial class ToolRegistry
 {
+    internal const string NodeLtsId = "OpenJS.NodeJS.LTS";
     private static readonly Lazy<ToolDefinition[]> definitions = new(Build);
     internal static IReadOnlyList<ToolDefinition> All => definitions.Value;
     internal static IEnumerable<ToolDefinition> Suggested => All.Where(t => t.Suggested);
@@ -81,7 +82,11 @@ internal static partial class ToolRegistry
             T("7zip", "7-Zip", dev, "7z", "i", "Inspect and extract common archive formats.", "Igor Pavlov", "https://www.7-zip.org/download.html", "https://github.com/ip7z/7zip", "LGPL-2.1-or-later / BSD-3-Clause / unRAR restriction", "7zip.7zip"),
             T("sqlite", "SQLite CLI", dev, "sqlite3", "--version", "Inspect and query local SQLite databases.", "SQLite", "https://sqlite.org/download.html", "https://sqlite.org/src/", "Public domain", "SQLite.SQLite"),
             T("python", "Python", dev, "python", "--version", "Python runtime.", "Python Software Foundation", "https://www.python.org/downloads/", "https://github.com/python/cpython", "Python-2.0", dependencies: ["runtime/python"], kind: ToolKind.Runtime) with { Suggested = false },
-            T("node", "Node.js", dev, "node", "--version", "JavaScript runtime.", "OpenJS Foundation", "https://nodejs.org/", "https://github.com/nodejs/node", "MIT", dependencies: ["runtime/node"], kind: ToolKind.Runtime) with { Suggested = false },
+            T("node", "Node.js", dev, "node", "--version", "JavaScript runtime.", "OpenJS Foundation", "https://nodejs.org/", "https://github.com/nodejs/node", "MIT", dependencies: ["runtime/node"], kind: ToolKind.Runtime) with
+            {
+                Suggested = false,
+                Package = new("node-lts", ToolInstallMethod.WinGet, NodeLtsId, ["node", "npm"], ["winget"], "Node.js LTS + npm")
+            },
             T("npm", "npm", dev, "npm", "--version", "Node package manager.", "npm", "https://docs.npmjs.com/", "https://github.com/npm/cli", "Artistic-2.0", dependencies: ["runtime/npm"], kind: ToolKind.PackageManager) with { Suggested = false },
             T("git", "Git", dev, "git", "--version", "Distributed source control.", "Git contributors", "https://git-scm.com/", "https://github.com/git/git", "GPL-2.0-only", dependencies: ["runtime/git"]) with { Suggested = false }
         ];

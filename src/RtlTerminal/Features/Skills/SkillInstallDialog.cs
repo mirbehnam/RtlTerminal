@@ -12,6 +12,7 @@ internal sealed class SkillInstallDialog : Window
 {
     private readonly SkillLibraryController controller;
     private readonly SkillEntry entry;
+    private readonly string? catalogId;
     private readonly string? project;
     private readonly bool uninstall;
     private readonly StackPanel rows = new();
@@ -43,6 +44,7 @@ internal sealed class SkillInstallDialog : Window
     {
         this.dependencyInstaller = dependencyInstaller ?? new();
         this.controller = controller; this.entry = entry; this.project = project; this.uninstall = uninstall;
+        catalogId = controller.Catalog?.ContentId;
         Title = UiText.Get(uninstall ? "Uninstall skill" : "Install skill"); Width = Math.Min(520, SystemParameters.WorkArea.Width - 40); SizeToContent = SizeToContent.Height;
         MaxHeight = Math.Min(760, Math.Max(360, SystemParameters.WorkArea.Height - 60)); WindowStartupLocation = WindowStartupLocation.CenterOwner;
         WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true; ShowInTaskbar = false; Background = Brushes.Transparent;
@@ -124,6 +126,7 @@ internal sealed class SkillInstallDialog : Window
         if (contextProject != (projectOption.IsChecked == true ? project : null)) { await RefreshDependenciesAsync(); return; }
         dependencies.Children.Clear(); dependencyChoices.Clear();
         var packages = new HashSet<string>();
+        var needsNode = result.Any(o => o.Requirement.Id == "runtime/node" && o.Requirement.State != SkillRequirementState.Passed);
         foreach (var optional in new[] { false, true })
         {
             if (!result.Any(o => o.Requirement.Optional == optional)) continue;
@@ -139,9 +142,12 @@ internal sealed class SkillInstallDialog : Window
                 if (passed) text.SetResourceReference(TextBlock.ForegroundProperty, "AiInstalledBadgeForegroundBrush");
                 else text.SetResourceReference(TextBlock.ForegroundProperty, option.Requirement.State is SkillRequirementState.Missing or SkillRequirementState.Outdated ? "AiFailedBadgeForegroundBrush" : "AiAbsentBadgeForegroundBrush");
                 dependencies.Children.Add(text);
-                if (option.CanInstall && packages.Add(option.PackageIdentity))
+                if (option.CanInstall && needsNode && (option.Release is not null || option.Tool?.Package.Method == Tools.ToolInstallMethod.Npm))
+                    dependencies.Children.Add(Label("Prepare Node.js and npm first, then reopen this dialog.", 11));
+                else if (option.CanInstall && packages.Add(option.PackageIdentity))
                 {
-                    var check = new CheckBox { Content = UiText.Get("Install") + " · " + option.Tool!.Name, IsChecked = !optional, IsEnabled = !running, Margin = new Thickness(0, 2, 0, 5) };
+                    var packageName = option.Tool!.Id == "node" ? "Node.js LTS + npm" : option.Tool.Name;
+                    var check = new CheckBox { Content = UiText.Get("Install") + " · " + packageName, IsChecked = !optional, IsEnabled = !running, Margin = new Thickness(0, 2, 0, 5) };
                     check.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush");
                     check.Checked += (_, _) => InvalidatePreview(); check.Unchecked += (_, _) => InvalidatePreview();
                     dependencyChoices[option.Requirement.Id] = check; dependencies.Children.Add(check);
@@ -246,6 +252,12 @@ internal sealed class SkillInstallDialog : Window
     {
         if (finished) { Close(); return; }
         if (!action.IsEnabled) return;
+        if (!uninstall && controller.Catalog?.ContentId != catalogId)
+        {
+            status.Text = UiText.Get("Catalog changed. Reopen this skill to review its requirements.");
+            action.IsEnabled = false;
+            return;
+        }
         if (!uninstall && preparedPlan is null)
         {
             preparing = true; standard.IsEnabled = action.IsEnabled = projectOption.IsEnabled = globalOption.IsEnabled = false;

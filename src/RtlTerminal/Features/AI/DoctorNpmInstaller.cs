@@ -7,7 +7,7 @@ internal static class DoctorNpmInstaller
     internal static CommandPlan Plan(string? winget, string directory)
     {
         var plan = winget is not null
-            ? new CommandPlan(Guid.NewGuid(), winget, ["install", "--id", "OpenJS.NodeJS.LTS", "--exact", "--source", "winget", "--force"],
+            ? new CommandPlan(Guid.NewGuid(), winget, ["install", "--id", Tools.ToolRegistry.NodeLtsId, "--exact", "--source", "winget", "--force"],
                 directory, "Windows", "Installing: npm and Node.js LTS", "WinGet")
             : new CommandPlan(Guid.NewGuid(), TerminalCommandEnvironment.PowerShell,
                 ["-NoProfile", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(OfficialInstaller))],

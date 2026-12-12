@@ -81,7 +81,15 @@ internal sealed class SkillLibraryController : IDisposable
     {
         if (Busy || disposed) return; Busy = true; Error = null;
         using var waiting = CancellationTokenSource.CreateLinkedTokenSource(Token); refreshWait = waiting; Notify();
-        try { var result = await catalog.RefreshAsync(waiting.Token); if (!disposed) { Catalog = result; Status = "Catalog verified"; } }
+        try
+        {
+            var result = await catalog.RefreshAsync(waiting.Token);
+            if (!disposed)
+            {
+                if (Catalog?.ContentId != result.ContentId) { Requirements.Clear(); requirementCache.Clear(); }
+                Catalog = result; Status = "Catalog verified";
+            }
+        }
         catch (OperationCanceledException) { if (!disposed) Status = "Cancelled"; }
         catch (Exception ex) { Fail(ex); Status = Catalog is null ? "Catalog unavailable" : "Showing the cached catalog"; }
         finally { refreshWait = null; Busy = false; Notify(); }
@@ -114,6 +122,9 @@ internal sealed class SkillLibraryController : IDisposable
     internal async Task<SkillTargetResult[]> InstallManyAsync(SkillEntry entry, IReadOnlyList<SkillTarget> selected, CancellationToken cancellation = default)
     {
         if (Mutating || Catalog is null) return [];
+        var validatedCatalog = Catalog;
+        if (entry.LocalProfile is not null && !validatedCatalog.Skills.Any(s => ReferenceEquals(s, entry)))
+            throw new InvalidOperationException(UiText.Get("Catalog changed. Reopen this skill to review its requirements."));
         using var operation = CancellationTokenSource.CreateLinkedTokenSource(Token, cancellation);
         var operationToken = operation.Token;
         var results = new List<SkillTargetResult>();
@@ -138,7 +149,7 @@ internal sealed class SkillLibraryController : IDisposable
                         results.Add(new(target, true, "Already installed")); continue;
                     }
                     var progress = new Progress<string>(text => { if (!disposed) { Progress = target.AgentName + " · " + text; Notify(); } });
-                    await Task.Run(() => installs.InstallAsync(entry, target, Catalog.Version, operationToken, progress, verifiedContent), operationToken);
+                    await Task.Run(() => installs.InstallAsync(entry, target, validatedCatalog.Version, operationToken, progress, verifiedContent), operationToken);
                     results.Add(new(target, true, "Skill installed — bytes verified"));
                     Status = "Skill installed — bytes verified";
                 }

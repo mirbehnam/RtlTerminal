@@ -72,6 +72,28 @@ internal static partial class Program
         var dir = Directory.CreateTempSubdirectory("rtl-cli-").FullName;
         try
         {
+            var good = catalog.Bundle;
+            using (var publisher = new SkillCatalogService(dir, new SkillFixtureTransport(good)))
+                await publisher.RefreshAsync(default);
+            var changed = RewriteSkillFile(good, "catalog.json",
+                root => root["skills"]![0]!["localMode"]!["paidFallback"] = true) with { Commit = new string('b', 40) };
+            using (var invalid = new SkillCatalogService(dir, new SkillFixtureTransport(changed)))
+            {
+                try { await invalid.RefreshAsync(default); throw new Exception("Invalid profile was published."); }
+                catch (InvalidDataException) { }
+            }
+            using (var recovered = new SkillCatalogService(dir, new SkillFixtureTransport(good) { Fail = true }))
+                if ((await recovered.CachedAsync(default))?.ContentId != catalog.ContentId)
+                    throw new Exception("Invalid update displaced the last verified profile snapshot.");
+
+            var nodeRoot = Directory.CreateDirectory(Path.Combine(dir, "runtime")).FullName;
+            await File.WriteAllTextAsync(Path.Combine(nodeRoot, "winget.exe"), "fixture");
+            var nodeProbe = new RtlTerminal.AI.DoctorToolProbe((_, _, _, _) => Task.FromResult((0, "1.0.0", false)), () => nodeRoot, () => nodeRoot, false);
+            var runtimeService = new ToolInstallationService(new ToolDetectionService(nodeProbe, Path.Combine(dir, "node-cache"), () => nodeRoot));
+            var runtime = await runtimeService.PlanAsync(ToolRegistry.ForDependency("runtime/node")!, "Windows", dir, default);
+            if (!runtime.Command!.Arguments.Contains("OpenJS.NodeJS.LTS") || runtime.Command.Arguments.Contains("--force") ||
+                !runtime.Tool.Package.Components.SequenceEqual(new[] { "node", "npm" }))
+                throw new Exception("Unsafe Node.js prerequisite plan.");
             foreach (var name in new[] { "node.exe", "npm.cmd", "winget.exe" })
                 await File.WriteAllTextAsync(Path.Combine(dir, name), "fixture");
             var probe = new RtlTerminal.AI.DoctorToolProbe((file, _, _, _) =>

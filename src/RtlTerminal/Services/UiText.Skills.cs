@@ -3,6 +3,8 @@ namespace RtlTerminal;
 public sealed partial class UiText
 {
     private const string SkillTranslationData = """
+Prepare Node.js and npm first, then reopen this dialog.|ابتدا Node.js و npm را آماده کنید، سپس این پنجره را دوباره باز کنید.|جهّز Node.js وnpm أولاً ثم أعد فتح هذه النافذة.
+Catalog changed. Reopen this skill to review its requirements.|کاتالوگ تغییر کرده است. برای بررسی پیش‌نیازها مهارت را دوباره باز کنید.|تغير الفهرس. أعد فتح المهارة لمراجعة المتطلبات.
 Copy standard files even if manual requirements remain unverified|حتی اگر پیش‌نیازهای دستی تأیید نشدند، فایل‌ها به‌صورت عادی کپی شوند|نسخ الملفات العادية حتى إذا لم يتم التحقق من المتطلبات اليدوية
 Review missing requirements before confirming.|پیش‌نیازهای ناقص را پیش از تأیید بررسی کنید.|راجع المتطلبات الناقصة قبل التأكيد.
 Free|رایگان|مجاني

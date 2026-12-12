@@ -111,6 +111,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         if (disposed || rebuilding) return; rebuilding = true;
         try
         {
+            if (renderedCatalog?.ContentId != controller.Catalog?.ContentId) { detail = null; pack = null; }
             renderedCatalog = controller.Catalog; renderedInstalled = controller.Installed; renderedTargets = controller.Targets;
             Body.Children.Clear(); mutationButtons.Clear();
             foreach (var (name, button) in navigation)
