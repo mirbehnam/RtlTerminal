@@ -44,7 +44,7 @@ internal sealed class ToolDetectionService
         this.clock = clock ?? (() => DateTimeOffset.UtcNow);
     }
     private string Prefix(string environment) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-        "tools-v1|" + environment + "|" + Environment.UserDomainName + "|" + Environment.UserName + "|" + pathIdentity()))) + "|";
+        "tools-v2|" + environment + "|" + Environment.UserDomainName + "|" + Environment.UserName + "|" + pathIdentity()))) + "|";
     private static bool ValidFile(ToolObservation item)
     {
         if (item.Result.Environment != "Windows" || item.Result.Path is null) return true;

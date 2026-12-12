@@ -282,7 +282,7 @@ internal sealed class DoctorToolProbe
             "npm" => [Path.Combine(prog, "nodejs"), Path.Combine(appData, "npm"), Path.Combine(home, "scoop", "shims")],
             "bun" => BunDirectories(home, local, appData),
             "ffmpeg" => [Path.Combine(local, "Microsoft", "WinGet", "Links"), Path.Combine(prog, "WinGet", "Links"), Path.Combine(prog, "ffmpeg", "bin"), Path.Combine(home, "scoop", "shims")],
-            "magick" => includeStandardDirectories ? ImageMagickDirectories(prog, local, home) : [],
+            "magick" or "imagemagick" => includeStandardDirectories ? ImageMagickDirectories(prog, local, home) : [],
             "python" => [Path.Combine(local, "Programs", "Python", "Python313"), Path.Combine(local, "Programs", "Python", "Python312"), Path.Combine(local, "Programs", "Python", "Python311"), Path.Combine(home, "scoop", "shims")],
             "git" => [Path.Combine(prog, "Git", "cmd"), Path.Combine(prog, "Git", "bin"), Path.Combine(local, "Programs", "Git", "cmd"), Path.Combine(home, "scoop", "shims")],
             "winget" => [Path.Combine(local, "Microsoft", "WindowsApps")],
@@ -342,7 +342,10 @@ internal sealed class DoctorToolProbe
         {
             var extensions = definition.Id == "libreoffice" ? new[] { ".com", ".exe" } : new[] { ".exe", ".cmd", ".bat" };
             var all = definition.Executables.Select(command => FindInPathAndExtras(command, extensions, extraDirs)).ToArray();
-            return (definition.Name, all.SelectMany(p => p.Paths).Distinct(StringComparer.OrdinalIgnoreCase).Where(p => !IsWindowsAppsStoreAlias(p)).ToArray(),
+            // Packaged applications such as ImageMagick expose valid zero-byte App Execution
+            // Aliases. Only Python's Store acquisition stubs are excluded above; a registered
+            // tool still needs its bounded version probe before it is considered runnable.
+            return (definition.Name, all.SelectMany(p => p.Paths).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
                 definition.VersionArguments, all.SelectMany(p => p.DeniedPaths).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
         }
         var (name, cmd, exts, args) = toolId switch

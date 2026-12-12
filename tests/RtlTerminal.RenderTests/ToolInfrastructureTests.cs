@@ -37,6 +37,20 @@ internal static partial class Program
         Directory.CreateDirectory(root);
         try
         {
+            var aliases = Path.Combine(root, "Microsoft", "WindowsApps"); Directory.CreateDirectory(aliases);
+            await File.WriteAllBytesAsync(Path.Combine(aliases, "magick.exe"), []);
+            await File.WriteAllBytesAsync(Path.Combine(aliases, "python.exe"), []);
+            var aliasCalls = 0;
+            var aliasProbe = new DoctorToolProbe((_, arguments, _, _) =>
+            {
+                aliasCalls++;
+                if (!arguments.SequenceEqual(["-version"])) throw new Exception("Packaged ImageMagick needs its real version command.");
+                return Task.FromResult((0, "Version: ImageMagick 7.1.2-37 Q16-HDRI", false));
+            }, () => aliases, () => aliases, false);
+            var packaged = await aliasProbe.ProbeAsync("imagemagick", "Windows", true, null, default);
+            var pythonStub = await aliasProbe.ProbeAsync("python", "Windows", true, null, default);
+            if (!packaged.Runnable || packaged.Version is null || pythonStub.Found || aliasCalls != 1)
+                throw new Exception($"Packaged alias regression: found={packaged.Found}, runnable={packaged.Runnable}, version={packaged.Version}; pythonFound={pythonStub.Found}; calls={aliasCalls}.");
             var calls = 0;
             await File.WriteAllTextAsync(Path.Combine(root, "ffmpeg.exe"), "not executed");
             var probe = new DoctorToolProbe(async (_, args, _, ct) =>
