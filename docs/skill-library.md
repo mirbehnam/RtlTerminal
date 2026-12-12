@@ -15,11 +15,14 @@ number of distinct sources, with individual counts in Details and the preview's
 tooltip; counts are never summed across skills or repositories.
 
 **Sort by** offers most stars, most forks, A–Z, Z–A, recently added, catalog updated
-and publisher, alongside the default relevance/recommended order. Sorting is local,
+and publisher, alongside relevance/recommended order. Sorting is local,
 retained during navigation, and reset by Reset filters. Packs offer the relevant
 repository/name options. Unknown values sort last and ties use names and stable IDs.
 `addedAt` and `updatedAt` are catalog dates; repository push dates are never used as
 skill revision dates. Catalog updated does not claim that skill content changed.
+
+Discover and Packs initially use **Most forks** (descending, unknown last), and
+Reset filters restores that default. Other sort choices remain available.
 
 Statistics follow the [upstream consumer contract](https://github.com/mirbehnam/RtlTerminal-Skills/blob/main/docs/REPOSITORY-STATISTICS.md).
 The consumer resolves `data/repository-stats` through GitHub's small Git-reference
@@ -52,6 +55,23 @@ and closes the associated installer. The non-modal windows allow access to the
 terminal during package-manager installation. Pack windows can be dragged using
 the full-width title area, including its empty space. Visibility is event-driven,
 without polling; see [TabOwnedDialog](tab-owned-dialog.md) for reuse.
+
+Skills' generated installation command tabs open in the background. A tab with a
+verified green success indicator closes automatically without changing the selected
+tab or taking keyboard focus. Failed or inconclusive operations keep their output
+and select that terminal so the user can read the error. Explicit cancellation does
+not force a tab switch. Other command-host consumers retain their original behavior.
+Scoped package commands verify the package/browser before the final success marker;
+preparing a Python environment verifies its created interpreter. Background ConPTY
+sessions get a usable initial grid even before their terminal visual is measured.
+
+Image & Graphics Studio was installed through the real WPF library in Global scope:
+Image was installed, Canvas Design and Slack GIF Creator were already installed,
+and all three verified successfully. The blocker was a valid zero-byte Windows App
+Execution Alias for packaged ImageMagick 7.1.2-37, previously rejected as though it
+were a Python Store acquisition stub. Shared detection now retains registered tool
+aliases for bounded execution/version verification, while Python acquisition stubs
+remain excluded. The known-directory alias `imagemagick` is also handled correctly.
 
 The 0.7.0 regression fixture contains 153 skills and 22 packs. These are test
 baselines, not application limits. Legacy 0.3.1/0.5.0/0.6.0 support is retained.

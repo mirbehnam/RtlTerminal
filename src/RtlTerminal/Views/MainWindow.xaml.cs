@@ -251,6 +251,13 @@ public partial class MainWindow : Window
         {
             var columns = GetColumns(pane.View);
             var rows = GetRows(pane.View);
+            if (commandOverride is not null && !pane.View.IsVisible)
+            {
+                // A background command has no measured terminal visual yet. Give ConPTY
+                // a usable grid without selecting the tab just to measure its view.
+                columns = (short)Math.Clamp((int)(Math.Max(80 * _cellWidth, InternalTabContent.ActualWidth - 24) / _cellWidth), 80, 300);
+                rows = (short)Math.Clamp((int)(Math.Max(24 * _lineHeight, InternalTabContent.ActualHeight - 12) / _lineHeight), 24, 100);
+            }
             pane.Buffer = new TerminalBuffer(
                 columns,
                 rows,
@@ -1855,6 +1862,9 @@ public partial class MainWindow : Window
     private void MovePaneMenuItem_Click(object sender, RoutedEventArgs e) => MovePaneToNewTab(ActivePane);
 
     private void CloseTab(TerminalTab? tab)
+        => CloseTabCore(tab, focusActiveView: true);
+
+    private void CloseTabCore(TerminalTab? tab, bool focusActiveView)
     {
         if (tab is null)
             return;
@@ -1889,7 +1899,7 @@ public partial class MainWindow : Window
         else
             RebuildTabStrip();
 
-        ActiveView.Focus();
+        if (focusActiveView) ActiveView.Focus();
         foreach (var pane in tab.Panes)
             _ = pane.DisposeAsync();
     }

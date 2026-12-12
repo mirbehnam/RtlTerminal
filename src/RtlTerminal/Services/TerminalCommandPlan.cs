@@ -10,6 +10,9 @@ internal record CommandPlan(Guid OperationId, string Executable, string[] Argume
     internal string? ResultDirectory { get; init; }
     internal Func<int, string>? ExitTitle { get; init; }
     internal bool ShowVerifiedIndicator { get; init; } = true;
+    internal bool StartInBackground { get; init; }
+    internal bool CloseOnVerifiedSuccess { get; init; }
+    internal bool ActivateOnFailure { get; init; }
     internal static string Quote(string value) => "'" + value.Replace("'", "''") + "'";
     public string Command => "& " + Quote(Executable) + " " + string.Join(" ", Arguments.Select(Quote));
 }

@@ -160,3 +160,12 @@ can remain Unknown for external installations; no guarantee of complete rollback
 for package managers; Authenticode validation is an optional provider hook rather
 than an automatic assertion for all downloads. Download size is unknown until
 the server supplies it. Installation support is limited to the reviewed providers.
+
+## Packaged tool aliases
+
+ImageMagick can be installed as a Windows packaged application exposing `magick.exe`
+through App Execution Aliases in WindowsApps. Such aliases can have a zero file
+length and still run correctly. Generic registered tools are probed normally;
+Python Store acquisition stubs remain excluded. An alias is not installation
+verification: a bounded successful version probe is still required. Detection policy
+v2 invalidates older cached missing results on explicit use, without a startup scan.

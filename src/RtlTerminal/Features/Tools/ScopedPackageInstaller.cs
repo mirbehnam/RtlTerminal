@@ -191,12 +191,18 @@ sys.exit(3)
                 var configured = await CheckAsync(request, ct).ConfigureAwait(false);
                 return new(configured.Installed, configured.Detail);
             }
-            foreach (var plan in await PlansAsync(request, ct).ConfigureAwait(false))
+            var plans = await PlansAsync(request, ct).ConfigureAwait(false);
+            for (var index = 0; index < plans.Length; index++)
             {
                 ct.ThrowIfCancellationRequested();
+                var plan = plans[index];
+                if (index == plans.Length - 1)
+                    plan = plan with { Verify = async token => (await CheckAsync(request, token).ConfigureAwait(false)).Installed };
+                else if (plan.Method == "Python venv" && request.Project is not null)
+                    plan = plan with { Verify = _ => Task.FromResult(File.Exists(Path.Combine(request.Project, ".venv", "Scripts", "python.exe"))) };
                 var result = await host(plan, ct).ConfigureAwait(false);
                 if (result.Cancelled) throw new OperationCanceledException(ct);
-                if (result.ExitCode != 0) return new(false, "Dependency installation failed");
+                if (result.ExitCode != 0 || result.Verified == false) return new(false, "Dependency installation failed");
             }
             var verified = await CheckAsync(request, ct).ConfigureAwait(false);
             return new(verified.Installed, verified.Detail);

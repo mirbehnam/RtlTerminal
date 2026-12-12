@@ -26,7 +26,24 @@ internal static partial class Program
         using var controller = new SkillLibraryController(cache, store);
         var window = new MainWindow { Width = 1040, Height = 780 };
         typeof(MainWindow).GetField("_receivingDetachedTab", flags)!.SetValue(window, true);
-        var host = typeof(MainWindow).GetMethod("RunTerminalCommandAsync", flags)!.CreateDelegate<TerminalCommandHost>(window);
+        var terminalHost = typeof(MainWindow).GetMethod("RunTerminalCommandAsync", flags)!.CreateDelegate<TerminalCommandHost>(window);
+        TerminalCommandHost host = async (command, ct) =>
+        {
+            Console.WriteLine("Command: " + command.Method + " · " + command.Title);
+            var result = await terminalHost(command, ct);
+            Console.WriteLine($"Command result: exit={result.ExitCode}; verified={result.Verified}; {result.Error}");
+            if (result.Verified != true)
+            {
+                var tabs = (System.Collections.IList)typeof(MainWindow).GetField("_tabs", flags)!.GetValue(window)!;
+                foreach (var tab in tabs)
+                {
+                    var pane = tab!.GetType().GetProperty("ActivePane")!.GetValue(tab)!;
+                    if (pane.GetType().GetProperty("Buffer")!.GetValue(pane) is TerminalBuffer buffer)
+                        Console.WriteLine(string.Join("\n", buffer.CaptureSnapshot().Lines.Select(l => l.Text)));
+                }
+            }
+            return result;
+        };
         using var view = new SkillLibraryView(controller, projectDirectory: project, commandHost: host);
         typeof(MainWindow).GetMethod("OpenSkillLibrary", flags)!.Invoke(window, new object[] { (Func<SkillLibraryView>)(() => view) });
         window.Show();
@@ -68,6 +85,10 @@ internal static partial class Program
                 install.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 WaitFor(() => (bool)typeof(SkillPackInstallDialog).GetField("done", flags)!.GetValue(dialog)!);
             }
+            var library = ((System.Collections.IList)typeof(MainWindow).GetField("_tabs", flags)!.GetValue(window)!).Cast<object>()
+                .Single(t => ReferenceEquals(t.GetType().GetProperty("InternalContent")!.GetValue(t), view));
+            typeof(MainWindow).GetMethod("ShowTab", flags)!.Invoke(window, [library]);
+            WaitFor(() => dialog.IsVisible);
             dialog.UpdateLayout();
             var bitmap = new RenderTargetBitmap((int)Math.Ceiling(dialog.ActualWidth), (int)Math.Ceiling(dialog.ActualHeight), 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(dialog); var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bitmap));

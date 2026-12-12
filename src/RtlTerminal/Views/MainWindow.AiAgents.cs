@@ -82,11 +82,15 @@ public partial class MainWindow
     private async Task<CommandResult> RunTerminalCommandAsync(CommandPlan plan, CancellationToken cancellation)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        using var script = await Task.Run(() => new TerminalCommandScript(plan), stop.Token);
+        TerminalCommandScript script;
+        try { script = await Task.Run(() => new TerminalCommandScript(plan), stop.Token); }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { return new(null, true); }
+        using var scriptLifetime = script;
         if (_windowClosed || stop.IsCancellationRequested) return new(null, true);
         var pane = CreatePane(TerminalProfile.PowerShell);
         var tab = new TerminalTab(pane) { CustomTitle = plan.Title, CommandCancellation = stop };
-        _tabs.Add(tab); ShowTab(tab);
+        _tabs.Add(tab);
+        if (plan.StartInBackground && _activeTab is not null) RebuildTabStrip(); else ShowTab(tab);
         var ready = new TaskCompletionSource<ConPtySession?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var ended = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         pane.CommandEnded = () => ended.TrySetResult(true);
@@ -142,7 +146,14 @@ public partial class MainWindow
         {
             tab.CommandCancellation = null;
             pane.CommandEnded = null;
-            if (!_windowClosed) RebuildTabStrip();
+            if (!_windowClosed && _tabs.Contains(tab))
+            {
+                if (plan.CloseOnVerifiedSuccess && tab.CommandVerified == true)
+                    CloseTabCore(tab, focusActiveView: false);
+                else if (plan.ActivateOnFailure && tab.CommandVerified != true && !cancellation.IsCancellationRequested)
+                    ShowTab(tab);
+                else RebuildTabStrip();
+            }
         }
     }
 }

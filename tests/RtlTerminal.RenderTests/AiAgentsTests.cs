@@ -113,6 +113,32 @@ internal static partial class Program
                     tab.GetType().GetProperty("CommandVerified")!.GetValue(tab) is not null)
                     throw new Exception("Doctor tabs must retain the real exit code without a verified-installation checkmark.");
             }
+            var commandTabs = (IList)typeof(MainWindow).GetField("_tabs", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!;
+            var activeField = typeof(MainWindow).GetField("_activeTab", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var foreground = activeField.GetValue(window);
+            var countBefore = commandTabs.Count;
+            var backgroundPlan = new CommandPlan(Guid.NewGuid(), AgentProcesses.PowerShell,
+                ["-NoProfile", "-Command", "Start-Sleep -Milliseconds 250; exit 0"], Path.GetTempPath(), "Windows", "Background installation", "test")
+            { Verify = _ => Task.FromResult(true), StartInBackground = true, CloseOnVerifiedSuccess = true, ActivateOnFailure = true };
+            using (var preCancelled = new CancellationTokenSource())
+            {
+                preCancelled.Cancel();
+                if (!Pump((Task<CommandResult>)run.Invoke(window, [backgroundPlan, preCancelled.Token])!).Cancelled || commandTabs.Count != countBefore)
+                    throw new Exception("Pre-cancelled installation created a tab or threw instead of returning cancellation.");
+            }
+            var background = (Task<CommandResult>)run.Invoke(window, [backgroundPlan, CancellationToken.None])!;
+            SkillsPump(() => commandTabs.Count > countBefore);
+            if (!ReferenceEquals(foreground, activeField.GetValue(window))) throw new Exception("Background installation stole tab selection.");
+            if (Pump(background).Verified != true || commandTabs.Count != countBefore || !ReferenceEquals(foreground, activeField.GetValue(window)))
+                throw new Exception("Verified background tab did not close or changed the selected tab.");
+            foreach (var failedVerification in new[] { false, true })
+            {
+                var failedPlan = backgroundPlan with { OperationId = Guid.NewGuid(),
+                    Arguments = ["-NoProfile", "-Command", "exit " + (failedVerification ? 0 : 7)], Verify = _ => Task.FromResult(false) };
+                var result = Pump((Task<CommandResult>)run.Invoke(window, [failedPlan, CancellationToken.None])!);
+                if (result.Verified != false || commandTabs.Count != ++countBefore || !ReferenceEquals(activeField.GetValue(window), commandTabs[countBefore - 1]))
+                    throw new Exception("A failed/unverified background installation did not retain and select its output tab.");
+            }
             using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(800));
             var longPlan = new CommandPlan(Guid.NewGuid(), AgentProcesses.PowerShell,
                 ["-NoProfile", "-Command", "Start-Sleep -Seconds 30"], Path.GetTempPath(), "Windows", "Cancel test", "test") { ResultDirectory = Path.GetFullPath("artifacts/ai-test-operations") };

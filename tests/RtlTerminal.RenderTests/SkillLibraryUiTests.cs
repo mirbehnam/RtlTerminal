@@ -66,6 +66,8 @@ internal static partial class Program
             }
             if (controller.Catalog!.Version == "0.7.0")
             {
+                if (!Equals(typeof(SkillLibraryView).GetField("sorting", flags)!.GetValue(view), SkillSort.MostForked))
+                    throw new Exception("The library should initially sort by most forks.");
                 typeof(SkillLibraryController).GetProperty("RepositoryStats", flags)!.SetValue(controller, SkillRepositoryStats.Validate(RepositoryStatsFixture()));
                 typeof(SkillLibraryView).GetMethod("Changed", flags)!.Invoke(view, null);
                 var sortingRequests = transport.Resolutions;

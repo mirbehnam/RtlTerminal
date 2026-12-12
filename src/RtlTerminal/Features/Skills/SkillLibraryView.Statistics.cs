@@ -8,7 +8,7 @@ namespace RtlTerminal.Skills;
 
 internal partial class SkillLibraryView
 {
-    private SkillSort sorting;
+    private SkillSort sorting = SkillSort.MostForked;
     private SkillRepositoryStats? renderedStats;
     private static readonly (SkillSort Sort, string Label)[] sortChoices = [
         (SkillSort.Relevance, "Recommended order"), (SkillSort.MostStars, "Most stars"), (SkillSort.MostForked, "Most forks"),

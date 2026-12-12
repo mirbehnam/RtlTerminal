@@ -34,7 +34,11 @@ internal partial class SkillLibraryView : UserControl, IDisposable
     {
         Interlocked.Increment(ref SkillActivity.Views);
         this.controller = controller ?? new(); this.openDoctor = openDoctor;
-        if (commandHost is not null) this.controller.CommandHost = (plan, ct) => Dispatcher.CheckAccess() ? commandHost(plan, ct) : Dispatcher.InvokeAsync(() => commandHost(plan, ct)).Task.Unwrap();
+        if (commandHost is not null) this.controller.CommandHost = (plan, ct) =>
+        {
+            var background = plan with { StartInBackground = true, CloseOnVerifiedSuccess = true, ActivateOnFailure = true };
+            return Dispatcher.CheckAccess() ? commandHost(background, ct) : Dispatcher.InvokeAsync(() => commandHost(background, ct)).Task.Unwrap();
+        };
         this.projectDirectory = projectDirectory;
         InitializeComponent(); Grid.SetRowSpan(toast, 4); Root.Children.Add(toast);
         AutomationProperties.SetLiveSetting(StatusText, AutomationLiveSetting.Polite);
@@ -197,7 +201,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         Toggle(filters, "Featured only", featuredOnly, value => featuredOnly = value);
         Toggle(filters, "Show deprecated", deprecated, value => deprecated = value);
         SortControl(filters);
-        filters.Children.Add(Action("Reset filters", () => { category = publisher = agent = compatibility = null; featuredOnly = deprecated = false; sorting = SkillSort.Relevance; query = ""; page = 0; Render(); return Task.CompletedTask; }));
+        filters.Children.Add(Action("Reset filters", () => { category = publisher = agent = compatibility = null; featuredOnly = deprecated = false; sorting = SkillSort.MostForked; query = ""; page = 0; Render(); return Task.CompletedTask; }));
         var results = new StackPanel(); Body.Children.Add(results);
         void Results()
         {
