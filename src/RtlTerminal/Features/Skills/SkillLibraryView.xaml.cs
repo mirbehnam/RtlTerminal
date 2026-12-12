@@ -26,6 +26,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
     private readonly Dictionary<string, bool> packBadgeStates = [];
     private readonly Dictionary<string, Task<bool>> packBadgeChecks = [];
     private SkillCatalog? renderedCatalog;
+    private long renderedPackStatusVersion;
     private SkillTarget[]? renderedTargets;
     private SkillInstallRecord[]? renderedInstalled;
     private readonly List<Button> mutationButtons = [];
@@ -40,13 +41,14 @@ internal partial class SkillLibraryView : UserControl, IDisposable
             return Dispatcher.CheckAccess() ? commandHost(background, ct) : Dispatcher.InvokeAsync(() => commandHost(background, ct)).Task.Unwrap();
         };
         this.projectDirectory = projectDirectory;
+        this.controller.MaintenanceProject = projectDirectory;
         InitializeComponent(); Grid.SetRowSpan(toast, 4); Root.Children.Add(toast);
         AutomationProperties.SetLiveSetting(StatusText, AutomationLiveSetting.Polite);
         AutomationProperties.SetLiveSetting(ErrorText, AutomationLiveSetting.Polite);
         this.controller.Changed += Changed; UiText.Changed += LanguageChanged;
         LanguageChanged(); Loaded += FirstLoaded;
     }
-    internal void SetProjectDirectory(string? directory) { projectDirectory = directory; Render(); }
+    internal void SetProjectDirectory(string? directory) { projectDirectory = directory; controller.MaintenanceProject = directory; Render(); }
     private async Task OpenDetailAsync(SkillEntry entry)
     {
         detail = entry; Render(); Scroll.ScrollToTop();
@@ -143,7 +145,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         if (controller.RepositoryStats is not null && controller.StatisticsError is not null)
             StatusText.Text += "  ·  " + UiText.Get("Showing cached repository statistics");
         foreach (var button in mutationButtons) button.IsEnabled = !controller.Mutating && (!controller.Busy || controller.CheckingStatistics);
-        if (catalog is null || !ReferenceEquals(renderedCatalog, catalog) || !ReferenceEquals(renderedInstalled, controller.Installed) || !ReferenceEquals(renderedTargets, controller.Targets) || !ReferenceEquals(renderedStats, controller.RepositoryStats)) Render();
+        if (catalog is null || renderedCatalog?.ContentId != catalog.ContentId || !ReferenceEquals(renderedInstalled, controller.Installed) || !ReferenceEquals(renderedTargets, controller.Targets) || !ReferenceEquals(renderedStats, controller.RepositoryStats) || renderedPackStatusVersion != controller.PackStatusVersion) Render();
     }
     private void Render()
     {
@@ -152,6 +154,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         {
             if (renderedCatalog?.ContentId != controller.Catalog?.ContentId) { detail = null; pack = null; }
             renderedCatalog = controller.Catalog; renderedInstalled = controller.Installed; renderedTargets = controller.Targets;
+            renderedPackStatusVersion = controller.PackStatusVersion;
             renderedStats = controller.RepositoryStats;
             Body.Children.Clear(); mutationButtons.Clear();
             foreach (var (name, button) in navigation)
@@ -337,7 +340,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         badge.Margin = new Thickness(10, 0, 0, 0);
         badge.VerticalAlignment = VerticalAlignment.Center;
         var badgeKey = PackBadgeKey(item, projectDirectory);
-        badge.Visibility = packBadgeStates.GetValueOrDefault(badgeKey) ? Visibility.Visible : Visibility.Collapsed;
+        badge.Visibility = controller.CachedPackInstalled(item, projectDirectory) ? Visibility.Visible : Visibility.Collapsed;
         badge.SetResourceReference(TextBlock.ForegroundProperty, "AiInstalledBadgeForegroundBrush");
         row.Children.Add(badge);
         _ = CheckPackBadgeAsync(item, badge, projectDirectory);
@@ -400,7 +403,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         catch (Exception ex) { Trace.TraceWarning("Pack badge: {0}", ex.GetType().Name); }
         finally { if (check?.IsCompleted == true && packBadgeChecks.GetValueOrDefault(requestKey) == check) packBadgeChecks.Remove(requestKey); }
     }
-    private string PackBadgeKey(JsonElement item, string? project) => controller.Catalog?.ContentId + "|" + project + "|" + item.Text("id");
+    private string PackBadgeKey(JsonElement item, string? project) => controller.PackStatusKey(item, project);
     private void RenderSources()
     {
         Body.Children.Add(Heading("Catalog Sources", UiText.Format("{0} active", controller.Catalog!.Sources.Count(s => s.Text("id") == "rtl-terminal-skills" && s.GetProperty("defaultEnabled").GetBoolean()))));

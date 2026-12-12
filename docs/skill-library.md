@@ -24,6 +24,36 @@ skill revision dates. Catalog updated does not claim that skill content changed.
 Discover and Packs initially use **Most forks** (descending, unknown last), and
 Reset filters restores that default. Other sort choices remain available.
 
+## Cached installed-pack badges and hourly refresh
+
+Verified Installed badges are persisted separately in
+`%LocalAppData%/RtlTerminal/Cache/AI/Skills/pack-status-cache.json`. Opening the
+library reads this small cache and the managed inventory asynchronously before
+displaying catalog cards, so known installed states appear without waiting for
+manifest hashing. Pack membership, relevant inventory records, scope/project and
+current agent destination paths form the cache identity. An unrelated skill install
+or unrelated catalog edit does not invalidate every pack badge. The cache holds at
+most 256 positive entries; new state replaces older fingerprints of the same pack
+and project. It is presentation data, never ownership or uninstall authorization.
+
+All packs are revalidated in the background on opening the library. Missing or
+modified installations remove their Installed cache entry and update visible badges;
+managed ownership records and user files remain intact. Access/temporary I/O errors
+do not establish absence and keep the last cached status. Duplicate badge checks
+are joined, with a five-minute in-session verification cache (shorter for errors),
+so search/navigation rerenders do not hash every file again. Verification remains
+bounded by the existing two-operation semaphore.
+
+While a Skill Library tab remains open, including when another tab is selected, one
+cancellation-aware loop requests catalog refresh every hour. Busy installation or
+refresh operations defer that maintenance to a later interval. Existing immutable
+download, single-flight, integrity checks, atomic cache and Last Known Good policies
+are reused. Changed snapshots replace old data only after validation; unchanged
+content reuses its index and card data. Repository-statistics freshness remains
+independent. Inventory and pack states are also rechecked at maintenance time.
+Closing the tab cancels its scheduled work. There is no initialization, cache read,
+timer or network activity from this feature in application startup.
+
 Statistics follow the [upstream consumer contract](https://github.com/mirbehnam/RtlTerminal-Skills/blob/main/docs/REPOSITORY-STATISTICS.md).
 The consumer resolves `data/repository-stats` through GitHub's small Git-reference
 endpoint, then downloads the data, schema and checksum file from that immutable

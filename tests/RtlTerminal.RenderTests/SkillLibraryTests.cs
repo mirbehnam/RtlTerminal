@@ -59,6 +59,7 @@ internal static partial class Program
         CheckSkillLibraryUi(CurrentSkillFixture());
         CheckSkillLibraryUi(ExpandedSkillFixture());
         await CheckRepositoryStatistics();
+        await CheckSkillMaintenance();
         await CheckProfilePlans();
         await CheckSkillPacks(catalog);
         await CheckScopedPackageProviders();
@@ -326,14 +327,15 @@ internal static partial class Program
     }
     private sealed class SkillFixtureTransport(SkillBundle fixture) : ISkillTransport
     {
+        internal SkillBundle CurrentFixture = fixture;
         internal int Resolutions, Requests; internal bool Fail; internal int Delay = 5;
         public async Task<SkillResponse> GetAsync(Uri uri, int maximumBytes, string? etag, string? modified, CancellationToken ct)
         {
             Interlocked.Increment(ref Requests); await Task.Delay(Delay, ct);
             if (Fail) throw new System.Net.Http.HttpRequestException("Offline fixture");
-            if (uri.Host == "api.github.com") { Interlocked.Increment(ref Resolutions); return new(JsonSerializer.SerializeToUtf8Bytes(new { @object = new { sha = fixture.Commit } })); }
+            if (uri.Host == "api.github.com") { Interlocked.Increment(ref Resolutions); return new(JsonSerializer.SerializeToUtf8Bytes(new { @object = new { sha = CurrentFixture.Commit } })); }
             var path = string.Join('/', uri.AbsolutePath.Split('/').Skip(4));
-            return new(path == "snapshot.json" ? fixture.Snapshot : fixture.Files[path]);
+            return new(path == "snapshot.json" ? CurrentFixture.Snapshot : CurrentFixture.Files[path]);
         }
     }
 }

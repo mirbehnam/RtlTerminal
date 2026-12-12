@@ -5,7 +5,7 @@ namespace RtlTerminal.Skills;
 
 internal sealed partial class SkillLibraryController
 {
-    internal async Task<bool> IsPackInstalledAsync(System.Text.Json.JsonElement pack, string? project)
+    private async Task<bool> VerifyPackInstalledAsync(System.Text.Json.JsonElement pack, string? project)
     {
         var catalog = Catalog;
         if (catalog is null || Installed.Length == 0) return false;
@@ -22,7 +22,7 @@ internal sealed partial class SkillLibraryController
                 foreach (var record in matches) await VerifyInstallationAsync(record!);
                 return true;
             }
-            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or InvalidOperationException) { return false; }
+            catch (Exception ex) when (ex is InvalidDataException or FileNotFoundException or DirectoryNotFoundException or InvalidOperationException) { return false; }
         }
         var ids = pack.Array("skills");
         foreach (var id in ids)

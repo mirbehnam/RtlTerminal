@@ -215,6 +215,22 @@ internal static partial class Program
                 if (!FindVisuals<TextBlock>(library).Any(t => t.Text.Contains("Installed") && t.Visibility == Visibility.Visible &&
                     t.Foreground == library.FindResource("AiInstalledBadgeForegroundBrush")))
                     throw new Exception("A verified pack badge disappeared while rechecking after render.");
+                var statusKey = badgeController.PackStatusKey(pack, null);
+                var diskStatus = new SkillPackStatusCache(store.PackStatusCachePath);
+                var readStatus = diskStatus.LoadAsync(default); SkillsPump(() => readStatus.IsCompleted); readStatus.GetAwaiter().GetResult();
+                if (!diskStatus.Installed(statusKey)) throw new Exception("Verified pack badge was not persisted.");
+                var record = badgeController.Installed.First();
+                var file = Path.Combine(record.Destination, "SKILL.md"); var originalBytes = File.ReadAllBytes(file);
+                try
+                {
+                    File.WriteAllText(file, "modified fixture skill");
+                    var invalid = badgeController.IsPackInstalledAsync(pack, null, force: true);
+                    SkillsPump(() => invalid.IsCompleted);
+                    if (invalid.GetAwaiter().GetResult()) throw new Exception("Modified pack remained verified.");
+                    readStatus = diskStatus.LoadAsync(default); SkillsPump(() => readStatus.IsCompleted); readStatus.GetAwaiter().GetResult();
+                    if (diskStatus.Installed(statusKey)) throw new Exception("Background verification retained stale installed status on disk.");
+                }
+                finally { File.WriteAllBytes(file, originalBytes); }
                 Console.WriteLine("PASS installed pack badge remains visible during asynchronous rerender verification");
             }
 

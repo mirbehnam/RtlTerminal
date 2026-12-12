@@ -15,6 +15,7 @@ internal sealed class SkillInstallService
     private readonly string home;
     private readonly string localData;
     private readonly ISkillTransport transport;
+    internal string PackStatusCachePath => Path.Combine(localData, "RtlTerminal", "Cache", "AI", "Skills", "pack-status-cache.json");
     private static readonly SemaphoreSlim mutations = new(1, 1);
     internal SkillInstallService(ISkillTransport transport, string? dataDirectory = null, string? home = null)
     {

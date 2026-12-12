@@ -47,10 +47,13 @@ internal sealed partial class SkillLibraryController : IDisposable
     private CancellationTokenSource? refreshWait;
     internal bool CanCancelRefresh => refreshWait is not null;
     internal DateTimeOffset? LastErrorAt { get; private set; }
-    internal SkillLibraryController(SkillCatalogService? service = null, SkillInstallService? installs = null, Func<string, CancellationToken, Task<bool>>? verifyAgent = null)
+    internal SkillLibraryController(SkillCatalogService? service = null, SkillInstallService? installs = null, Func<string, CancellationToken, Task<bool>>? verifyAgent = null,
+        Func<CancellationToken, Task>? waitForMaintenance = null)
     {
         catalog = service ?? SkillCatalogService.Shared; lease = catalog.Acquire();
         if (installs is null) { ownedTransport = new(); this.installs = new(ownedTransport); } else this.installs = installs;
+        packStatusCache = new(this.installs.PackStatusCachePath);
+        this.waitForMaintenance = waitForMaintenance ?? (ct => Task.Delay(TimeSpan.FromHours(1), ct));
         this.verifyAgent = verifyAgent ?? (async (id, ct) =>
         {
             var snapshot = AgentManager.Shared.MemorySnapshot.FirstOrDefault(s => s.Id == id && s.Environment == "Windows" && DateTimeOffset.UtcNow - s.Checked < TimeSpan.FromMinutes(5));
@@ -70,16 +73,20 @@ internal sealed partial class SkillLibraryController : IDisposable
         using var span = StartupPerformance.Measure("Skills.FirstOpen");
         try
         {
-            Catalog = await Task.Run(() => catalog.CachedAsync(Token), Token);
+            await Task.Run(() => packStatusCache.LoadAsync(Token), Token);
+            var cachedCatalog = await Task.Run(() => catalog.CachedAsync(Token), Token);
+            await ReadInstalledAsync();
             if (disposed) return;
+            Catalog = cachedCatalog;
             if (Catalog is not null) { Status = "Cached catalog"; Notify(); }
             RepositoryStats = await catalog.RepositoryStats.CachedAsync(Token); Notify();
-            await ReadInstalledAsync();
             if (Catalog is null || Catalog.NeedsAutomaticRefresh) await RefreshAsync(false);
             else { Notify(); await LoadRepositoryStatsAsync(false); }
+            await RevalidatePacksAsync(MaintenanceProject);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { Fail(ex); }
+        finally { if (!disposed) maintenance ??= MaintainLoopAsync(); }
     }
     internal Task RefreshAsync() => RefreshAsync(true);
     private async Task RefreshAsync(bool forceStatistics)
@@ -117,7 +124,7 @@ internal sealed partial class SkillLibraryController : IDisposable
     }
     internal async Task ReadInstalledAsync()
     {
-        try { var result = await Task.Run(() => installs.ReadAsync(Token), Token); if (!disposed) Installed = result; }
+        try { var result = await Task.Run(() => installs.ReadAsync(Token), Token); if (!disposed && InventoryIdentity(result) != InventoryIdentity(Installed)) Installed = result; }
         catch (OperationCanceledException) { }
         catch (Exception ex) { Fail(ex); }
         Notify();
