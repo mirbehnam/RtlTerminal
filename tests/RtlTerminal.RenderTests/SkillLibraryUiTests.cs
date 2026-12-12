@@ -91,6 +91,8 @@ internal static partial class Program
                 SkillsPump(() => (bool)typeof(SkillInstallDialog).GetField("requirementsReady", flags)!.GetValue(dialog)!);
                 CaptureDialog(dialog, "install-project-dialog");
                 if (FindVisuals<RadioButton>(dialog).Any(r => r.GroupName == "ProjectAgent")) throw new Exception("Project mode still selects individual agents.");
+                CheckInstallDialogBounds(dialog);
+                CaptureDialog(dialog, "install-short-work-area");
             }
             finally { dialog.Close(); }
             // Real WPF dialog and real coordinator, isolated probe and command-host fixtures.
@@ -156,6 +158,10 @@ internal static partial class Program
                 persianDialog.Show(); SkillsPump(() => (bool)typeof(SkillInstallDialog).GetField("requirementsReady", flags)!.GetValue(persianDialog)!);
                 if (persianDialog.FlowDirection != FlowDirection.RightToLeft || UiText.Get("Required tools").Contains('?')) throw new Exception("Missing dependency RTL localization.");
                 CaptureDialog(persianDialog, "install-persian");
+                CheckInstallDialogBounds(persianDialog);
+                AppTheme.Apply(AppThemeKind.Light);
+                CaptureDialog(persianDialog, "install-persian-short-light");
+                AppTheme.Apply(AppThemeKind.Dark);
             }
             finally { persianDialog.Close(); UiText.Select(UiLanguage.English, false); }
 
@@ -230,5 +236,50 @@ internal static partial class Program
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
         { var child = VisualTreeHelper.GetChild(root, i); if (child is T found) yield return found; foreach (var nested in FindVisuals<T>(child)) yield return nested; }
+    }
+
+    private static void CheckInstallDialogBounds(SkillInstallDialog dialog)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        foreach (var scale in new[] { 1.0, 1.25, 1.5, 2.0 })
+        {
+            var work = new Rect(-1280 * scale, -600 * scale, 1280 * scale, 600 * scale);
+            var fitted = WindowWorkArea.FitDialogBounds(new Rect(-400 * scale, -80 * scale, 520 * scale, 480 * scale), work);
+            if (!work.Contains(fitted)) throw new Exception("Dialog escaped a secondary monitor work area.");
+        }
+        var summary = (StackPanel)typeof(SkillInstallDialog).GetField("summary", flags)!.GetValue(dialog)!;
+        var status = (TextBlock)typeof(SkillInstallDialog).GetField("status", flags)!.GetValue(dialog)!;
+        var originalStatus = status.Text;
+        // Simulate content arriving after the initially small dialog was centered,
+        // then a long package-manager error on a short/high-DPI desktop.
+        dialog.Top = SystemParameters.WorkArea.Bottom - 100;
+        for (var i = 0; i < 40; i++) summary.Children.Add(new TextBlock { Text = "Verified installation destination " + i, Height = 24 });
+        dialog.UpdateLayout();
+        PumpLayout();
+        if (dialog.Top < SystemParameters.WorkArea.Top - 1 || dialog.Top + dialog.ActualHeight > SystemParameters.WorkArea.Bottom + 1)
+            throw new Exception("Async dialog growth left the window outside the desktop.");
+        dialog.SizeToContent = SizeToContent.Manual;
+        dialog.Height = 340;
+        status.Text = string.Join("\n", Enumerable.Repeat("A long dependency installation error requiring review.", 80));
+        dialog.UpdateLayout(); PumpLayout();
+        foreach (var name in new[] { "action", "close" })
+        {
+            var button = (Button)typeof(SkillInstallDialog).GetField(name, flags)!.GetValue(dialog)!;
+            var bounds = button.TransformToAncestor(dialog).TransformBounds(new Rect(button.RenderSize));
+            if (button.ActualHeight < 16 || bounds.Top < 0 || bounds.Left < 0 || bounds.Bottom > dialog.ActualHeight || bounds.Right > dialog.ActualWidth)
+                throw new Exception("Install/cancel footer was clipped on a short desktop.");
+        }
+        if (!FindVisuals<ScrollViewer>(dialog).Any(s => s.ScrollableHeight > 0))
+            throw new Exception("Long installation content did not become scrollable.");
+        status.Text = originalStatus;
+        dialog.UpdateLayout();
+        Console.WriteLine("PASS install dialog async growth, desktop containment, fixed action footer and long-error scrolling at 340 DIP height");
+
+        static void PumpLayout()
+        {
+            var frame = new DispatcherFrame();
+            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => frame.Continue = false));
+            Dispatcher.PushFrame(frame);
+        }
     }
 }

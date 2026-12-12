@@ -1,5 +1,7 @@
 # Skill Library local profiles
 
+- [x] Keep the asynchronous install dialog inside the current monitor work area. Verify fixed buttons and scrollable errors at 340 DIP height, including Persian RTL and Light theme.
+
 - [x] Compare the reference checkout, legacy snapshot and local schema, inspect the current registry and installation flow.
 - [x] Validate revision evidence and local restrictions before publishing a snapshot. Both real fixtures and a synthetic future release passed offline.
 - [x] Resolve local dependency IDs, distinguish project libraries and check exact npm release plans. Controlled installation and shared FFmpeg package tests passed. Browser provisioning and unreviewed CLIs remain manual.

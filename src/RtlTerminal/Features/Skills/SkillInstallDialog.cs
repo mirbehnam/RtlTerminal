@@ -46,7 +46,8 @@ internal sealed class SkillInstallDialog : Window
         this.controller = controller; this.entry = entry; this.project = project; this.uninstall = uninstall;
         catalogId = controller.Catalog?.ContentId;
         Title = UiText.Get(uninstall ? "Uninstall skill" : "Install skill"); Width = Math.Min(520, SystemParameters.WorkArea.Width - 40); SizeToContent = SizeToContent.Height;
-        MaxHeight = Math.Min(760, Math.Max(360, SystemParameters.WorkArea.Height - 60)); WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        MaxHeight = 760; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        WindowWorkArea.AttachDialog(this, 520, 760);
         WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true; ShowInTaskbar = false; Background = Brushes.Transparent;
         FlowDirection = UiText.Current == UiLanguage.English ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
         FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
@@ -93,7 +94,9 @@ internal sealed class SkillInstallDialog : Window
             body.Children.Add(Label("Skill scripts will not run. Only explicitly selected tools can be installed.", 11));
             if (entry.Integrity.Array("externalPathReferences").Length > 0) body.Children.Add(Label("References outside the skill root are not installed or executed", 11));
         }
-        status.TextWrapping = TextWrapping.Wrap; status.Margin = new Thickness(0, 10, 0, 10); footer.Children.Add(status);
+        status.TextWrapping = TextWrapping.Wrap; status.Margin = new Thickness(0, 10, 0, 10);
+        footer.Children.Add(new ScrollViewer { Content = status, MaxHeight = 72, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         progressBar.SetResourceReference(ForegroundProperty, "AccentBrush"); footer.Children.Add(progressBar);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 4, 0, 0) };
         action.Content = UiText.Get(uninstall ? "Uninstall" : "Install");
