@@ -50,12 +50,15 @@ internal sealed class SkillCatalogService : IDisposable
     private SkillCatalog? memory;
     private int readers;
     private bool clearing;
+    private readonly Lazy<SkillRepositoryStatsService> repositoryStats;
+    internal SkillRepositoryStatsService RepositoryStats => repositoryStats.Value;
     internal SkillCatalog? Memory => Volatile.Read(ref memory);
     internal SkillCatalogService(string? directory = null, ISkillTransport? transport = null)
     {
         Interlocked.Increment(ref SkillActivity.Services);
         this.directory = directory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RtlTerminal", "Cache", "AI", "Skills");
         this.transport = transport ?? new SkillHttpTransport();
+        repositoryStats = new(() => new SkillRepositoryStatsService(this.directory, this.transport));
     }
     internal IDisposable Acquire()
     {
@@ -68,7 +71,7 @@ internal sealed class SkillCatalogService : IDisposable
         public void Dispose()
         {
             if (Interlocked.Exchange(ref disposed, 1) != 0) return;
-            lock (owner.sync) { if (--owner.readers == 0) owner.refreshStop?.Cancel(); }
+            lock (owner.sync) { if (--owner.readers == 0) { owner.refreshStop?.Cancel(); if (owner.repositoryStats.IsValueCreated) owner.repositoryStats.Value.CancelRefresh(); } }
         }
     }
     internal Task<SkillCatalog?> CachedAsync(CancellationToken ct)
@@ -140,15 +143,16 @@ internal sealed class SkillCatalogService : IDisposable
             return refreshing.WaitAsync(ct);
         }
     }
-    internal void CancelIfSoleConsumer() { lock (sync) { if (readers <= 1) refreshStop?.Cancel(); } }
+    internal void CancelIfSoleConsumer() { lock (sync) { if (readers <= 1) { refreshStop?.Cancel(); if (repositoryStats.IsValueCreated) repositoryStats.Value.CancelRefresh(); } } }
     internal static Uri Raw(string commit, string path) => new($"https://raw.githubusercontent.com/mirbehnam/RtlTerminal-Skills/{commit}/{path}");
     private async Task<SkillCatalog> DownloadAsync(CancellationToken ct)
     {
         Interlocked.Increment(ref SkillActivity.Workers);
         using var timing = StartupPerformance.Measure("Skills.Refresh");
         var old = await CachedAsync(ct).ConfigureAwait(false);
-        var resolved = await transport.GetAsync(new("https://api.github.com/repos/mirbehnam/RtlTerminal-Skills/commits/main"), 256 * 1024, old?.Bundle.ETag, old?.Bundle.LastModified, ct).ConfigureAwait(false);
-        var commit = resolved.NotModified && old is not null ? old.Bundle.Commit : SkillJson.Parse(resolved.Bytes).Text("sha");
+        // The ref endpoint is bounded metadata; commit details can include megabytes of patches.
+        var resolved = await transport.GetAsync(new("https://api.github.com/repos/mirbehnam/RtlTerminal-Skills/git/ref/heads/main"), 64 * 1024, old?.Bundle.ETag, old?.Bundle.LastModified, ct).ConfigureAwait(false);
+        var commit = resolved.NotModified && old is not null ? old.Bundle.Commit : SkillJson.Parse(resolved.Bytes).GetProperty("object").Text("sha");
         SkillIntegrity.Require(SkillIntegrity.Commit(commit), "Catalog commit could not be resolved.");
         var now = DateTimeOffset.UtcNow;
         if (old is not null && old.Bundle.Commit == commit)
@@ -207,7 +211,7 @@ internal sealed class SkillCatalogService : IDisposable
         }
         finally { lock (sync) clearing = false; }
     }
-    public void Dispose() { shutdown.Cancel(); lock (sync) refreshStop?.Cancel(); if (transport is IDisposable d) d.Dispose(); }
+    public void Dispose() { shutdown.Cancel(); lock (sync) refreshStop?.Cancel(); if (repositoryStats.IsValueCreated) repositoryStats.Value.Dispose(); if (transport is IDisposable d) d.Dispose(); }
 }
 
 internal static class SkillStorage

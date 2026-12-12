@@ -31,6 +31,9 @@ internal static partial class Program
         Console.WriteLine($"PASS live immutable catalog {catalog.Version}, {catalog.Skills.Length} skills, {catalog.Packs.Length} packs, {catalog.Sources.Length} sources, commit {catalog.Bundle.Commit}; {watch.Elapsed.TotalMilliseconds:F1} ms");
         var requests = SkillActivity.NetworkRequests; await service.RefreshAsync(CancellationToken.None);
         Console.WriteLine($"PASS repeat refresh uses {SkillActivity.NetworkRequests - requests} request(s), cached bytes preserved");
+        var statistics = await service.RepositoryStats.RefreshAsync(catalog.Bundle.Commit, true, CancellationToken.None);
+        if (statistics is null) throw new Exception("Live repository statistics unavailable: " + service.RepositoryStats.Error);
+        Console.WriteLine($"PASS live repository statistics: {statistics.Repositories.Length} repositories, commit {statistics.Bundle.Commit}, seed={statistics.Bundle.Seed}");
         if (Environment.GetCommandLineArgs().Contains("--skill-install-live"))
         {
             var root = Path.Combine(Path.GetTempPath(), "rtl-skills-live-install-" + Guid.NewGuid().ToString("N"));
@@ -54,6 +57,8 @@ internal static partial class Program
         CheckSkillLibraryUi(fixture);
         CheckSkillLibraryUi(ProfileFixture());
         CheckSkillLibraryUi(CurrentSkillFixture());
+        CheckSkillLibraryUi(ExpandedSkillFixture());
+        await CheckRepositoryStatistics();
         await CheckProfilePlans();
         await CheckSkillPacks(catalog);
         await CheckScopedPackageProviders();
@@ -326,7 +331,7 @@ internal static partial class Program
         {
             Interlocked.Increment(ref Requests); await Task.Delay(Delay, ct);
             if (Fail) throw new System.Net.Http.HttpRequestException("Offline fixture");
-            if (uri.Host == "api.github.com") { Interlocked.Increment(ref Resolutions); return new(JsonSerializer.SerializeToUtf8Bytes(new { sha = fixture.Commit })); }
+            if (uri.Host == "api.github.com") { Interlocked.Increment(ref Resolutions); return new(JsonSerializer.SerializeToUtf8Bytes(new { @object = new { sha = fixture.Commit } })); }
             var path = string.Join('/', uri.AbsolutePath.Split('/').Skip(4));
             return new(path == "snapshot.json" ? fixture.Snapshot : fixture.Files[path]);
         }

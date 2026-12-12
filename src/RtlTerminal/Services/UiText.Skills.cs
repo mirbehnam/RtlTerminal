@@ -4,6 +4,22 @@ public sealed partial class UiText
 {
     private const string SkillTranslationData = """
 Install skill files only|فقط فایل‌های مهارت نصب شوند|تثبيت ملفات المهارة فقط
+Recommended order|ترتیب پیشنهادی|الترتيب المقترح
+Sort by|مرتب‌سازی بر اساس|ترتيب حسب
+Most stars|بیشترین ستاره|الأكثر نجوماً
+Most forks|بیشترین فورک|الأكثر تفريعاً
+Name A–Z|نام: صعودی|الاسم: تصاعدياً
+Name Z–A|نام: نزولی|الاسم: تنازلياً
+Recently added|تازه اضافه‌شده|أضيفت حديثاً
+Catalog updated|تاریخ به‌روزرسانی کاتالوگ|تاريخ تحديث الكتالوج
+Forks|فورک|تفريعات
+Stale|قدیمی|قديمة
+{0} distinct repositories|{0} مخزن مجزا|{0} مستودعات مستقلة
+Repository statistics unavailable|آمار مخزن در دسترس نیست|إحصاءات المستودع غير متاحة
+GitHub repository statistics, not individual skill ratings|آمار مخزن گیت‌هاب؛ نه امتیاز هر مهارت|إحصاءات مستودع GitHub وليست تقييمات المهارة
+Catalog statistics seed|آمار اولیهٔ همراه کاتالوگ|إحصاءات أولية من الكتالوج
+Showing cached repository statistics|آمار ذخیره‌شدهٔ مخزن نمایش داده می‌شود|عرض إحصاءات المستودع المحفوظة
+Repository counts are not ratings of individual skills. Unknown values sort last.|آمار مخزن امتیاز مهارت نیست. موارد نامشخص در انتها قرار می‌گیرند.|إحصاءات المستودع ليست تقييماً للمهارة. القيم المجهولة في النهاية.
 Skip tool installation. Runtime requirements remain visible.|نصب ابزارها رد می‌شود. پیش‌نیازهای اجرا همچنان نمایش داده می‌شوند.|يتم تجاوز تثبيت الأدوات وتظل متطلبات التشغيل ظاهرة.
 Required to run|برای اجرا لازم است|مطلوب للتشغيل
 Needs review|نیازمند بررسی|يحتاج مراجعة

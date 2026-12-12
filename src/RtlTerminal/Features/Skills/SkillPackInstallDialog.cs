@@ -53,6 +53,15 @@ internal sealed class SkillPackInstallDialog : Window
         root.Children.Add(scroll);
         var heading = Text(name, 19, true); heading.MouseLeftButtonDown += (_, e) => { if (e.ClickCount == 1) DragMove(); };
         body.Children.Add(heading);
+        if (controller.Catalog is { } catalog && controller.RepositoryStats is { } statistics &&
+            catalog.Packs.FirstOrDefault(p => p.Text("id") == packId) is { ValueKind: System.Text.Json.JsonValueKind.Object } pack)
+        {
+            var sources = statistics.ForPack(pack, catalog);
+            var repository = Text(sources.Length == 1 ? sources[0].FullName + "  ·  " + SkillStatisticsText.Counts(sources[0]) :
+                UiText.Format("{0} distinct repositories", sources.Length), 11);
+            repository.ToolTip = string.Join("\n", sources.Select(s => s.FullName + "  ·  " + SkillStatisticsText.Counts(s)));
+            body.Children.Add(repository);
+        }
         body.Children.Add(Text("Install this pack and its required tools", 12));
         var scopes = new UniformGrid { Columns = 2, Margin = new(0, 10, 0, 8) };
         global.Style = local.Style = SkillInstallDialog.ScopeStyle(); scopes.Children.Add(local); scopes.Children.Add(global);

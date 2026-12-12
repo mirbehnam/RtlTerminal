@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/mirbehnam/RtlTerminal-Skills/main/schemas/repository-stats.schema.json",
+  "title": "GitHub repository statistics",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "repositories"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "repositories": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/repository" }
+    }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$" },
+    "date": { "type": "string", "format": "date-time", "pattern": "Z$" },
+    "count": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+    "repository": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repositoryId", "fullName", "repositoryUrl", "aliases", "stars", "forks", "repositoryUpdatedAt", "repositoryPushedAt", "fetchedAt", "status", "freshness"],
+      "properties": {
+        "repositoryId": { "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 9007199254740991 }, { "type": "null" }] },
+        "fullName": { "$ref": "#/$defs/name" },
+        "repositoryUrl": { "type": "string", "pattern": "^https://github\\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+$" },
+        "aliases": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/name" } },
+        "stars": { "anyOf": [{ "$ref": "#/$defs/count" }, { "type": "null" }] },
+        "forks": { "anyOf": [{ "$ref": "#/$defs/count" }, { "type": "null" }] },
+        "repositoryUpdatedAt": { "anyOf": [{ "$ref": "#/$defs/date" }, { "type": "null" }] },
+        "repositoryPushedAt": { "anyOf": [{ "$ref": "#/$defs/date" }, { "type": "null" }] },
+        "fetchedAt": { "anyOf": [{ "$ref": "#/$defs/date" }, { "type": "null" }] },
+        "status": { "enum": ["available", "stale", "unavailable"] },
+        "freshness": { "enum": ["fresh", "stale", "unknown"] }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "unavailable" } } },
+          "then": { "properties": {
+            "repositoryId": { "type": "null" }, "stars": { "type": "null" }, "forks": { "type": "null" },
+            "repositoryUpdatedAt": { "type": "null" }, "repositoryPushedAt": { "type": "null" },
+            "fetchedAt": { "type": "null" }, "freshness": { "const": "unknown" }
+          }},
+          "else": { "properties": {
+            "repositoryId": { "type": "integer" }, "stars": { "type": "integer" },
+            "forks": { "type": "integer" }, "fetchedAt": { "type": "string" }
+          }}
+        },
+        {
+          "if": { "properties": { "status": { "const": "available" } } },
+          "then": { "properties": { "freshness": { "const": "fresh" } } }
+        },
+        {
+          "if": { "properties": { "status": { "const": "stale" } } },
+          "then": { "properties": { "freshness": { "const": "stale" } } }
+        }
+      ]
+    }
+  }
+}

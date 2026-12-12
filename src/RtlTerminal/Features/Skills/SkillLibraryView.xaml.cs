@@ -69,7 +69,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         var action = Action("Install pack", () => OpenPackDialogAsync(pack));
         AutomationProperties.SetAutomationId(action, "InstallPack-" + pack.Text("id"));
         action.SetResourceReference(ForegroundProperty, "AccentBrush");
-        action.IsEnabled = !controller.Mutating && !controller.Busy;
+        action.IsEnabled = !controller.Mutating && (!controller.Busy || controller.CheckingStatistics);
         mutationButtons.Add(action); return action;
     }
 
@@ -129,8 +129,10 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         var catalog = controller.Catalog;
         StatusText.Text = UiText.Get(controller.Status) + (catalog is null ? "" : "  ·  " + catalog.Version + "  ·  " + UiText.Get("Last checked") + " " + catalog.Bundle.LastChecked.ToLocalTime().ToString("g")) +
             (controller.Progress is null ? "" : "  ·  " + controller.Progress);
-        foreach (var button in mutationButtons) button.IsEnabled = !controller.Mutating && !controller.Busy;
-        if (catalog is null || !ReferenceEquals(renderedCatalog, catalog) || !ReferenceEquals(renderedInstalled, controller.Installed) || !ReferenceEquals(renderedTargets, controller.Targets)) Render();
+        if (controller.RepositoryStats is not null && controller.StatisticsError is not null)
+            StatusText.Text += "  ·  " + UiText.Get("Showing cached repository statistics");
+        foreach (var button in mutationButtons) button.IsEnabled = !controller.Mutating && (!controller.Busy || controller.CheckingStatistics);
+        if (catalog is null || !ReferenceEquals(renderedCatalog, catalog) || !ReferenceEquals(renderedInstalled, controller.Installed) || !ReferenceEquals(renderedTargets, controller.Targets) || !ReferenceEquals(renderedStats, controller.RepositoryStats)) Render();
     }
     private void Render()
     {
@@ -139,6 +141,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         {
             if (renderedCatalog?.ContentId != controller.Catalog?.ContentId) { detail = null; pack = null; }
             renderedCatalog = controller.Catalog; renderedInstalled = controller.Installed; renderedTargets = controller.Targets;
+            renderedStats = controller.RepositoryStats;
             Body.Children.Clear(); mutationButtons.Clear();
             foreach (var (name, button) in navigation)
             { button.SetResourceReference(ForegroundProperty, section == name ? "AccentBrush" : "MutedForegroundBrush"); button.SetResourceReference(BorderBrushProperty, "AccentBrush"); button.FontWeight = section == name ? FontWeights.SemiBold : FontWeights.Normal; button.BorderThickness = new Thickness(0, 0, 0, section == name ? 2 : 0); }
@@ -186,13 +189,14 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         Filter(filters, compatibility ?? "Any compatibility", new[] { "compatible", "verified", "incompatible", "unknown" }.Select(s => (s, s)), compatibility, value => compatibility = value);
         Toggle(filters, "Featured only", featuredOnly, value => featuredOnly = value);
         Toggle(filters, "Show deprecated", deprecated, value => deprecated = value);
-        filters.Children.Add(Action("Reset filters", () => { category = publisher = agent = compatibility = null; featuredOnly = deprecated = false; query = ""; page = 0; Render(); return Task.CompletedTask; }));
+        SortControl(filters);
+        filters.Children.Add(Action("Reset filters", () => { category = publisher = agent = compatibility = null; featuredOnly = deprecated = false; sorting = SkillSort.Relevance; query = ""; page = 0; Render(); return Task.CompletedTask; }));
         var results = new StackPanel(); Body.Children.Add(results);
         void Results()
         {
             results.Children.Clear();
             using var span = StartupPerformance.Measure("Skills.LocalSearch");
-            var all = controller.Catalog.Search(query, category, publisher, agent, compatibility, featuredOnly, deprecated).ToArray();
+            var all = SkillOrdering.Apply(controller.Catalog.Search(query, category, publisher, agent, compatibility, featuredOnly, deprecated), sorting, controller.RepositoryStats).ToArray();
             if (query == "" && category is null && publisher is null && agent is null && compatibility is null && !featuredOnly && !deprecated)
             {
                 if (controller.Catalog.Packs.Length > 0)
@@ -205,7 +209,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
                     DockPanel.SetDock(more, Dock.Right); packHeader.Children.Add(more);
                     packHeader.Children.Add(Heading("Skill Packs")); results.Children.Add(packHeader);
                     var packs = new AdaptiveSkillPanel();
-                    foreach (var item in controller.Catalog.Packs.Take(8)) packs.Children.Add(PackCard(item));
+                    foreach (var item in OrderedPacks().Take(8)) packs.Children.Add(PackCard(item));
                     var packShelf = HorizontalShelf(packs, horizontalWheel: true);
                     AutomationProperties.SetAutomationId(packShelf, "SkillPacksShelf"); results.Children.Add(packShelf);
                 }
@@ -276,7 +280,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         var grid = new AdaptiveSkillPanel();
         foreach (var entry in entries)
         {
-            var content = new Grid { Height = 154 };
+            var content = new Grid { Height = 174 };
             content.RowDefinitions.Add(new() { Height = GridLength.Auto }); content.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) }); content.RowDefinitions.Add(new() { Height = GridLength.Auto });
             var top = new DockPanel(); var icon = new System.Windows.Shapes.Path { Data = Geometry.Parse("M2,2 L14,2 14,17 2,17 Z M5,6 L11,6 M5,10 L11,10"), StrokeThickness = 1.4, Width = 16, Height = 18, Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 7, 0) };
             icon.SetResourceReference(System.Windows.Shapes.Path.StrokeProperty, "AccentBrush"); top.Children.Add(icon);
@@ -294,6 +298,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
             var text = new StackPanel { Margin = new Thickness(0, 6, 0, 5) }; Grid.SetRow(text, 1);
             var name = Text(entry.DisplayName, 15, true, literal: true); name.TextTrimming = TextTrimming.CharacterEllipsis; name.MaxHeight = 40; text.Children.Add(name);
             text.Children.Add(Text(entry.Publisher, 11, literal: true));
+            if (RepositoryLine(entry) is { } repositoryLine) text.Children.Add(repositoryLine);
             var description = Text(entry.Description, 12, literal: true); description.Margin = new Thickness(0, 4, 0, 0); description.MaxHeight = 33; description.TextTrimming = TextTrimming.CharacterEllipsis; description.ToolTip = entry.Description; text.Children.Add(description); content.Children.Add(text);
             var bottom = new DockPanel(); Grid.SetRow(bottom, 2);
             var details = Action("Details", () => OpenDetailAsync(entry)); DockPanel.SetDock(details, Dock.Right); bottom.Children.Add(details);
@@ -334,12 +339,15 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         {
             Body.Children.Add(Action("Back to packs", () => { pack = null; Render(); return Task.CompletedTask; }));
             Body.Children.Add(PackTitle(selected, 19)); Body.Children.Add(Text(selected.Text("description"), 14, literal: true));
+            PackRepositoryLines(Body, selected, details: true);
             Body.Children.Add(InstallPackAction(selected));
             Body.Children.Add(Text(selected.Text("audience") + "\n" + selected.Text("notes"), 12, literal: true));
             Body.Children.Add(SkillGrid(selected.Array("skills").Select(id => controller.Catalog!.Skills.Single(s => s.Id == id.GetString())))); return;
         }
-        Body.Children.Add(Heading("Skill Packs")); var grid = new AdaptiveSkillPanel();
-        foreach (var item in controller.Catalog!.Packs)
+        Body.Children.Add(Heading("Skill Packs"));
+        var sortHost = new WrapPanel(); SortControl(sortHost, packs: true); Body.Children.Add(sortHost);
+        var grid = new AdaptiveSkillPanel();
+        foreach (var item in OrderedPacks())
         {
             grid.Children.Add(PackCard(item));
         }
@@ -354,6 +362,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         description.MaxHeight = 34; description.TextTrimming = TextTrimming.CharacterEllipsis;
         description.ToolTip = item.Text("description"); panel.Children.Add(description);
         panel.Children.Add(Text(UiText.Format("{0} skills", item.Array("skills").Length), 11, literal: true));
+        PackRepositoryLines(panel, item);
         var actions = new WrapPanel(); actions.Children.Add(InstallPackAction(item));
         actions.Children.Add(Action("View pack", () => { section = "Packs"; pack = item; Render(); Scroll.ScrollToTop(); return Task.CompletedTask; }));
         panel.Children.Add(actions); return Card(panel);
@@ -407,16 +416,23 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         var records = controller.Installed.AsEnumerable();
         var filters = new WrapPanel();
         Filter(filters, agent ?? "All agents", AgentCatalog.All.Select(a => (a.Id, a.Name)), agent, value => agent = value);
+        SortControl(filters);
         filters.Children.Add(Action("Refresh", controller.ReadInstalledAsync)); Body.Children.Add(filters);
         if (agent is not null) records = records.Where(r => r.AgentId == agent);
         if (section == "Updates") records = records.Where(r => controller.Catalog is { } c && SkillInstallService.RevisionState(r, c) != "Current catalog revision");
         var items = records.ToArray();
         if (items.Length == 0)
         { Body.Children.Add(Text(section == "Updates" ? "No catalog revision changes" : "No managed skills yet", 19, true)); Body.Children.Add(Action("Browse Skills", () => SelectAsync("Discover"))); }
-        foreach (var group in items.GroupBy(r => (r.SkillId, r.SourceIdentity)))
+        var ranks = controller.Catalog is { } rankCatalog ? SkillOrdering.Apply(rankCatalog.Search("", deprecated: true), sorting, controller.RepositoryStats)
+            .Select((s, index) => (s.Id, index)).ToDictionary(x => x.Id, x => x.index) : [];
+        var groups = items.GroupBy(r => (r.SkillId, r.SourceIdentity)).AsEnumerable();
+        if (sorting != SkillSort.Relevance) groups = groups.OrderBy(g => ranks.GetValueOrDefault(g.Key.SkillId, int.MaxValue)).ThenBy(g => g.Key.SkillId, StringComparer.Ordinal);
+        foreach (var group in groups)
         {
             var record = group.First(); var panel = new StackPanel();
             panel.Children.Add(Text(record.Name, 18, true, literal: true)); panel.Children.Add(Text(record.Publisher, 12, literal: true));
+            if (controller.Catalog?.Skills.FirstOrDefault(e => e.Id == record.SkillId && e.SourceIdentity == record.SourceIdentity) is { } statsEntry && RepositoryLine(statsEntry) is { } statsLine)
+                panel.Children.Add(statsLine);
             if (controller.Catalog?.Skills.FirstOrDefault(e => e.Id == record.SkillId && e.SourceIdentity == record.SourceIdentity) is { } catalogEntry)
                 foreach (var scope in group.GroupBy(r => (r.Scope, r.ProjectDirectory)))
                 {
@@ -475,6 +491,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
     {
         Body.Children.Add(Action("Back", () => { detail = null; Render(); return Task.CompletedTask; }));
         Body.Children.Add(Heading(entry.DisplayName)); Body.Children.Add(Text(entry.Publisher + "  ·  " + CategoryName(entry.Category) + "  ·  " + UiText.Get(entry.Status), 13, literal: true));
+        if (RepositoryLine(entry, details: true) is { } repositoryLine) Body.Children.Add(repositoryLine);
         Body.Children.Add(Text(entry.Description, 15, literal: true));
         Body.Children.Add(Text(string.Join("   ", entry.Data.Array("tags").Select(t => t.GetString())), 12, literal: true));
         var links = new WrapPanel { Margin = new Thickness(0, 10, 0, 10) };

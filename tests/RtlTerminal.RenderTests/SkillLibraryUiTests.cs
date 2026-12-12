@@ -64,6 +64,21 @@ internal static partial class Program
                 bitmap.Render(root); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
                 using var stream = File.Create(Path.Combine(output, name + ".png")); encoder.Save(stream);
             }
+            if (controller.Catalog!.Version == "0.7.0")
+            {
+                typeof(SkillLibraryController).GetProperty("RepositoryStats", flags)!.SetValue(controller, SkillRepositoryStats.Validate(RepositoryStatsFixture()));
+                typeof(SkillLibraryView).GetMethod("Changed", flags)!.Invoke(view, null);
+                var sortingRequests = transport.Resolutions;
+                var sort = FindVisuals<Button>(view).Single(b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == "SkillSort");
+                sort.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                SkillsPump(() => sort.ContextMenu is not null && sort.ContextMenu.IsOpen);
+                var stars = sort.ContextMenu.Items.OfType<MenuItem>().Single(m => Equals(m.Header, "Most stars"));
+                stars.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); sort.ContextMenu.IsOpen = false;
+                if (!Equals(typeof(SkillLibraryView).GetField("sorting", flags)!.GetValue(view), SkillSort.MostStars) || sortingRequests != transport.Resolutions)
+                    throw new Exception("Sort menu failed or triggered network activity.");
+                if (!FindVisuals<TextBlock>(view).Any(t => t.Text.Contains("★ ") && t.Text.Contains("Forks")))
+                    throw new Exception("Repository statistics missing from actual skill cards.");
+            }
             Capture("discover-dark");
             if (controller.Catalog!.Packs.Length > 0 && !FindVisuals<TextBlock>(view).Any(t => t.Text == "Skill Packs"))
                 throw new Exception("Discover omitted the native pack shelf.");
@@ -215,6 +230,16 @@ internal static partial class Program
             {
                 var task = (Task)typeof(SkillLibraryView).GetMethod("SelectAsync", flags)!.Invoke(view, [section])!;
                 SkillsPump(() => task.IsCompleted); task.GetAwaiter().GetResult(); Capture(section.ToLowerInvariant() + "-dark");
+                if (section == "Packs" && controller.Catalog!.Version == "0.7.0")
+                {
+                    var independent = controller.Catalog.Packs.Single(p => p.Text("id") == "ui-ux-pro-max");
+                    typeof(SkillLibraryView).GetField("pack", flags)!.SetValue(view, independent);
+                    typeof(SkillLibraryView).GetMethod("Render", flags, Type.EmptyTypes)!.Invoke(view, null);
+                    if (!FindVisuals<TextBlock>(view).Any(t => t.Text.StartsWith("nextlevelbuilder/ui-ux-pro-max-skill") && t.Text.Contains("★")))
+                        throw new Exception("Independent pack details omitted its own repository statistics.");
+                    Capture("independent-pack-dark");
+                    typeof(SkillLibraryView).GetField("pack", flags)!.SetValue(view, null);
+                }
             }
             var discover = (Task)typeof(SkillLibraryView).GetMethod("SelectAsync", flags)!.Invoke(view, ["Discover"])!; SkillsPump(() => discover.IsCompleted);
             AppTheme.Apply(AppThemeKind.Light); Capture("discover-light");

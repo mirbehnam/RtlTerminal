@@ -15,6 +15,8 @@ internal sealed partial class SkillLibraryController : IDisposable
     internal TerminalCommandHost? CommandHost { get; set; }
     internal void SetDownloadProgress(IProgress<Downloads.DownloadProgress>? progress) { if (ownedTransport is not null) ownedTransport.Progress = progress; }
     internal SkillCatalog? Catalog { get; private set; }
+    internal SkillRepositoryStats? RepositoryStats { get; private set; }
+    internal string? StatisticsError => catalog.RepositoryStats.Error;
     internal SkillInstallRecord[] Installed { get; private set; } = [];
     internal SkillTarget[] Targets { get; private set; } = [];
     internal SkillTarget[] UniversalTargets(SkillEntry entry, string? project) => installs.UniversalTargets(entry, project);
@@ -35,6 +37,7 @@ internal sealed partial class SkillLibraryController : IDisposable
     private bool checkingAgents;
     private readonly SkillRequirementService requirements = new();
     internal bool Busy { get; private set; }
+    internal bool CheckingStatistics { get; private set; }
     internal bool Mutating { get; private set; }
     internal string Status { get; private set; } = "Loading skill catalog...";
     internal string? Error { get; private set; }
@@ -70,14 +73,16 @@ internal sealed partial class SkillLibraryController : IDisposable
             Catalog = await Task.Run(() => catalog.CachedAsync(Token), Token);
             if (disposed) return;
             if (Catalog is not null) { Status = "Cached catalog"; Notify(); }
+            RepositoryStats = await catalog.RepositoryStats.CachedAsync(Token); Notify();
             await ReadInstalledAsync();
-            if (Catalog is null || Catalog.NeedsAutomaticRefresh) await RefreshAsync();
-            else Notify();
+            if (Catalog is null || Catalog.NeedsAutomaticRefresh) await RefreshAsync(false);
+            else { Notify(); await LoadRepositoryStatsAsync(false); }
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { Fail(ex); }
     }
-    internal async Task RefreshAsync()
+    internal Task RefreshAsync() => RefreshAsync(true);
+    private async Task RefreshAsync(bool forceStatistics)
     {
         if (Busy || disposed) return; Busy = true; Error = null;
         using var waiting = CancellationTokenSource.CreateLinkedTokenSource(Token); refreshWait = waiting; Notify();
@@ -88,6 +93,8 @@ internal sealed partial class SkillLibraryController : IDisposable
             {
                 if (Catalog?.ContentId != result.ContentId) { Requirements.Clear(); requirementCache.Clear(); }
                 Catalog = result; Status = "Catalog verified";
+                Notify();
+                await LoadRepositoryStatsAsync(forceStatistics);
             }
         }
         catch (OperationCanceledException) { if (!disposed) Status = "Cancelled"; }
@@ -95,6 +102,19 @@ internal sealed partial class SkillLibraryController : IDisposable
         finally { refreshWait = null; Busy = false; Notify(); }
     }
     internal void CancelRefresh() { refreshWait?.Cancel(); catalog.CancelIfSoleConsumer(); }
+    private async Task LoadRepositoryStatsAsync(bool force)
+    {
+        if (Catalog is null || disposed) return;
+        CheckingStatistics = true; Notify();
+        try
+        {
+            var result = await catalog.RepositoryStats.RefreshAsync(Catalog.Bundle.Commit, force, refreshWait?.Token ?? Token);
+            if (!disposed) RepositoryStats = result;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Skills statistics boundary: {0}", ex.GetType().Name); }
+        finally { CheckingStatistics = false; Notify(); }
+    }
     internal async Task ReadInstalledAsync()
     {
         try { var result = await Task.Run(() => installs.ReadAsync(Token), Token); if (!disposed) Installed = result; }
