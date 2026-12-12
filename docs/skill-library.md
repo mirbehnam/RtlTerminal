@@ -3,7 +3,9 @@
 Discover opens with compact horizontal Skill Packs and Featured shelves, with
 installation and details actions on pack cards. Search
 and filters still operate locally across the catalog. Scroll normally for the page
-or Shift+wheel for a shelf. No additional startup or network work is introduced.
+or Shift+wheel for a Featured shelf. The pack row scrolls horizontally with the
+ordinary mouse wheel and its scrollbar. **More** opens the complete Packs page.
+No additional startup or network work is introduced.
 
 Agent Browser detection reuses its official `~/.agent-browser/browsers/chrome-*`
 cache rather than assuming a fresh browser download is needed. It also respects the

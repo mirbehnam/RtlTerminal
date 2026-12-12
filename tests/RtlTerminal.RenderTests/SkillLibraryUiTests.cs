@@ -67,6 +67,21 @@ internal static partial class Program
             Capture("discover-dark");
             if (controller.Catalog!.Packs.Length > 0 && !FindVisuals<TextBlock>(view).Any(t => t.Text == "Skill Packs"))
                 throw new Exception("Discover omitted the native pack shelf.");
+            var shelf = FindVisuals<ScrollViewer>(view).Single(s => System.Windows.Automation.AutomationProperties.GetAutomationId(s) == "SkillPacksShelf");
+            if (shelf.ScrollableWidth > 0)
+            {
+                var wheel = new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount, -120)
+                    { RoutedEvent = UIElement.PreviewMouseWheelEvent };
+                shelf.RaiseEvent(wheel);
+                SkillsPump(() => shelf.HorizontalOffset > 0);
+                if (!wheel.Handled) throw new Exception("Pack shelf did not handle ordinary horizontal wheel scrolling.");
+                shelf.ScrollToHorizontalOffset(0);
+            }
+            var packsMore = FindVisuals<Button>(view).Single(b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == "SkillPacksMore");
+            packsMore.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            SkillsPump(() => Equals(typeof(SkillLibraryView).GetField("section", flags)!.GetValue(view), "Packs"));
+            var returnToDiscover = (Task)typeof(SkillLibraryView).GetMethod("SelectAsync", flags)!.Invoke(view, ["Discover"])!;
+            SkillsPump(() => returnToDiscover.IsCompleted);
             if (controller.Catalog!.Version == "0.3.1") CheckSkillPackUi(controller.Catalog, view.Resources, window);
             var project = Path.Combine(directory, "project"); Directory.CreateDirectory(project);
             var targetRegistry = new SkillInstallService(transport, Path.Combine(directory, "data"), Path.Combine(directory, "home"));

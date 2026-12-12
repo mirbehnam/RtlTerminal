@@ -197,10 +197,16 @@ internal partial class SkillLibraryView : UserControl, IDisposable
             {
                 if (controller.Catalog.Packs.Length > 0)
                 {
-                    results.Children.Add(Heading("Skill Packs"));
+                    var packHeader = new DockPanel();
+                    var more = Action("More", () => SelectAsync("Packs"));
+                    more.HorizontalAlignment = HorizontalAlignment.Right;
+                    AutomationProperties.SetAutomationId(more, "SkillPacksMore");
+                    DockPanel.SetDock(more, Dock.Right); packHeader.Children.Add(more);
+                    packHeader.Children.Add(Heading("Skill Packs")); results.Children.Add(packHeader);
                     var packs = new AdaptiveSkillPanel();
                     foreach (var item in controller.Catalog.Packs.Take(8)) packs.Children.Add(PackCard(item));
-                    results.Children.Add(HorizontalShelf(packs));
+                    var packShelf = HorizontalShelf(packs, horizontalWheel: true);
+                    AutomationProperties.SetAutomationId(packShelf, "SkillPacksShelf"); results.Children.Add(packShelf);
                 }
                 results.Children.Add(Heading("Featured Skills")); results.Children.Add(SkillShelf(all.Where(s => s.Featured).Take(8)));
             }
@@ -244,7 +250,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
     {
         return HorizontalShelf(SkillGrid(entries));
     }
-    private ScrollViewer HorizontalShelf(Panel cards)
+    private ScrollViewer HorizontalShelf(Panel cards, bool horizontalWheel = false)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         while (cards.Children.Count > 0)
@@ -252,12 +258,12 @@ internal partial class SkillLibraryView : UserControl, IDisposable
             var card = (FrameworkElement)cards.Children[0]; cards.Children.RemoveAt(0);
             card.Width = 280; row.Children.Add(card);
         }
-        var shelf = new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+        var shelf = new ScrollViewer { Content = row, HorizontalScrollBarVisibility = horizontalWheel ? ScrollBarVisibility.Visible : ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(0, 0, 0, 8),
             FlowDirection = FlowDirection };
         shelf.PreviewMouseWheel += (_, e) =>
         {
-            if ((System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift) != 0)
+            if ((horizontalWheel && shelf.ScrollableWidth > 0) || (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift) != 0)
                 shelf.ScrollToHorizontalOffset(shelf.HorizontalOffset - e.Delta);
             else Scroll.ScrollToVerticalOffset(Scroll.VerticalOffset - e.Delta);
             e.Handled = true;
