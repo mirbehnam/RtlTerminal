@@ -7,8 +7,9 @@
   <Style TargetType="Button">
    <Setter Property="Background" Value="{DynamicResource ToolbarBrush}"/>
    <Setter Property="Foreground" Value="{DynamicResource ChromeForegroundBrush}"/>
-   <Setter Property="Padding" Value="12,7"/><Setter Property="Margin" Value="0,0,6,0"/>
-   <Setter Property="MinHeight" Value="32"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Padding" Value="10,5"/><Setter Property="Margin" Value="0,0,6,0"/>
+   <Setter Property="FontSize" Value="12"/>
+   <Setter Property="MinHeight" Value="28"/><Setter Property="Cursor" Value="Hand"/>
    <Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ToolbarBorderBrush}"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
     <Border x:Name="Surface" CornerRadius="5" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
@@ -42,7 +43,7 @@
    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
    <StackPanel><DockPanel>
     <Path Data="M2,2 L10,2 10,18 2,18 Z M13,2 L21,2 21,18 13,18 Z M5,6 L8,6 M16,6 L19,6" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" Width="23" Height="22" Stretch="Uniform" Margin="0,0,10,0"/>
-    <TextBlock Text="{local:UiText Key='Skill Library'}" FontSize="25" FontWeight="SemiBold" TextWrapping="Wrap"/>
+    <TextBlock Text="{local:UiText Key='Skill Library'}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
    </DockPanel><TextBlock Text="{local:UiText Key='Discover and manage AI agent skills'}" TextWrapping="Wrap" Foreground="{DynamicResource MutedForegroundBrush}" Margin="0,5,12,0"/></StackPanel>
    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
     <Button x:Name="RefreshButton" Content="{local:UiText Key='Refresh Catalog'}" Click="Refresh_Click" ToolTip="{local:UiText Key='Fetch and verify the native catalog'}"/>

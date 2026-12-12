@@ -65,6 +65,8 @@ internal static partial class Program
                 using var stream = File.Create(Path.Combine(output, name + ".png")); encoder.Save(stream);
             }
             Capture("discover-dark");
+            if (controller.Catalog!.Packs.Length > 0 && !FindVisuals<TextBlock>(view).Any(t => t.Text == "Skill Packs"))
+                throw new Exception("Discover omitted the native pack shelf.");
             if (controller.Catalog!.Version == "0.3.1") CheckSkillPackUi(controller.Catalog, view.Resources, window);
             var project = Path.Combine(directory, "project"); Directory.CreateDirectory(project);
             var targetRegistry = new SkillInstallService(transport, Path.Combine(directory, "data"), Path.Combine(directory, "home"));

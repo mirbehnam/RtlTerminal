@@ -1,5 +1,19 @@
 # Skill Library — Phase 1
 
+Discover opens with compact horizontal Skill Packs and Featured shelves, with
+installation and details actions on pack cards. Search
+and filters still operate locally across the catalog. Scroll normally for the page
+or Shift+wheel for a shelf. No additional startup or network work is introduced.
+
+Agent Browser detection reuses its official `~/.agent-browser/browsers/chrome-*`
+cache rather than assuming a fresh browser download is needed. It also respects the
+user's `AGENT_BROWSER_EXECUTABLE_PATH` override from the [official configuration](https://agent-browser.dev/configuration).
+Browser Quality
+was installed through the real WPF Skill Library on Windows, reusing Agent Browser
+0.45.0 and Chromium 159.0.8154.59. One missing skill installation completed and two
+were already installed. This verifies installation, not agent runtime compatibility
+or the unavailable managed Free Local execution boundary.
+
 Pack previews disclose unmanaged folders that need replacement. After confirmation,
 the previous folder is moved into a uniquely named backup beneath the agent root's
 sibling `.rtl-skill-backups` directory. Verified new content is staged first. The

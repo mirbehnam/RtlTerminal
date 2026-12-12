@@ -194,7 +194,16 @@ internal partial class SkillLibraryView : UserControl, IDisposable
             using var span = StartupPerformance.Measure("Skills.LocalSearch");
             var all = controller.Catalog.Search(query, category, publisher, agent, compatibility, featuredOnly, deprecated).ToArray();
             if (query == "" && category is null && publisher is null && agent is null && compatibility is null && !featuredOnly && !deprecated)
-            { results.Children.Add(Heading("Featured Skills")); results.Children.Add(SkillGrid(all.Where(s => s.Featured).Take(8))); }
+            {
+                if (controller.Catalog.Packs.Length > 0)
+                {
+                    results.Children.Add(Heading("Skill Packs"));
+                    var packs = new AdaptiveSkillPanel();
+                    foreach (var item in controller.Catalog.Packs.Take(8)) packs.Children.Add(PackCard(item));
+                    results.Children.Add(HorizontalShelf(packs));
+                }
+                results.Children.Add(Heading("Featured Skills")); results.Children.Add(SkillShelf(all.Where(s => s.Featured).Take(8)));
+            }
             results.Children.Add(Heading(query.Length == 0 ? "All Skills" : "Search results", all.Length.ToString()));
             if (all.Length == 0) results.Children.Add(Text("No skills match your filters", 15));
             results.Children.Add(SkillGrid(all.Skip(page * 24).Take(24)));
@@ -231,12 +240,36 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         box.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush");
         box.Click += (_, _) => { set(box.IsChecked == true); page = 0; Render(); }; host.Children.Add(box);
     }
+    private ScrollViewer SkillShelf(IEnumerable<SkillEntry> entries)
+    {
+        return HorizontalShelf(SkillGrid(entries));
+    }
+    private ScrollViewer HorizontalShelf(Panel cards)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        while (cards.Children.Count > 0)
+        {
+            var card = (FrameworkElement)cards.Children[0]; cards.Children.RemoveAt(0);
+            card.Width = 280; row.Children.Add(card);
+        }
+        var shelf = new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(0, 0, 0, 8),
+            FlowDirection = FlowDirection };
+        shelf.PreviewMouseWheel += (_, e) =>
+        {
+            if ((System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift) != 0)
+                shelf.ScrollToHorizontalOffset(shelf.HorizontalOffset - e.Delta);
+            else Scroll.ScrollToVerticalOffset(Scroll.VerticalOffset - e.Delta);
+            e.Handled = true;
+        };
+        return shelf;
+    }
     private AdaptiveSkillPanel SkillGrid(IEnumerable<SkillEntry> entries)
     {
         var grid = new AdaptiveSkillPanel();
         foreach (var entry in entries)
         {
-            var content = new Grid { Height = 182 };
+            var content = new Grid { Height = 154 };
             content.RowDefinitions.Add(new() { Height = GridLength.Auto }); content.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) }); content.RowDefinitions.Add(new() { Height = GridLength.Auto });
             var top = new DockPanel(); var icon = new System.Windows.Shapes.Path { Data = Geometry.Parse("M2,2 L14,2 14,17 2,17 Z M5,6 L11,6 M5,10 L11,10"), StrokeThickness = 1.4, Width = 16, Height = 18, Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 7, 0) };
             icon.SetResourceReference(System.Windows.Shapes.Path.StrokeProperty, "AccentBrush"); top.Children.Add(icon);
@@ -251,10 +284,10 @@ internal partial class SkillLibraryView : UserControl, IDisposable
                 DockPanel.SetDock(badge, Dock.Right); top.Children.Add(badge);
             }
             var tag = Text((entry.Featured ? "★  " : "") + CategoryName(entry.Category), 11); tag.VerticalAlignment = VerticalAlignment.Center; top.Children.Add(tag); content.Children.Add(top);
-            var text = new StackPanel { Margin = new Thickness(0, 10, 0, 8) }; Grid.SetRow(text, 1);
-            var name = Text(entry.DisplayName, 16, true, literal: true); name.TextTrimming = TextTrimming.CharacterEllipsis; name.MaxHeight = 42; text.Children.Add(name);
+            var text = new StackPanel { Margin = new Thickness(0, 6, 0, 5) }; Grid.SetRow(text, 1);
+            var name = Text(entry.DisplayName, 15, true, literal: true); name.TextTrimming = TextTrimming.CharacterEllipsis; name.MaxHeight = 40; text.Children.Add(name);
             text.Children.Add(Text(entry.Publisher, 11, literal: true));
-            var description = Text(entry.Description, 12, literal: true); description.Margin = new Thickness(0, 7, 0, 0); description.MaxHeight = 48; description.TextTrimming = TextTrimming.CharacterEllipsis; text.Children.Add(description); content.Children.Add(text);
+            var description = Text(entry.Description, 12, literal: true); description.Margin = new Thickness(0, 4, 0, 0); description.MaxHeight = 33; description.TextTrimming = TextTrimming.CharacterEllipsis; description.ToolTip = entry.Description; text.Children.Add(description); content.Children.Add(text);
             var bottom = new DockPanel(); Grid.SetRow(bottom, 2);
             var details = Action("Details", () => OpenDetailAsync(entry)); DockPanel.SetDock(details, Dock.Right); bottom.Children.Add(details);
             var installed = controller.AllInstalledFor(entry).Length > 0;
@@ -272,22 +305,23 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         return grid;
     }
     private string CategoryName(string id) => controller.Catalog?.Categories.FirstOrDefault(c => c.Text("id") == id).Text("name") ?? id;
+    private FrameworkElement PackTitle(JsonElement item, double size)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(Text(item.Text("name"), size, true, literal: true));
+        var badge = Text("✓ " + UiText.Get("Installed"), 12, true, literal: true);
+        badge.Margin = new Thickness(10, 0, 0, 0);
+        badge.VerticalAlignment = VerticalAlignment.Center;
+        var badgeKey = PackBadgeKey(item, projectDirectory);
+        badge.Visibility = packBadgeStates.GetValueOrDefault(badgeKey) ? Visibility.Visible : Visibility.Collapsed;
+        badge.SetResourceReference(TextBlock.ForegroundProperty, "AiInstalledBadgeForegroundBrush");
+        row.Children.Add(badge);
+        _ = CheckPackBadgeAsync(item, badge, projectDirectory);
+        return row;
+    }
+
     private void RenderPacks()
     {
-        FrameworkElement PackTitle(JsonElement item, double size)
-        {
-            var row = new StackPanel { Orientation = Orientation.Horizontal };
-            row.Children.Add(Text(item.Text("name"), size, true, literal: true));
-            var badge = Text("✓ " + UiText.Get("Installed"), 12, true, literal: true);
-            badge.Margin = new Thickness(10, 0, 0, 0);
-            badge.VerticalAlignment = VerticalAlignment.Center;
-            var badgeKey = PackBadgeKey(item, projectDirectory);
-            badge.Visibility = packBadgeStates.GetValueOrDefault(badgeKey) ? Visibility.Visible : Visibility.Collapsed;
-            badge.SetResourceReference(TextBlock.ForegroundProperty, "AiInstalledBadgeForegroundBrush");
-            row.Children.Add(badge);
-            _ = CheckPackBadgeAsync(item, badge, projectDirectory);
-            return row;
-        }
         if (pack is { } selected)
         {
             Body.Children.Add(Action("Back to packs", () => { pack = null; Render(); return Task.CompletedTask; }));
@@ -299,14 +333,22 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         Body.Children.Add(Heading("Skill Packs")); var grid = new AdaptiveSkillPanel();
         foreach (var item in controller.Catalog!.Packs)
         {
-            var panel = new StackPanel { MinHeight = 150 }; panel.Children.Add(PackTitle(item, 18));
-            panel.Children.Add(Text(item.Text("description"), 13, literal: true)); panel.Children.Add(Text(UiText.Format("{0} skills", item.Array("skills").Length), 12, literal: true));
-            var actions = new WrapPanel();
-            actions.Children.Add(InstallPackAction(item));
-            actions.Children.Add(Action("View pack", () => { pack = item; Render(); Scroll.ScrollToTop(); return Task.CompletedTask; }));
-            panel.Children.Add(actions); grid.Children.Add(Card(panel));
+            grid.Children.Add(PackCard(item));
         }
         Body.Children.Add(grid);
+    }
+
+    private Border PackCard(JsonElement item)
+    {
+        var panel = new StackPanel { MinHeight = 140 };
+        panel.Children.Add(PackTitle(item, 16));
+        var description = Text(item.Text("description"), 12, literal: true);
+        description.MaxHeight = 34; description.TextTrimming = TextTrimming.CharacterEllipsis;
+        description.ToolTip = item.Text("description"); panel.Children.Add(description);
+        panel.Children.Add(Text(UiText.Format("{0} skills", item.Array("skills").Length), 11, literal: true));
+        var actions = new WrapPanel(); actions.Children.Add(InstallPackAction(item));
+        actions.Children.Add(Action("View pack", () => { section = "Packs"; pack = item; Render(); Scroll.ScrollToTop(); return Task.CompletedTask; }));
+        panel.Children.Add(actions); return Card(panel);
     }
 
     private async Task CheckPackBadgeAsync(JsonElement item, TextBlock badge, string? project)
