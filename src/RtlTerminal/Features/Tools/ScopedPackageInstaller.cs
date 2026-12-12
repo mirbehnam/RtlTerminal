@@ -177,6 +177,17 @@ sys.exit(3)
         if ((await CheckAsync(request, ct).ConfigureAwait(false)).Installed) return new(true, "Already installed");
         try
         {
+            // Use an existing Chrome installation when the pinned shell is absent.
+            // An explicit browser override always belongs to the user.
+            if (request.Id == "system-tool/chromium" && request.Browser == "hyperframes" &&
+                ConfiguredHyperframesBrowser() is null && FindInstalledChrome() is { } chrome)
+            {
+                ct.ThrowIfCancellationRequested();
+                ConfigureInstalledChrome(chrome);
+                await PreferVerifiedHyperframesProbeAsync(ct).ConfigureAwait(false);
+                var configured = await CheckAsync(request, ct).ConfigureAwait(false);
+                return new(configured.Installed, configured.Detail);
+            }
             foreach (var plan in await PlansAsync(request, ct).ConfigureAwait(false))
             {
                 ct.ThrowIfCancellationRequested();

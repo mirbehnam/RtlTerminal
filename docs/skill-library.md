@@ -18,6 +18,14 @@ releases its UI, localization subscriptions and service lease.
   **Install pack** previews the skills and their required tools. Global is selected
   by default. Choose Current Project for a project install. Select Install once
   to start the batch. Verified Global skills are skipped in project installs.
+
+On Windows, HyperFrames browser setup can use an installed Google Chrome for
+screenshot capture when the pinned headless shell is missing. Setup saves
+`HYPERFRAMES_BROWSER_PATH` for the current user. If a broken FFprobe shadows a
+verified copy, setup can also set `HYPERFRAMES_FFPROBE_PATH`. Existing overrides
+are preserved. Reopen RTL Terminal to pick up the settings for new sessions.
+The pinned headless shell remains necessary for BeginFrame capture.
+See the [HyperFrames browser and encoding diagnostics](https://github.com/heygen-com/hyperframes/blob/main/skills/hyperframes-cli/references/doctor-browser.md).
 - Installed: independent records for each managed skill/agent/environment/scope,
   paths, revision and installation time; user-confirmed, ownership-checked removal.
 - Updates: identity/revision/content comparison. A different commit is **Revision

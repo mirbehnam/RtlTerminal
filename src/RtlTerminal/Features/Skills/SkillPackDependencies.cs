@@ -101,7 +101,10 @@ internal class SkillPackDependencies
                 _ => tool.Website
             };
         var definition = ToolRegistry.Manual(dependency.Id);
-        if (definition?.Kind == DependencyKind.Browser) return "Chromium · " + dependency.Browser + " · " + definition.Documentation;
+        if (definition?.Kind == DependencyKind.Browser)
+            return dependency.Browser == "hyperframes"
+                ? UiText.Get("Use installed Chrome for HyperFrames or download the pinned Chromium build")
+                : "Chromium · " + dependency.Browser + " · " + definition.Documentation;
         if (!ScopedPackageInstaller.Supports(dependency.Request(project))) return definition?.Documentation ?? "Manual verification or installation required";
         return definition?.Kind == DependencyKind.PythonDistribution
             ? "python -m pip install " + (project is null ? "--user " : "(.venv) ") + definition.Package + dependency.Constraint

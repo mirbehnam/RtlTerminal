@@ -3,13 +3,19 @@ using RtlTerminal.Tools;
 
 namespace RtlTerminal.Skills;
 
-internal sealed record SkillDependencyOption(SkillRequirementResult Requirement, ToolDefinition? Tool, string Constraint, ReviewedCli? Release = null)
+internal sealed record SkillDependencyOption(SkillRequirementResult Requirement, ToolDefinition? Tool, string Constraint,
+    ReviewedCli? Release = null, ScopedPackageRequest? Browser = null)
 {
     internal string PackageIdentity => Tool?.Package.Id ?? Requirement.Id;
     internal bool CanInstall => Requirement.State == SkillRequirementState.Missing &&
-        (Release is not null || !Constraint.StartsWith('=') && Tool?.CanInstallOnWindows == true);
+        (Browser is not null || Release is not null || !Constraint.StartsWith('=') && Tool?.CanInstallOnWindows == true);
 }
-internal sealed record SkillDependencyPlan(SkillDependencyOption[] Options, ToolInstallationPlan[] Installations);
+internal sealed record SkillDependencyPlan(SkillDependencyOption[] Options, ToolInstallationPlan[] Installations)
+{
+    internal ScopedPackageRequest[] Browsers { get; init; } = [];
+    internal bool Includes(string packageId) =>
+        Installations.Any(p => p.Tool.Package.Id == packageId) || Browsers.Any(b => b.Id == packageId);
+}
 
 /// <summary>Skills adapter to the existing registry, requirement evaluator and tool installer, not a second installer.</summary>
 internal sealed class SkillDependencyInstaller
@@ -25,22 +31,26 @@ internal sealed class SkillDependencyInstaller
         return checkedRequirements.Select(result => new SkillDependencyOption(result, ToolRegistry.ForDependency(result.Id),
             metadata.Array("required").Concat(metadata.Array("optional")).First(d => d.Text("id") == result.Id).Text("versionConstraint"),
             ReviewedCli.Match(ToolRegistry.ForDependency(result.Id)?.Id ?? "", entry.Revision,
-                entry.LocalProfile?.Tools.GetValueOrDefault(result.Id) ?? ""))).ToArray();
+                entry.LocalProfile?.Tools.GetValueOrDefault(result.Id) ?? ""),
+            result.Id == "system-tool/chromium" && SkillBrowserRequest.Consumer(entry) == "hyperframes"
+                ? new ScopedPackageRequest(result.Id, "", project, "hyperframes") : null)).ToArray();
     }
     internal async Task<SkillDependencyPlan> PrepareAsync(SkillEntry entry, string? project, IEnumerable<string> selected, CancellationToken ct)
     {
         var options = await CheckAsync(entry, project, ct).ConfigureAwait(false);
         var approved = selected.ToHashSet(StringComparer.Ordinal);
-        if (approved.Any(id => !options.Any(o => o.Requirement.Id == id && o.Tool is not null)))
+        if (approved.Any(id => !options.Any(o => o.Requirement.Id == id && (o.Tool is not null || o.Browser is not null))))
             throw new InvalidDataException("An unregistered dependency was selected.");
         var plans = new List<ToolInstallationPlan>();
+        var browsers = new List<ScopedPackageRequest>();
         foreach (var group in options.Where(o => approved.Contains(o.Requirement.Id) && o.Requirement.State != SkillRequirementState.Passed).GroupBy(o => o.PackageIdentity))
         {
             if (group.Any(o => !o.CanInstall)) throw new NotSupportedException("This requirement needs manual installation.");
+            if (group.First().Browser is { } browser) { browsers.Add(browser); continue; }
             // Version upgrades are not silently substituted for this install-only provider.
             plans.Add(await tools.PlanAsync(group.First().Tool!, "Windows", project ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ct, release: group.First().Release).ConfigureAwait(false));
         }
-        return new(options, plans.ToArray());
+        return new(options, plans.ToArray()) { Browsers = browsers.ToArray() };
     }
     internal async Task InstallAsync(SkillEntry entry, string? project, SkillDependencyPlan plan, TerminalCommandHost host,
         IProgress<ToolOperationProgress>? progress, CancellationToken ct, bool toolsOnly = false, bool allowManual = false)
@@ -52,10 +62,17 @@ internal sealed class SkillDependencyInstaller
             if (result.Cancelled) throw new OperationCanceledException(ct);
             if (!result.Verified) throw new IOException("Dependency installation was not verified. Skill files have not been installed.");
         }
+        var packages = new ScopedPackageInstaller();
+        foreach (var browser in plan.Browsers)
+        {
+            progress?.Report(new("Preparing"));
+            var result = await packages.InstallAsync(browser, host, ct).ConfigureAwait(false);
+            if (!result.Verified) throw new IOException("Browser installation could not be verified");
+        }
         if (toolsOnly) return;
         var remaining = await CheckAsync(entry, project, ct).ConfigureAwait(false);
         if (remaining.Any(o => !o.Requirement.Optional && o.Requirement.State != SkillRequirementState.Passed &&
-            (!allowManual || plan.Installations.Any(p => p.Tool.Package.Id == o.PackageIdentity) ||
+            (!allowManual || plan.Includes(o.PackageIdentity) ||
              !plan.Options.Any(p => p.Requirement.Id == o.Requirement.Id && p.Requirement.State != SkillRequirementState.Passed))))
             throw new InvalidOperationException("Required dependencies are missing or unverified. Review them before installing the skill.");
     }

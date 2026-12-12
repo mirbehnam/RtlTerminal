@@ -8,10 +8,51 @@ internal sealed partial class ScopedPackageInstaller
 {
     // Review: HyperFrames engine chromeHostCeiling.ts at f2aa3c6 and 18d67e1.
     private const string HyperframesChrome = "158.0.8127.107";
+    private const string HyperframesBrowserVariable = "HYPERFRAMES_BROWSER_PATH";
+    private static string? ConfiguredHyperframesBrowser() => ReadToolOverride(HyperframesBrowserVariable);
+
+    private static string? ReadToolOverride(string name) =>
+        new[] { EnvironmentVariableTarget.Process, EnvironmentVariableTarget.User, EnvironmentVariableTarget.Machine }
+            .Select(target => Environment.GetEnvironmentVariable(name, target))
+            .FirstOrDefault(path => !string.IsNullOrWhiteSpace(path));
+
+    private static string? FindInstalledChrome()
+    {
+        var directories = new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86,
+            Environment.SpecialFolder.LocalApplicationData };
+        foreach (var directory in directories.Select(folder => Environment.GetFolderPath(folder)).Where(path => path.Length > 0).Distinct())
+        {
+            var path = Path.Combine(directory, "Google", "Chrome", "Application", "chrome.exe");
+            if (!File.Exists(path)) continue;
+            var metadata = System.Diagnostics.FileVersionInfo.GetVersionInfo(path);
+            if (metadata.ProductName == "Google Chrome" && Version.TryParse(metadata.ProductVersion, out _)) return path;
+        }
+        return null;
+    }
+
+    private static void ConfigureInstalledChrome(string path)
+    {
+        DownloadIntegrity.NoLinks(path);
+        if (ConfiguredHyperframesBrowser() is not null) return;
+        Environment.SetEnvironmentVariable(HyperframesBrowserVariable, path, EnvironmentVariableTarget.User);
+        Environment.SetEnvironmentVariable(HyperframesBrowserVariable, path, EnvironmentVariableTarget.Process);
+    }
+
+    private static async Task PreferVerifiedHyperframesProbeAsync(CancellationToken ct)
+    {
+        const string name = "HYPERFRAMES_FFPROBE_PATH";
+        if (ReadToolOverride(name) is not null) return;
+        var tool = await ToolDetectionService.Shared.ObserveAsync("ffprobe", "Windows", true, ct, force: true).ConfigureAwait(false);
+        if (!tool.Verified || tool.Result.BrokenFirstPath is null || tool.Result.Path is not { } workingPath ||
+            ReadToolOverride(name) is not null) return;
+        ct.ThrowIfCancellationRequested();
+        Environment.SetEnvironmentVariable(name, workingPath, EnvironmentVariableTarget.User);
+        Environment.SetEnvironmentVariable(name, workingPath, EnvironmentVariableTarget.Process);
+    }
     private async Task<string?> BrowserPathAsync(ScopedPackageRequest request, CancellationToken ct)
     {
         if (request.Browser == "hyperframes")
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache", "puppeteer",
+            return ConfiguredHyperframesBrowser() ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache", "puppeteer",
                 "chrome-headless-shell", "win64-" + HyperframesChrome, "chrome-headless-shell-win64", "chrome-headless-shell.exe");
         if (request.Browser == "agent-browser")
         {
@@ -69,14 +110,18 @@ for d in m.distributions(path=roots):
     private async Task<PackageObservation> CheckBrowserAsync(ScopedPackageRequest request, CancellationToken ct)
     {
         var path = await BrowserPathAsync(request, ct).ConfigureAwait(false);
+        var configured = request.Browser == "hyperframes" && ConfiguredHyperframesBrowser() is not null;
+        if (configured && (path is null || !Path.IsPathFullyQualified(path) || !File.Exists(path)))
+            return new(false, false, null, "HyperFrames browser override does not point to an existing executable");
         if (path is null || !File.Exists(path)) return new(false, true, null, "Not installed");
         DownloadIntegrity.NoLinks(path);
         // Chrome on Windows is a GUI executable. Inspect its version resource without launching it.
         var metadata = System.Diagnostics.FileVersionInfo.GetVersionInfo(path);
         var version = metadata.ProductVersion ?? metadata.FileVersion;
         var okay = Version.TryParse(version, out _) &&
-            (request.Browser != "hyperframes" || version == HyperframesChrome);
-        return new(okay, false, okay ? version : null, okay ? version! : "Could not verify this requirement");
+            (request.Browser != "hyperframes" || configured || version == HyperframesChrome);
+        var detail = configured ? "Configured Chrome · " + version : version;
+        return new(okay, false, okay ? version : null, okay ? detail! : "Could not verify this requirement");
     }
 
     private async Task<CommandPlan[]> BrowserPlansAsync(ScopedPackageRequest request, CancellationToken ct)

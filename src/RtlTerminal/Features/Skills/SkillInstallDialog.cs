@@ -149,7 +149,7 @@ internal sealed class SkillInstallDialog : Window
                     dependencies.Children.Add(Label("Prepare Node.js and npm first, then reopen this dialog.", 11));
                 else if (option.CanInstall && packages.Add(option.PackageIdentity))
                 {
-                    var packageName = option.Tool!.Id == "node" ? "Node.js LTS + npm" : option.Tool.Name;
+                    var packageName = option.Tool?.Id == "node" ? "Node.js LTS + npm" : option.Tool?.Name ?? option.Requirement.Name;
                     var check = new CheckBox { Content = UiText.Get("Install") + " · " + packageName, IsChecked = !optional, IsEnabled = !running, Margin = new Thickness(0, 2, 0, 5) };
                     check.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush");
                     check.Checked += (_, _) => InvalidatePreview(); check.Unchecked += (_, _) => InvalidatePreview();
@@ -278,12 +278,14 @@ internal sealed class SkillInstallDialog : Window
                     var preview = Label(plan.Preview + (plan.Destination is { } path ? "\n" + path : ""), 10);
                     preview.FlowDirection = FlowDirection.LeftToRight; preview.ToolTip = plan.Source; summary.Children.Add(preview);
                 }
+                foreach (var browser in preparedPlan.Browsers)
+                    summary.Children.Add(Label("Use installed Chrome for HyperFrames or download the pinned Chromium build", 11));
                 if (!ToolsOnly)
                     foreach (var target in destinations.Values) summary.Children.Add(Label(Path.Combine(target.Root, entry.Name), 10));
                 summary.Children.Add(Label(ToolsOnly ? "Prepare tools only. No skill files will be installed." : "Only the listed tools and selected skill destinations will be changed", 11));
                 acceptIncomplete.IsChecked = false;
                 if (!ToolsOnly && entry.LocalProfile != null && preparedPlan.Options.Any(o => !o.Requirement.Optional &&
-                    o.Requirement.State != SkillRequirementState.Passed && !preparedPlan.Installations.Any(i => i.Tool.Package.Id == o.PackageIdentity)))
+                    o.Requirement.State != SkillRequirementState.Passed && !preparedPlan.Includes(o.PackageIdentity)))
                 {
                     acceptIncomplete.Content = Label("Copy standard files even if manual requirements remain unverified", 12, true);
                     summary.Children.Add(acceptIncomplete);
