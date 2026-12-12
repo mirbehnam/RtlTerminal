@@ -213,6 +213,16 @@ internal partial class SkillLibraryView : UserControl, IDisposable
             content.RowDefinitions.Add(new() { Height = GridLength.Auto }); content.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) }); content.RowDefinitions.Add(new() { Height = GridLength.Auto });
             var top = new DockPanel(); var icon = new System.Windows.Shapes.Path { Data = Geometry.Parse("M2,2 L14,2 14,17 2,17 Z M5,6 L11,6 M5,10 L11,10"), StrokeThickness = 1.4, Width = 16, Height = 18, Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 7, 0) };
             icon.SetResourceReference(System.Windows.Shapes.Path.StrokeProperty, "AccentBrush"); top.Children.Add(icon);
+            if (entry.LocalProfile is { Reviewed: true } profile)
+            {
+                var price = Text(profile.Pricing == "free" ? "Free" : "Hybrid", 11, true);
+                price.Margin = new Thickness(0);
+                price.SetResourceReference(TextBlock.ForegroundProperty, profile.Pricing == "free" ? "AiInstalledBadgeForegroundBrush" : "AccentBrush");
+                var badge = new Border { Child = price, CornerRadius = new CornerRadius(5), Padding = new Thickness(7, 2, 7, 2),
+                    ToolTip = UiText.Get("Reviewed scope only. Local execution unavailable.") };
+                badge.SetResourceReference(BackgroundProperty, "ToolbarBorderBrush");
+                DockPanel.SetDock(badge, Dock.Right); top.Children.Add(badge);
+            }
             var tag = Text((entry.Featured ? "★  " : "") + CategoryName(entry.Category), 11); tag.VerticalAlignment = VerticalAlignment.Center; top.Children.Add(tag); content.Children.Add(top);
             var text = new StackPanel { Margin = new Thickness(0, 10, 0, 8) }; Grid.SetRow(text, 1);
             var name = Text(entry.DisplayName, 16, true, literal: true); name.TextTrimming = TextTrimming.CharacterEllipsis; name.MaxHeight = 42; text.Children.Add(name);
@@ -313,6 +323,34 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         }
         Body.Children.Add(Text("Automatic updates and external skill adoption are not supported", 12));
     }
+    private void RenderProfile(SkillEntry entry)
+    {
+        var panel = new StackPanel();
+        var profile = entry.LocalProfile;
+        var title = Text("Free Local Mode", 16, true);
+        title.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
+        panel.Children.Add(title);
+        if (profile is not { Reviewed: true })
+            panel.Children.Add(Text("No reviewed local profile"));
+        else
+        {
+            panel.Children.Add(Text(profile.Pricing == "free" ? "Free" : "Hybrid", 13, true));
+            if (!profile.CanExecuteLocally) panel.Children.Add(Text("Local execution unavailable. Agents can run upstream instructions outside RTL Terminal. Network access, credentials and charges are not controlled.", 13, true));
+            Pair(panel, "Local capabilities", string.Join(" · ", profile.Capabilities));
+            if (profile.Exclusions.Length != 0) Pair(panel, "Excluded cloud features", string.Join(" · ", profile.Exclusions));
+            var dependencies = SkillLocalProfile.Requirements(entry).Array("required");
+            if (dependencies.Length > 0) Pair(panel, "Local requirements", string.Join("  ·  ", dependencies.Select(d => d.Text("name") + d.Text("versionConstraint"))));
+            var evidence = new StackPanel();
+            foreach (var note in profile.Configuration) evidence.Children.Add(Text(note, 12, literal: true));
+            evidence.Children.Add(Text(profile.Finding, 13, true, literal: true));
+            evidence.Children.Add(CopyableText.Create(entry.Revision, toast, true));
+            evidence.Children.Add(CopyableText.Create(entry.ContentId, toast, true));
+            foreach (var url in profile.Sources) evidence.Children.Add(CopyableText.Create(url, toast, true));
+            panel.Children.Add(Section("Restrictions and evidence", evidence, false));
+        }
+        Body.Children.Add(Card(panel));
+    }
+
     private void RenderDetail(SkillEntry entry)
     {
         Body.Children.Add(Action("Back", () => { detail = null; Render(); return Task.CompletedTask; }));
@@ -321,8 +359,9 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         Body.Children.Add(Text(string.Join("   ", entry.Data.Array("tags").Select(t => t.GetString())), 12, literal: true));
         var links = new WrapPanel { Margin = new Thickness(0, 10, 0, 10) };
         links.Children.Add(Action("Documentation", () => OpenUrl(entry.Data.Text("documentationUrl")))); links.Children.Add(Action("Repository", () => OpenUrl(entry.Source.Text("repository")))); Body.Children.Add(links);
-        var installPanel = new StackPanel(); installPanel.Children.Add(Text("Install for an agent", 17, true));
-        installPanel.Children.Add(Text("Installation copies verified files only · No scripts or dependencies are executed", 12));
+        RenderProfile(entry);
+        var installPanel = new StackPanel(); installPanel.Children.Add(Text("Standard installation", 17, true));
+        installPanel.Children.Add(Text("Verified skill files only. Tool installation requires separate approval.", 12));
         var installedHere = controller.AllInstalledFor(entry).Length > 0;
         var reason = SkillInstallService.BlockReason(entry);
         var installAction = Action(installedHere ? "Uninstall" : "Install", () => installedHere ? OpenUninstallDialogAsync(entry) : OpenInstallDialogAsync(entry));
@@ -339,7 +378,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         foreach (var environment in entry.Data.GetProperty("compatibility").Array("environments")) compatibilityPanel.Children.Add(Text(environment.Text("id") + " · " + environment.Text("status"), 12, literal: true));
         compatibilityPanel.Children.Add(Text("Unknown is not incompatible · Supporting SKILL.md does not verify this skill", 12));
         Body.Children.Add(Section("Agent Compatibility", compatibilityPanel, true));
-        var requirements = new StackPanel(); var deps = entry.Data.GetProperty("dependencies");
+        var requirements = new StackPanel(); var deps = SkillLocalProfile.Requirements(entry);
         requirements.Children.Add(Text(UiText.Get("Assessment") + ": " + deps.Text("status"), 12, literal: true));
         foreach (var kind in new[] { "required", "optional" }) foreach (var dep in deps.Array(kind))
         {
@@ -360,6 +399,15 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         }));
         if (openDoctor is not null) requirements.Children.Add(Action("Open AI Setup Doctor", openDoctor));
         Body.Children.Add(Section("Requirements", requirements, true));
+        if (entry.LocalProfile is not null)
+        {
+            var upstream = new StackPanel();
+            var all = entry.Data.GetProperty("dependencies");
+            foreach (var kind in new[] { "required", "optional" })
+                foreach (var dep in all.Array(kind))
+                    upstream.Children.Add(Text(UiText.Get(kind) + " · " + dep.Text("name") + " " + dep.Text("versionConstraint"), 12, literal: true));
+            Body.Children.Add(Section("Upstream dependencies (information only)", upstream, false));
+        }
         var security = entry.Data.GetProperty("security"); var license = entry.Data.GetProperty("license"); var securityPanel = new StackPanel();
         Pair(securityPanel, "Security review", security.Text("reviewStatus")); Pair(securityPanel, "Publisher verification", security.GetProperty("publisherVerification").Text("status"));
         Pair(securityPanel, "Manual review", security.GetProperty("manualReview").Text("status")); Pair(securityPanel, "Automated scan", security.GetProperty("automatedScan").Text("status"));

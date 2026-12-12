@@ -31,6 +31,10 @@ internal sealed class SkillInstallDialog : Window
     private bool initializing = true, preparing;
     private readonly CancellationTokenSource operationStop = new();
     private SkillDependencyPlan? preparedPlan;
+    private readonly CheckBox standard = new();
+    private readonly CheckBox acceptIncomplete = new();
+    private readonly StackPanel destinationPanel = new();
+    private bool ToolsOnly => !uninstall && entry.LocalProfile is not null && standard.IsChecked != true;
     private bool requirementsReady;
     private readonly ProgressBar progressBar = new() { Height = 4, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 5, 0, 5) };
     private bool running, finished, closed, closeAfterStop;
@@ -56,6 +60,15 @@ internal sealed class SkillInstallDialog : Window
         heading.MouseLeftButtonDown += (_, e) => { if (e.ClickCount == 1) DragMove(); };
         body.Children.Add(heading); body.Children.Add(Label(entry.DisplayName, 15, true));
         body.Children.Add(Label(entry.Publisher, 11));
+        if (!uninstall && entry.LocalProfile is not null)
+        {
+            body.Children.Add(Label("Local execution unavailable. Agents can run upstream instructions outside RTL Terminal. Network access, credentials and charges are not controlled.", 12, true));
+            standard.Content = Label("Install standard skill files without isolation", 13, true);
+            standard.Margin = new Thickness(0, 6, 0, 0);
+            standard.Checked += (_, _) => InvalidatePreview();
+            standard.Unchecked += (_, _) => InvalidatePreview();
+            body.Children.Add(standard);
+        }
         if (!uninstall)
         {
             var scope = new UniformGrid { Columns = 2, Margin = new Thickness(0, 14, 0, 10) };
@@ -67,8 +80,9 @@ internal sealed class SkillInstallDialog : Window
         }
         destination.FontSize = 11; destination.TextWrapping = TextWrapping.Wrap; destination.Margin = new Thickness(0, 0, 0, 10); body.Children.Add(destination);
         if (!uninstall) { body.Children.Add(dependencies); body.Children.Add(summary); }
-        body.Children.Add(Label(uninstall ? "Managed destinations" : "This skill will be installed for all of the following AI agents:", 12, true));
-        body.Children.Add(rows);
+        destinationPanel.Children.Add(Label(uninstall ? "Managed destinations" : "This skill will be installed for all of the following AI agents:", 12, true));
+        destinationPanel.Children.Add(rows);
+        body.Children.Add(destinationPanel);
         if (!uninstall)
         {
             var license = entry.Data.GetProperty("license");
@@ -112,12 +126,16 @@ internal sealed class SkillInstallDialog : Window
         var packages = new HashSet<string>();
         foreach (var optional in new[] { false, true })
         {
+            if (!result.Any(o => o.Requirement.Optional == optional)) continue;
             dependencies.Children.Add(Label(optional ? "Optional tools" : "Required tools", 13, true));
             foreach (var option in result.Where(o => o.Requirement.Optional == optional))
             {
                 var passed = option.Requirement.State == SkillRequirementState.Passed;
                 var state = option.Requirement.State;
-                var text = Label((passed ? "✓ " : state is SkillRequirementState.Missing or SkillRequirementState.Outdated ? "✕ " : "? ") + option.Requirement.Name + " · " + UiText.Get(passed ? "Installed" : state == SkillRequirementState.Missing ? "Not installed" : state.ToString()) + " · " + option.Requirement.Detail, 11);
+                var stateLabel = UiText.Get(passed ? "Installed" : state == SkillRequirementState.Missing ? "Not installed" : state.ToString());
+                var extra = UiText.Get(option.Requirement.Detail);
+                var text = Label((passed ? "✓ " : state is SkillRequirementState.Missing or SkillRequirementState.Outdated ? "✕ " : "? ") + option.Requirement.Name + " " + option.Constraint + " · " + stateLabel +
+                    (extra == stateLabel || option.CanInstall ? "" : " · " + extra), 12);
                 if (passed) text.SetResourceReference(TextBlock.ForegroundProperty, "AiInstalledBadgeForegroundBrush");
                 else text.SetResourceReference(TextBlock.ForegroundProperty, option.Requirement.State is SkillRequirementState.Missing or SkillRequirementState.Outdated ? "AiFailedBadgeForegroundBrush" : "AiAbsentBadgeForegroundBrush");
                 dependencies.Children.Add(text);
@@ -125,17 +143,17 @@ internal sealed class SkillInstallDialog : Window
                 {
                     var check = new CheckBox { Content = UiText.Get("Install") + " · " + option.Tool!.Name, IsChecked = !optional, IsEnabled = !running, Margin = new Thickness(0, 2, 0, 5) };
                     check.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush");
-                    check.Checked += (_, _) => { preparedPlan = null; action.Content = UiText.Get("Install"); }; check.Unchecked += (_, _) => { preparedPlan = null; action.Content = UiText.Get("Install"); };
+                    check.Checked += (_, _) => InvalidatePreview(); check.Unchecked += (_, _) => InvalidatePreview();
                     dependencyChoices[option.Requirement.Id] = check; dependencies.Children.Add(check);
                 }
                 else if (option.CanInstall)
                     dependencies.Children.Add(Label("Included in the selected shared package", 10));
-                else if (!passed && option.Tool is { } tool && !option.CanInstall)
+                else if (!passed && (option.Tool?.Website ?? Tools.ToolRegistry.Manual(option.Requirement.Id)?.Documentation) is { } website)
                 {
-                    var link = new Button { Content = UiText.Get("Official documentation"), ToolTip = tool.Website };
+                    var link = new Button { Content = UiText.Get("Official documentation"), ToolTip = website };
                     link.Click += (_, _) =>
                     {
-                        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(tool.Website) { UseShellExecute = true }); }
+                        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(website) { UseShellExecute = true }); }
                         catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Skill dependency documentation: {0}", ex.GetType().Name); status.Text = UiText.Get("Could not open official documentation"); }
                     }; dependencies.Children.Add(link);
                 }
@@ -197,7 +215,7 @@ internal sealed class SkillInstallDialog : Window
             destination.Text = globalOption.IsChecked == true ? UiText.Get("Global") : project;
             destination.FlowDirection = globalOption.IsChecked == true ? FlowDirection : FlowDirection.LeftToRight;
         }
-        status.Text = UiText.Get("Choose where to install this skill"); UpdateAction();
+        status.Text = UiText.Get(uninstall ? "Managed destinations" : ToolsOnly ? "Prepare tools only. No skill files will be installed." : "Choose where to install this skill"); UpdateAction();
     }
     private void Add(string id, string name, string path)
     {
@@ -208,13 +226,29 @@ internal sealed class SkillInstallDialog : Window
         if (!uninstall) body.Children.Add(Label(controller.AllInstalledFor(entry).Any(r => string.Equals(r.Destination, path, StringComparison.OrdinalIgnoreCase)) ? "Managed copy will be verified" : "Will install", 10));
         choices[id] = card; rows.Children.Add(card);
     }
-    private void UpdateAction() => action.IsEnabled = !running && !preparing && (uninstall || requirementsReady) && choices.Count > 0;
+    private void InvalidatePreview()
+    {
+        preparedPlan = null;
+        summary.Children.Clear();
+        status.Text = UiText.Get(ToolsOnly ? "Prepare tools only. No skill files will be installed." : "Choose where to install this skill");
+        UpdateAction();
+    }
+
+    private void UpdateAction()
+    {
+        if (finished || running) return;
+        destinationPanel.Visibility = ToolsOnly ? Visibility.Collapsed : Visibility.Visible;
+        if (!uninstall && preparedPlan is null) action.Content = UiText.Get(ToolsOnly ? "Prepare tools" : "Install");
+        action.IsEnabled = !preparing && (uninstall || requirementsReady) &&
+            (ToolsOnly ? dependencyChoices.Values.Any(x => x.IsChecked == true) : choices.Count > 0);
+    }
     private async void Execute_Click(object sender, RoutedEventArgs e)
     {
         if (finished) { Close(); return; }
+        if (!action.IsEnabled) return;
         if (!uninstall && preparedPlan is null)
         {
-            preparing = true; action.IsEnabled = projectOption.IsEnabled = globalOption.IsEnabled = false;
+            preparing = true; standard.IsEnabled = action.IsEnabled = projectOption.IsEnabled = globalOption.IsEnabled = false;
             foreach (var choice in choices.Values) choice.IsEnabled = false;
             foreach (var choice in dependencyChoices.Values) choice.IsEnabled = false;
             try
@@ -229,22 +263,38 @@ internal sealed class SkillInstallDialog : Window
                     var preview = Label(plan.Preview + (plan.Destination is { } path ? "\n" + path : ""), 10);
                     preview.FlowDirection = FlowDirection.LeftToRight; preview.ToolTip = plan.Source; summary.Children.Add(preview);
                 }
-                foreach (var target in destinations.Values) summary.Children.Add(Label(Path.Combine(target.Root, entry.Name), 10));
-                summary.Children.Add(Label("Only the listed tools and selected skill destinations will be changed", 11));
+                if (!ToolsOnly)
+                    foreach (var target in destinations.Values) summary.Children.Add(Label(Path.Combine(target.Root, entry.Name), 10));
+                summary.Children.Add(Label(ToolsOnly ? "Prepare tools only. No skill files will be installed." : "Only the listed tools and selected skill destinations will be changed", 11));
+                acceptIncomplete.IsChecked = false;
+                if (!ToolsOnly && entry.LocalProfile != null && preparedPlan.Options.Any(o => !o.Requirement.Optional &&
+                    o.Requirement.State != SkillRequirementState.Passed && !preparedPlan.Installations.Any(i => i.Tool.Package.Id == o.PackageIdentity)))
+                {
+                    acceptIncomplete.Content = Label("Copy standard files even if manual requirements remain unverified", 12, true);
+                    summary.Children.Add(acceptIncomplete);
+                    acceptIncomplete.BringIntoView();
+                }
                 action.Content = UiText.Get("Confirm install");
+                summary.BringIntoView();
             }
             catch (Exception ex) { status.Text = ex.Message; }
             finally
             {
                 foreach (var choice in dependencyChoices.Values) choice.IsEnabled = true;
-                preparing = false; globalOption.IsEnabled = true;
+                preparing = false; standard.IsEnabled = globalOption.IsEnabled = true;
                 projectOption.IsEnabled = project is not null && Directory.Exists(project) && controller.ProjectTarget("claude", project) is not null;
                 foreach (var choice in choices.Values) choice.IsEnabled = true;
                 UpdateAction(); if (operationStop.IsCancellationRequested && !closed) Close();
             }
             return;
         }
-        running = true; action.IsEnabled = projectOption.IsEnabled = globalOption.IsEnabled = false; close.IsEnabled = true;
+        if (summary.Children.Contains(acceptIncomplete) && acceptIncomplete.IsChecked != true)
+        {
+            status.Text = UiText.Get("Review missing requirements before confirming.");
+            acceptIncomplete.Focus(); acceptIncomplete.BringIntoView(); return;
+        }
+        running = true; acceptIncomplete.IsEnabled = standard.IsEnabled = action.IsEnabled = projectOption.IsEnabled = globalOption.IsEnabled = false; close.IsEnabled = true;
+        foreach (var choice in dependencyChoices.Values) choice.IsEnabled = false;
         progressBar.Visibility = Visibility.Visible; progressBar.IsIndeterminate = true;
         controller.SetDownloadProgress(new Progress<Downloads.DownloadProgress>(p =>
         {
@@ -279,8 +329,9 @@ internal sealed class SkillInstallDialog : Window
                         status.Text = UiText.Get(p.Stage) + (p.Download is { } download ? " · " + download.Bytes + (download.Total is { } total ? " / " + total : "") : "");
                         progressBar.IsIndeterminate = p.Download?.Percentage is null;
                         if (p.Download?.Percentage is { } percent) progressBar.Value = percent;
-                    }), operationStop.Token);
+                    }), operationStop.Token, toolsOnly: ToolsOnly, allowManual: summary.Children.Contains(acceptIncomplete) && acceptIncomplete.IsChecked == true);
                 await RefreshDependenciesAsync();
+                if (ToolsOnly) { status.Text = UiText.Get("Selected tools verified. No skill files installed."); return; }
                 var targets = chosen.Select(id => destinations[id]).ToArray();
                 foreach (var result in await controller.InstallManyAsync(entry, targets, operationStop.Token)) if (result.Success) successful.Add(result.Target.AgentId + "|" + result.Target.Root);
             }

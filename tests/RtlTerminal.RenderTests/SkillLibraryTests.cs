@@ -52,6 +52,7 @@ internal static partial class Program
         var fixture = SkillFixture(); var catalog = SkillIntegrity.Validate(fixture);
         CheckLocalProfiles(catalog);
         CheckSkillLibraryUi(fixture);
+        CheckSkillLibraryUi(ProfileFixture());
         await CheckProfilePlans();
         await CheckSkillDependencyIntegration(catalog, fixture);
         if (catalog.Skills.Length == 0 || catalog.Packs.Length == 0) throw new Exception("Empty native fixture.");

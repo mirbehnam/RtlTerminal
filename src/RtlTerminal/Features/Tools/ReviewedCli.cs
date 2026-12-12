@@ -27,7 +27,7 @@ internal sealed record ReviewedCli(string ToolId, string Revision, string Versio
 
     internal async Task<string?> InstalledVersionAsync(string? executable, CancellationToken ct)
     {
-        if (executable is null || !File.Exists(executable) ||
+        if (executable is null || !File.Exists(executable) || !executable.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(Path.GetFileNameWithoutExtension(executable), ToolId, StringComparison.OrdinalIgnoreCase)) return null;
         var directory = Path.Combine(Path.GetDirectoryName(executable)!, "node_modules", Package);
         var file = new FileInfo(Path.Combine(directory, "package.json"));

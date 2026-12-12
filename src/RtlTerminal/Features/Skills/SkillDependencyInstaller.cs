@@ -43,7 +43,7 @@ internal sealed class SkillDependencyInstaller
         return new(options, plans.ToArray());
     }
     internal async Task InstallAsync(SkillEntry entry, string? project, SkillDependencyPlan plan, TerminalCommandHost host,
-        IProgress<ToolOperationProgress>? progress, CancellationToken ct)
+        IProgress<ToolOperationProgress>? progress, CancellationToken ct, bool toolsOnly = false, bool allowManual = false)
     {
         foreach (var installation in plan.Installations)
         {
@@ -52,8 +52,11 @@ internal sealed class SkillDependencyInstaller
             if (result.Cancelled) throw new OperationCanceledException(ct);
             if (!result.Verified) throw new IOException("Dependency installation was not verified. Skill files have not been installed.");
         }
+        if (toolsOnly) return;
         var remaining = await CheckAsync(entry, project, ct).ConfigureAwait(false);
-        if (remaining.Any(o => !o.Requirement.Optional && o.Requirement.State != SkillRequirementState.Passed))
+        if (remaining.Any(o => !o.Requirement.Optional && o.Requirement.State != SkillRequirementState.Passed &&
+            (!allowManual || plan.Installations.Any(p => p.Tool.Package.Id == o.PackageIdentity) ||
+             !plan.Options.Any(p => p.Requirement.Id == o.Requirement.Id && p.Requirement.State != SkillRequirementState.Passed))))
             throw new InvalidOperationException("Required dependencies are missing or unverified. Review them before installing the skill.");
     }
 }

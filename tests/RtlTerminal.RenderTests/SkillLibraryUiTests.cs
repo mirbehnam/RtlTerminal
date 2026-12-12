@@ -100,6 +100,26 @@ internal static partial class Program
             var detector = new RtlTerminal.Tools.ToolDetectionService(probe, Path.Combine(directory, "tool-cache"), () => bin);
             var checker = new SkillRequirementService(testProbe: (tool, run, minimum, ct) => detector.ProbeAsync(tool, "Windows", run, minimum, ct));
             var coordinator = new SkillDependencyInstaller(checker, new RtlTerminal.Tools.ToolInstallationService(detector, Path.Combine(directory, "tools"), publishPaths: _ => throw new Exception("Test must not edit PATH")));
+            if (controller.Catalog.Skills.FirstOrDefault(x => x.Name == "hyperframes" && x.LocalProfile != null) is { } reviewed)
+            {
+                var preparation = new SkillInstallDialog(controller, reviewed, project, view.Resources, dependencyInstaller: coordinator) { Owner = window };
+                try
+                {
+                    preparation.Show();
+                    SkillsPump(() => (bool)typeof(SkillInstallDialog).GetField("requirementsReady", flags)!.GetValue(preparation)!);
+                    var consent = (CheckBox)typeof(SkillInstallDialog).GetField("standard", flags)!.GetValue(preparation)!;
+                    var primary = (Button)typeof(SkillInstallDialog).GetField("action", flags)!.GetValue(preparation)!;
+                    if (consent.IsChecked == true || !Equals(primary.Content, "Prepare tools"))
+                        throw new Exception("Agent deployment was preselected without isolation.");
+                    CaptureDialog(preparation, "prepare-hyperframes");
+                    if (FindVisuals<TextBlock>(preparation).Any(t => t.IsVisible && t.Text == "Will install"))
+                        throw new Exception("Tools-only preparation advertised active skill deployment.");
+                    consent.IsChecked = true;
+                    if (!Equals(primary.Content, "Install")) throw new Exception("Standard deployment unavailable.");
+                    CaptureDialog(preparation, "standard-hyperframes");
+                }
+                finally { preparation.Close(); }
+            }
             var data = System.Text.Json.Nodes.JsonNode.Parse(installEntry.Data.GetRawText())!;
             data["dependencies"] = System.Text.Json.Nodes.JsonNode.Parse("""{"required":[{"id":"system-tool/ffmpeg","name":"FFmpeg","versionConstraint":""},{"id":"system-tool/ffprobe","name":"FFprobe","versionConstraint":""}],"optional":[{"id":"system-tool/imagemagick","name":"ImageMagick","versionConstraint":""}]}""");
             var dependencyEntry = new SkillEntry(System.Text.Json.JsonSerializer.SerializeToElement(data));
@@ -162,7 +182,7 @@ internal static partial class Program
             timings["SearchAndCardConstructionMs"] = search.Elapsed.TotalMilliseconds;
             if (transport.Requests != requests) throw new Exception("Search used network.");
             Capture("search-dark"); input.Text = "";
-            var detail = controller.Catalog!.Skills.First(s => s.Featured);
+            var detail = controller.Catalog!.Skills.FirstOrDefault(s => s.LocalProfile != null && s.Name == "hyperframes") ?? controller.Catalog!.Skills.First(s => s.Featured);
             typeof(SkillLibraryView).GetField("detail", flags)!.SetValue(view, detail);
             typeof(SkillLibraryView).GetMethod("Render", flags, Type.EmptyTypes)!.Invoke(view, null); Capture("details-dark");
             foreach (var section in new[] { "Packs", "Sources", "Installed", "Updates" })

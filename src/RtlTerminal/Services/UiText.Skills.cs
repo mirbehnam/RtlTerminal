@@ -3,6 +3,26 @@ namespace RtlTerminal;
 public sealed partial class UiText
 {
     private const string SkillTranslationData = """
+Copy standard files even if manual requirements remain unverified|حتی اگر پیش‌نیازهای دستی تأیید نشدند، فایل‌ها به‌صورت عادی کپی شوند|نسخ الملفات العادية حتى إذا لم يتم التحقق من المتطلبات اليدوية
+Review missing requirements before confirming.|پیش‌نیازهای ناقص را پیش از تأیید بررسی کنید.|راجع المتطلبات الناقصة قبل التأكيد.
+Free|رایگان|مجاني
+Hybrid|ترکیبی|هجين
+Reviewed scope only. Local execution unavailable.|فقط قابلیت بررسی‌شده. اجرای محلی در دسترس نیست.|للقدرة المراجعة فقط. التشغيل المحلي غير متاح.
+Free Local Mode|حالت محلی رایگان|الوضع المحلي المجاني
+No reviewed local profile|پروفایل محلی بررسی‌شده موجود نیست|لا يوجد ملف محلي تمت مراجعته
+Local execution unavailable. Agents can run upstream instructions outside RTL Terminal. Network access, credentials and charges are not controlled.|اجرای محلی در دسترس نیست. ایجنت می‌تواند دستورها را خارج از کنترل ترمینال اجرا کند. دسترسی به شبکه، اطلاعات ورود و هزینه‌ها تحت کنترل نیستند.|التشغيل المحلي غير متاح. يمكن للوكيل تنفيذ التعليمات خارج تحكم الطرفية. لا يمكن ضبط الوصول إلى الشبكة وبيانات الدخول والتكاليف.
+Local capabilities|قابلیت‌های محلی|القدرات المحلية
+Excluded cloud features|قابلیت‌های ابری خارج از محدوده|الميزات السحابية المستبعدة
+Local requirements|پیش‌نیازهای محلی|المتطلبات المحلية
+Restrictions and evidence|محدودیت‌ها و شواهد بررسی|القيود وأدلة المراجعة
+Standard installation|نصب عادی|تثبيت عادي
+Verified skill files only. Tool installation requires separate approval.|فقط فایل‌های بررسی‌شدهٔ مهارت کپی می‌شوند. نصب ابزارها به تأیید جداگانه نیاز دارد.|يتم نسخ ملفات المهارة المتحقق منها فقط. يتطلب تثبيت الأدوات موافقة منفصلة.
+Upstream dependencies (information only)|پیش‌نیازهای نسخهٔ اصلی (فقط جهت اطلاع)|متطلبات المصدر الأصلي (للعلم فقط)
+Project package required|بسته باید در پروژه موجود باشد|يلزم وجود الحزمة في المشروع
+Install standard skill files without isolation|نصب عادی فایل‌های مهارت بدون محیط ایزوله|تثبيت ملفات المهارة العادية دون عزل
+Prepare tools|آماده‌سازی ابزارها|تجهيز الأدوات
+Prepare tools only. No skill files will be installed.|فقط ابزارها آماده می‌شوند. فایل مهارت نصب نمی‌شود.|سيتم تجهيز الأدوات فقط دون تثبيت ملفات المهارة.
+Selected tools verified. No skill files installed.|ابزارهای انتخابی بررسی شدند. فایلی از مهارت نصب نشد.|تم التحقق من الأدوات المحددة دون تثبيت ملفات المهارة.
 Required tools|ابزارهای ضروری|الأدوات المطلوبة
 References outside the skill root are not installed or executed|ارجاع‌های بیرون پوشه مهارت نصب یا اجرا نمی‌شوند|لا تُثبّت أو تُشغّل المراجع خارج مجلد المهارة
 Managed destinations|مقصدهای مدیریت‌شده|الوجهات المُدارة
