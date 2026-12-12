@@ -2,6 +2,8 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using RtlTerminal;
 
 internal static partial class Program
@@ -51,8 +53,59 @@ internal static partial class Program
                 if (!Equals(item.Header, UiText.Get("Run as administrator")) || !item.IsEnabled || item.Parent is not MenuItem)
                     throw new Exception("File menu administrator action must be available and localized.");
             }
+            UiText.Select(UiLanguage.English, persist: false);
+            foreach (var theme in new[] { AppThemeKind.Dark, AppThemeKind.Light })
+            {
+                AppTheme.Apply(theme);
+                // Render the actual File item through the production submenu template.
+                // Checking Icon alone would miss a template that never presents it.
+                item.Style = (Style)window.FindResource("DarkSubmenuItemStyle");
+                item.ApplyTemplate();
+                item.Measure(new Size(300, 40));
+                item.Arrange(new Rect(0, 0, 300, item.DesiredSize.Height));
+                item.UpdateLayout();
+                var icon = item.Icon as FrameworkElement;
+                if (icon is null || VisualTreeHelper.GetParent(icon) is null ||
+                    icon.ActualWidth <= 0 || icon.ActualHeight <= 0)
+                    throw new Exception("Administrator shield exists in Icon but is absent from the rendered File menu.");
+                RenderTargetBitmap Capture()
+                {
+                    var bitmap = new RenderTargetBitmap(300, (int)Math.Ceiling(item.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+                    var backdrop = new DrawingVisual();
+                    using (var drawing = backdrop.RenderOpen())
+                        drawing.DrawRectangle((Brush)window.FindResource("MenuBackgroundBrush"), null,
+                            new Rect(0, 0, bitmap.PixelWidth, bitmap.PixelHeight));
+                    bitmap.Render(backdrop);
+                    bitmap.Render(item);
+                    return bitmap;
+                }
+                var shown = Capture();
+                icon.Visibility = Visibility.Hidden;
+                item.UpdateLayout();
+                var hidden = Capture();
+                icon.Visibility = Visibility.Visible;
+                var pixels = new byte[shown.PixelWidth * shown.PixelHeight * 4];
+                var without = new byte[pixels.Length];
+                shown.CopyPixels(pixels, shown.PixelWidth * 4, 0);
+                hidden.CopyPixels(without, hidden.PixelWidth * 4, 0);
+                if (pixels.Zip(without).Count(pair => pair.First != pair.Second) < 20)
+                    throw new Exception("Administrator shield does not contribute visible pixels to the menu.");
+                Directory.CreateDirectory("artifacts/render-checks");
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(shown));
+                using var output = File.Create($"artifacts/render-checks/administrator-menu-{theme}.png");
+                encoder.Save(output);
+                var check = (TextBlock)item.Template.FindName("CheckMark", item);
+                var presenter = (ContentPresenter)item.Template.FindName("IconPresenter", item);
+                item.IsChecked = true;
+                item.UpdateLayout();
+                if (check.Visibility != Visibility.Visible || presenter.Visibility != Visibility.Collapsed)
+                    throw new Exception("A checked menu item must show its checkmark without overlapping its icon.");
+                item.IsChecked = false;
+            }
         }
         finally { window.Close(); UiText.Select(language, persist: false); }
         Console.WriteLine("PASS administrator File action, localization, apphost/DLL plans, no inherited flags, UAC cancellation and launch failure");
+        Console.WriteLine("PASS administrator menu shield renders visible pixels in light/dark templates and preserves checkmarks");
     }
 }

@@ -1363,6 +1363,162 @@
         },
         "updatedAt": {
           "$ref": "#/$defs/date"
+        },
+        "localMode": {
+          "$ref": "#/$defs/localMode"
+        }
+      }
+    },
+    "localMode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pricing",
+        "localOnly",
+        "freeCapabilities",
+        "excludedCloudCapabilities",
+        "localDependencies",
+        "configuration",
+        "paidFallback",
+        "automaticTransmission",
+        "requiresAccount",
+        "requiresApiKey",
+        "evidence",
+        "reviewedTools",
+        "executionRestrictions"
+      ],
+      "properties": {
+        "pricing": {
+          "enum": [
+            "free",
+            "hybrid",
+            "paid",
+            "unknown"
+          ]
+        },
+        "localOnly": {
+          "type": "boolean"
+        },
+        "freeCapabilities": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "excludedCloudCapabilities": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "localDependencies": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "configuration": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "paidFallback": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "automaticTransmission": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "requiresAccount": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "requiresApiKey": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "evidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "commit",
+            "contentId",
+            "sources",
+            "finding"
+          ],
+          "properties": {
+            "commit": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{40}$"
+            },
+            "contentId": {
+              "type": "string",
+              "pattern": "^sha256:[a-f0-9]{64}$"
+            },
+            "sources": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/httpsUrl"
+              },
+              "uniqueItems": true
+            },
+            "finding": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "reviewedTools": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "version"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+              }
+            }
+          }
+        },
+        "executionRestrictions": {
+          "const": {
+            "network": "loopback-only",
+            "credentials": "none",
+            "fallback": "stop",
+            "telemetry": false,
+            "executeMetadata": false
+          }
         }
       }
     }

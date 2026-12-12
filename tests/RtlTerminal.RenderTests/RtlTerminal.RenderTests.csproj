@@ -10,4 +10,5 @@
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../../src/RtlTerminal/RtlTerminal.csproj" /></ItemGroup>
   <ItemGroup><None Update="Fixtures/Skills/*.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <ItemGroup><None Update="Fixtures/Skills/*.json.gz" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
 </Project>

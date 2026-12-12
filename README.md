@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
   <img src="RtlTerminal.png" width="112" height="112" alt="Rtl Terminal logo">
   <h1>Rtl Terminal</h1>
   <p>A Windows terminal built for Persian, Arabic and mixed-direction text.</p>
@@ -47,8 +47,9 @@ Download `RtlTerminal-Setup-…-x64.exe` from the [latest release](https://githu
 
 ### Features
 
-- **Skill Library.** Open **AI → Skill Library** to search the verified native catalog offline, inspect skills and packs, check requirements, and choose Windows project/global installation targets. No Skills work runs at startup. [Guide, safety limits and screenshots](docs/skill-library.md).
+- **Skill Library.** Open **AI → Skill Library** to search offline, inspect packs and review [Free and Hybrid profiles](docs/free-local-mode.md). Prepare supported tools separately or explicitly choose standard Global or Current Project deployment across supported agent paths. Each skill has one inventory card and one managed uninstall action. Agent execution is outside the terminal's control and may use paid services. [Guide and screenshots](docs/skill-library.md).
 - **AI Agents.** Manage coding CLIs under **AI → Agents**, or use **AI → Launch Agent** to start an installed agent in a suitable terminal. Cached results appear first; discovery stays off the startup path. [Details and supported methods](docs/ai-agents.md).
+- **Suggested Tools.** Browse optional tools inside AI Setup Doctor, check them on demand, and review supported installations. FFmpeg and FFprobe share one download with independent verification. [Tools, download infrastructure and limitations](docs/shared-downloads-and-tools.md).
 - **Quick Input.** Write multiline text with image/file tokens in a native editor using `Ctrl+Shift+Space`; Insert or Send to the captured pane, with in-memory drafts and safe-paste checks. [Guide](docs/quick-input.md).
 - **Voice input.** Use the microphone beside Quick Input to record on your device. Dictation streams audio to the speech engine and shows partial text by default; **Advanced settings** can switch to pause-based segmentation. Every speech model can be downloaded in the app — Persian first, then Arabic, then English, then the rest — with a flag for each language a model supports.
 - **Readable mixed text.** Smart RTL displays Persian, Arabic and English together, with word wrapping and ANSI, 256-color and true-color support.

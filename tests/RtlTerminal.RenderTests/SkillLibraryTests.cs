@@ -20,7 +20,7 @@ internal static partial class Program
         var existing = (await installs.ReadAsync(CancellationToken.None)).FirstOrDefault(r => r.SkillId == skill.Id && r.AgentId == "codex" && r.Scope == "User");
         var record = existing ?? await installs.InstallAsync(skill, target, catalog.Version, CancellationToken.None);
         await installs.VerifyAsync(record, CancellationToken.None);
-        Console.WriteLine("PASS user-requested persistent sample: " + record.SkillId + " · Codex · Global · " + record.Destination);
+        Console.WriteLine("PASS user-requested persistent sample: " + record.SkillId + " Â· Codex Â· Global Â· " + record.Destination);
     }
     private static async Task CheckLiveSkillCatalog()
     {
@@ -50,7 +50,11 @@ internal static partial class Program
     private static async Task CheckSkillLibrary()
     {
         var fixture = SkillFixture(); var catalog = SkillIntegrity.Validate(fixture);
+        CheckLocalProfiles(catalog);
         CheckSkillLibraryUi(fixture);
+        CheckSkillLibraryUi(ProfileFixture());
+        await CheckProfilePlans();
+        await CheckSkillDependencyIntegration(catalog, fixture);
         if (catalog.Skills.Length == 0 || catalog.Packs.Length == 0) throw new Exception("Empty native fixture.");
         Console.WriteLine($"PASS immutable native snapshot: {catalog.Skills.Length} skills, {catalog.Packs.Length} packs, {catalog.Sources.Length} sources");
         var corrupt = fixture with { Files = new(fixture.Files) }; corrupt.Files["catalog.json"] = [1, 2, 3];
@@ -92,9 +96,46 @@ internal static partial class Program
             return Task.FromResult(new RtlTerminal.AI.DoctorToolProbeResult(tool, tool, "Windows", tool == "git", tool == "git", null, "2.47.0", []));
         });
         var checks = await checker.CheckAsync(new SkillEntry(SkillJson.Parse(Encoding.UTF8.GetBytes(requirementsNode.ToJsonString()))), null, CancellationToken.None);
-        if (probes != 2 || checks[0].State != SkillRequirementState.Passed || checks[1].State != SkillRequirementState.Missing || checks[2].State != SkillRequirementState.Unknown || SkillRequirementService.CheckVersion("1.0.0", ">=2.0.0") != SkillRequirementState.Missing)
+        if (probes != 2 || checks[0].State != SkillRequirementState.Passed || checks[1].State != SkillRequirementState.Missing || checks[2].State != SkillRequirementState.Unknown || SkillRequirementService.CheckVersion("1.0.0", ">=2.0.0") != SkillRequirementState.Outdated)
             throw new Exception("Requirement states conflated verified, missing or unverifiable dependencies.");
         Console.WriteLine("PASS mapped read-only requirements, green/red/unknown distinction, version constraints and no external-service authentication probes");
+    }
+    private static async Task CheckSkillDependencyIntegration(SkillCatalog catalog, SkillBundle fixture)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "rtl-skill-deps-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(root, "winget.exe"), "not executed");
+            var probe = new RtlTerminal.AI.DoctorToolProbe((_, _, _, _) => Task.FromResult((0, "1.0.0", false)), () => root, () => root, false);
+            var detector = new RtlTerminal.Tools.ToolDetectionService(probe, Path.Combine(root, "cache"), () => root);
+            var requirements = new SkillRequirementService(testProbe: (tool, run, minimum, ct) => detector.ProbeAsync(tool, "Windows", run, minimum, ct));
+            var installer = new SkillDependencyInstaller(requirements, new RtlTerminal.Tools.ToolInstallationService(detector, Path.Combine(root, "tools")));
+            var node = JsonNode.Parse(catalog.Skills[0].Data.GetRawText())!;
+            node["dependencies"] = JsonNode.Parse("""{"required":[{"id":"system-tool/ffmpeg","name":"FFmpeg","versionConstraint":""},{"id":"system-tool/ffprobe","name":"FFprobe","versionConstraint":""}],"optional":[]}""");
+            var entry = new SkillEntry(JsonSerializer.SerializeToElement(node));
+            var plan = await installer.PrepareAsync(entry, null, ["system-tool/ffmpeg", "system-tool/ffprobe"], default);
+            if (plan.Installations.Length != 1 || plan.Installations[0].Tool.Package.Id != "ffmpeg-distribution") throw new Exception("Skill dependencies duplicated a shared package.");
+            var none = await installer.PrepareAsync(entry, null, [], default);
+            var commands = 0;
+            try { await installer.InstallAsync(entry, null, none, (_, _) => { commands++; throw new Exception("Unapproved command"); }, null, default); throw new Exception("Missing required dependency did not block installation."); }
+            catch (InvalidOperationException) { }
+            if (commands != 0) throw new Exception("An unselected tool was installed.");
+            await installer.InstallAsync(entry, null, plan, async (_, ct) =>
+            {
+                commands++;
+                await File.WriteAllTextAsync(Path.Combine(root, "ffmpeg.exe"), "not executed", ct);
+                await File.WriteAllTextAsync(Path.Combine(root, "ffprobe.exe"), "not executed", ct);
+                return new RtlTerminal.CommandResult(0, false);
+            }, null, default);
+            if (commands != 1 || (await installer.CheckAsync(entry, null, default)).Any(o => o.Requirement.State != SkillRequirementState.Passed))
+                throw new Exception("Successful shared tool installation was not reverified.");
+            using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
+            try { await installer.CheckAsync(entry, null, cancelled.Token); throw new Exception("Dependency cancellation ignored."); } catch (OperationCanceledException) { }
+            try { await installer.PrepareAsync(entry, null, ["untrusted/command"], default); throw new Exception("Unmapped dependency accepted."); } catch (InvalidDataException) { }
+
+            Console.WriteLine("PASS shared Skill tool providers, package deduplication, explicit dependency consent, required-dependency gate and shared-destination ownership/removal");
+        }
+        finally { Directory.Delete(root, true); }
     }
     private static SkillBundle RewriteSkillFile(SkillBundle original, string file, Action<JsonNode> edit)
     {
@@ -163,12 +204,30 @@ internal static partial class Program
             node["license"]!["path"] = "skills/sample/SKILL.md";
             node["source"]!["integrity"] = JsonSerializer.SerializeToNode(new { algorithm = "sha256-tree-v1", scope = "skill-root", entryPointHash = SkillIntegrity.Hash(bytes), contentId = SkillIntegrity.TreeHash(manifest), fileCount = 1, totalBytes = bytes.Length, symlinkCount = 0, submoduleCount = 0, manifest = new[] { entry }, externalPathReferences = System.Array.Empty<string>() });
             var skill = new SkillEntry(SkillJson.Parse(Encoding.UTF8.GetBytes(node.ToJsonString())));
+            var licensed = node.DeepClone();
+            licensed["license"]!["path"] = "LICENSE";
+            licensed["license"]!["evidenceHash"] = SkillIntegrity.Hash(bytes);
+            licensed["source"]!["integrity"]!["externalPathReferences"] = JsonSerializer.SerializeToNode(new[] { "../reference.md" });
+            var licensedSkill = new SkillEntry(JsonSerializer.SerializeToElement(licensed));
+            if (SkillInstallService.BlockReason(licensedSkill) is not null) throw new Exception("Pinned external license or reference-only metadata blocked safe installation.");
             var collision = node.DeepClone();
             collision["source"]!["integrity"]!["manifest"] = JsonSerializer.SerializeToNode(new[] { entry, entry with { path = "Folder/a" }, entry with { path = "folder/b" } });
             collision["source"]!["integrity"]!["fileCount"] = 3;
             if (SkillInstallService.BlockReason(new SkillEntry(SkillJson.Parse(Encoding.UTF8.GetBytes(collision.ToJsonString()))))?.Contains("collision", StringComparison.OrdinalIgnoreCase) != true) throw new Exception("Case-insensitive directory collision accepted.");
             var transport = new ContentTransport(bytes);
             var service = new SkillInstallService(transport, Path.Combine(root, "data"), Path.Combine(root, "home"));
+            var universal = service.UniversalTargets(licensedSkill);
+            if (universal.Select(t => t.AgentId).Distinct().Count() != 6 || !universal.Any(t => t.Root.EndsWith(Path.Combine(".gemini", "config", "skills")))) throw new Exception("Universal planning omitted a reviewed destination.");
+            var licensedRecord = await service.InstallAsync(licensedSkill, service.Target("shared")!, "test", default);
+            await service.VerifyAsync(licensedRecord, default);
+            if (!File.Exists(Path.Combine(licensedRecord.Destination, ".rtl-upstream-license"))) throw new Exception("Pinned external license was not retained.");
+            await service.RemoveAsync(licensedRecord, default);
+            transport.Corrupt = true;
+            try { await service.InstallAsync(licensedSkill, service.Target("shared")!, "test", default); throw new Exception("Corrupt external license installed."); } catch (InvalidDataException) { }
+            transport.Corrupt = false;
+            foreach (var available in catalog.Skills.Where(e => e.Name is "agent-browser" or "algorithmic-art" or "docx"))
+                if (SkillInstallService.BlockReason(available) is { } reason) throw new Exception("Reviewed ordinary skill remains blocked: " + reason);
+
             var target = service.Target("claude")!;
             if (target is null) throw new Exception("Test requires default CLAUDE_CONFIG_DIR.");
             var installed = await service.InstallAsync(skill, target, "test", CancellationToken.None);
@@ -202,6 +261,14 @@ internal static partial class Program
             var projectTarget = service.Target("claude", project)!;
             var projectRecord = await service.InstallAsync(skill, projectTarget, "test", CancellationToken.None);
             if (projectRecord.Scope != "Project" || projectRecord.ProjectDirectory != project || !File.Exists(Path.Combine(project, ".claude", "skills", "sample", "SKILL.md"))) throw new Exception("Project scope was not honored.");
+            var sharedFirst = await service.InstallAsync(skill, service.Target("codex", project)!, "test", default);
+            var requestsBeforeShare = transport.Requests;
+            var sharedSecond = await service.InstallAsync(skill, service.Target("antigravity", project)!, "test", default);
+            if (transport.Requests != requestsBeforeShare || sharedFirst.Destination != sharedSecond.Destination) throw new Exception("Shared destinations downloaded twice.");
+            await service.RemoveAsync(sharedFirst, default);
+            await service.VerifyAsync(sharedSecond, default);
+            await service.RemoveAsync(sharedSecond, default);
+            if (Directory.Exists(sharedSecond.Destination)) throw new Exception("Final shared owner removal left content.");
             await service.RemoveAsync(projectRecord, CancellationToken.None);
             if (!File.Exists(Path.Combine(project, "keep.txt")) || Directory.Exists(projectRecord.Destination)) throw new Exception("Project uninstall escaped its skill folder.");
             using (var catalogs = new SkillCatalogService(Path.Combine(root, "cache"), new SkillFixtureTransport(SkillFixture())))
@@ -211,12 +278,29 @@ internal static partial class Program
                 var first = await service.InstallAsync(skill, target, "test", CancellationToken.None);
                 var otherTarget = service.Target("opencode")!;
                 var outcomes = await controller.InstallManyAsync(skill, [target, otherTarget]);
-                if (outcomes.Length != 2 || outcomes[0].Success || !outcomes[1].Success || controller.Installed.Length != 2) throw new Exception("Selected-target partial results were not verified independently.");
+                if (outcomes.Length != 2 || !outcomes[0].Success || !outcomes[1].Success || controller.Installed.Length != 2) throw new Exception("Selected-target partial results were not verified independently.");
                 foreach (var record in controller.Installed) await service.RemoveAsync(record, CancellationToken.None);
                 var previousRequests = transport.Requests;
                 outcomes = await controller.InstallManyAsync(skill, [target, otherTarget]);
                 if (outcomes.Any(o => !o.Success) || transport.Requests - previousRequests != 1) throw new Exception("A multi-agent batch downloaded identical pinned content more than once.");
                 foreach (var record in controller.Installed) await service.RemoveAsync(record, CancellationToken.None);
+                var unmanaged = Path.Combine(target.Root, skill.Name); Directory.CreateDirectory(unmanaged);
+                await File.WriteAllTextAsync(Path.Combine(unmanaged, "user.txt"), "preserve");
+                outcomes = await controller.InstallManyAsync(skill, [target, otherTarget]);
+                if (outcomes[0].Success || !outcomes[1].Success || !File.Exists(Path.Combine(unmanaged, "user.txt"))) throw new Exception("A destination conflict blocked an independent target or overwrote unmanaged files.");
+                foreach (var record in controller.Installed) await service.RemoveAsync(record, default);
+                Directory.Delete(unmanaged, true);
+                var universalTargets = service.UniversalTargets(licensedSkill);
+                previousRequests = transport.Requests;
+                outcomes = await controller.InstallManyAsync(licensedSkill, universalTargets);
+                if (outcomes.Any(o => !o.Success) || transport.Requests - previousRequests != 2 || controller.Installed.Length != universalTargets.Length) throw new Exception("Universal install duplicated downloads or omitted an uninstalled agent.");
+                var modified = controller.Installed.Single(r => r.AgentId == "claude");
+                await File.AppendAllTextAsync(Path.Combine(modified.Destination, "SKILL.md"), "local edits");
+                await controller.RemoveManyAsync(controller.Installed);
+                if (controller.Installed.Length != 1 || controller.Status != "Partial uninstall" || !Directory.Exists(modified.Destination)) throw new Exception("Universal uninstall did not preserve edits and process independent destinations.");
+                await File.WriteAllBytesAsync(Path.Combine(modified.Destination, "SKILL.md"), bytes);
+                await controller.RemoveManyAsync(controller.Installed);
+                if (controller.Installed.Length != 0) throw new Exception("Universal uninstall left verified owned files.");
                 Console.WriteLine("PASS selected-agent bulk installation continues after a conflict and records only verified successes");
             }
             if (service.Target("claude", @"\\wsl.localhost\Ubuntu\home") is not null || service.Target("claude", "//wsl.localhost/Ubuntu/home") is not null || service.Target("claude", "relative") is not null) throw new Exception("Unsafe project root accepted.");

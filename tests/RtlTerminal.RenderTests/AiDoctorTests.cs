@@ -124,7 +124,7 @@ internal static partial class Program
         if (metrics.Length != 4 || metrics.Any(m => m.MinHeight > 76) ||
             !metrics.Select(m => (string)m.Tag).SequenceEqual(new[] { "DoctorMetric:Passed", "DoctorMetric:Warnings", "DoctorMetric:Issues", "DoctorMetric:Suggested" }))
             throw new Exception("Doctor summary must contain four compact Passed/Warnings/Issues/Suggested cards, without Last Scan.");
-        foreach (var (tag, count) in new[] { ("Passed", "3"), ("Warnings", "2"), ("Issues", "2"), ("Suggested", "2") })
+        foreach (var (tag, count) in new[] { ("Passed", "3"), ("Warnings", "2"), ("Issues", "2"), ("Suggested", RtlTerminal.Tools.ToolRegistry.Suggested.Count().ToString()) })
             if (!Descendants(metrics.Single(m => Equals(m.Tag, "DoctorMetric:" + tag))).OfType<TextBlock>().Any(t => t.Text == count))
                 throw new Exception("Metric count must use its actual diagnostic status: " + tag);
         var resultHost = (StackPanel)typeof(DoctorView).GetField("resultsHost", flags)!.GetValue(view)!;
@@ -338,23 +338,29 @@ internal static partial class Program
             var suggestionProcesses = 0;
             var suggestionProbe = new DoctorToolProbe((_, _, _, _) => { suggestionProcesses++; return Task.FromResult((0, "1.0.0", false)); },
                 () => suggestionsDir, () => suggestionsDir, includeStandardDirectories: false);
-            var suggestionsService = new DiagnosticService(mgr1, new DoctorCache(Path.Combine(dir, "suggestions-cache")), [new SuggestedToolsCheck()], toolProbe: suggestionProbe);
+            var sharedSuggestions = new RtlTerminal.Tools.ToolDetectionService(suggestionProbe, Path.Combine(dir, "shared-tool-cache"), () => suggestionsDir);
+            var suggestionsService = new DiagnosticService(mgr1, new DoctorCache(Path.Combine(dir, "suggestions-cache")), [new SuggestedToolsCheck(sharedSuggestions)], toolProbe: suggestionProbe);
             var suggestions = await suggestionsService.ScanAsync("Windows", DiagnosticScanMode.Quick, dir);
-            if (suggestionProcesses != 0 || suggestions.Summary.Failed != 0 || suggestions.Results.Count(r => r.Category == DiagnosticCategory.SuggestedTools && r.Status == DiagnosticStatus.Optional) != 2)
-                throw new Exception("Suggested tools must be optional, positively detected, and not spawn version processes during Quick Scan.");
-            foreach (var item in suggestions.Results)
-            {
-                var action = item.SafeRemediations.Single(r => r.Kind == DiagnosticRemediationKind.Command);
-                var command = await action.BuildPlan!(dir, mgr1, default);
-                if (!command.Arguments.Contains("--exact") || !command.Arguments.Contains("winget") || command.Verify is null ||
-                    !SuggestedToolsCheck.Tools.Any(t => command.Arguments.Contains(t.Package)))
-                    throw new Exception("Suggested installers must use exact locally registered package IDs with independent verification.");
-            }
+            if (suggestionProcesses != 0 || suggestions.Summary.Failed != 0 || suggestions.Results.Length != SuggestedToolsCheck.Tools.Count ||
+                suggestions.Results.Any(r => r.Status != DiagnosticStatus.NotChecked))
+                throw new Exception("Quick Scan must show the complete optional registry without probing unchecked tools.");
             await File.WriteAllTextAsync(Path.Combine(suggestionsDir, "ffmpeg.exe"), "not executed");
+            await sharedSuggestions.ObserveAsync("ffmpeg", "Windows", false, default);
+            var located = await suggestionsService.ScanAsync("Windows", DiagnosticScanMode.Quick, dir);
+            if (located.Results.Single(r => r.Id == "suggested.ffmpeg").Status == DiagnosticStatus.Passed || suggestionProcesses != 0)
+                throw new Exception("File existence alone cannot verify a suggested executable as runnable.");
+            await sharedSuggestions.ObserveAsync("ffmpeg", "Windows", true, default);
             var installedSuggestion = await suggestionsService.ScanAsync("Windows", DiagnosticScanMode.Quick, dir);
             if (installedSuggestion.Results.Single(r => r.Id == "suggested.ffmpeg").Status != DiagnosticStatus.Passed ||
                 installedSuggestion.Results.Single(r => r.Id == "suggested.ffmpeg").SafeRemediations.Any(r => r.Kind == DiagnosticRemediationKind.Command))
                 throw new Exception("Installed suggested tools must not offer a redundant installation.");
+            var toolInstaller = new RtlTerminal.Tools.ToolInstallationService(sharedSuggestions, Path.Combine(dir, "managed-tools"));
+            var command = (await toolInstaller.PlanAsync(RtlTerminal.Tools.ToolRegistry.Find("ffprobe")!, "Windows", dir, default)).Command!;
+            if (!command.Arguments.Contains("--exact") || !command.Arguments.Contains("winget") ||
+                !command.Arguments.Contains("Gyan.FFmpeg") || command.Verify is null || await command.Verify(default))
+                throw new Exception("Shared FFmpeg installation must use an exact reviewed ID and independently verify missing FFprobe.");
+            await File.WriteAllTextAsync(Path.Combine(suggestionsDir, "ffprobe.exe"), "not executed");
+            if (!await command.Verify(default)) throw new Exception("Package verification must succeed only after both executables run.");
             var missingWingetProbe = new DoctorToolProbe((_, _, _, _) => throw new Exception("Unexpected process"), () => "", () => "", includeStandardDirectories: false);
             var noManagerService = new DiagnosticService(mgr1, new DoctorCache(Path.Combine(dir, "suggestions-no-winget")), [new SuggestedToolsCheck()], toolProbe: missingWingetProbe);
             var noManager = await noManagerService.ScanAsync("Windows", DiagnosticScanMode.Quick, dir);

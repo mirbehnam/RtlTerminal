@@ -34,6 +34,7 @@ internal static class SkillJson
 
 internal sealed record SkillEntry(JsonElement Data)
 {
+    internal SkillLocalProfile? LocalProfile { get; init; }
     internal string Id => Data.Text("id");
     internal string Name => Data.Text("name");
     internal string DisplayName => Data.Text("displayName");

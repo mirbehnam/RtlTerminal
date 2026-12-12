@@ -3,6 +3,56 @@ namespace RtlTerminal;
 public sealed partial class UiText
 {
     private const string SkillTranslationData = """
+Prepare Node.js and npm first, then reopen this dialog.|ابتدا Node.js و npm را آماده کنید، سپس این پنجره را دوباره باز کنید.|جهّز Node.js وnpm أولاً ثم أعد فتح هذه النافذة.
+Catalog changed. Reopen this skill to review its requirements.|کاتالوگ تغییر کرده است. برای بررسی پیش‌نیازها مهارت را دوباره باز کنید.|تغير الفهرس. أعد فتح المهارة لمراجعة المتطلبات.
+Copy standard files even if manual requirements remain unverified|حتی اگر پیش‌نیازهای دستی تأیید نشدند، فایل‌ها به‌صورت عادی کپی شوند|نسخ الملفات العادية حتى إذا لم يتم التحقق من المتطلبات اليدوية
+Review missing requirements before confirming.|پیش‌نیازهای ناقص را پیش از تأیید بررسی کنید.|راجع المتطلبات الناقصة قبل التأكيد.
+Free|رایگان|مجاني
+Hybrid|ترکیبی|هجين
+Reviewed scope only. Local execution unavailable.|فقط قابلیت بررسی‌شده. اجرای محلی در دسترس نیست.|للقدرة المراجعة فقط. التشغيل المحلي غير متاح.
+Free Local Mode|حالت محلی رایگان|الوضع المحلي المجاني
+No reviewed local profile|پروفایل محلی بررسی‌شده موجود نیست|لا يوجد ملف محلي تمت مراجعته
+Local execution unavailable. Agents can run upstream instructions outside RTL Terminal. Network access, credentials and charges are not controlled.|اجرای محلی در دسترس نیست. ایجنت می‌تواند دستورها را خارج از کنترل ترمینال اجرا کند. دسترسی به شبکه، اطلاعات ورود و هزینه‌ها تحت کنترل نیستند.|التشغيل المحلي غير متاح. يمكن للوكيل تنفيذ التعليمات خارج تحكم الطرفية. لا يمكن ضبط الوصول إلى الشبكة وبيانات الدخول والتكاليف.
+Local capabilities|قابلیت‌های محلی|القدرات المحلية
+Excluded cloud features|قابلیت‌های ابری خارج از محدوده|الميزات السحابية المستبعدة
+Local requirements|پیش‌نیازهای محلی|المتطلبات المحلية
+Restrictions and evidence|محدودیت‌ها و شواهد بررسی|القيود وأدلة المراجعة
+Standard installation|نصب عادی|تثبيت عادي
+Verified skill files only. Tool installation requires separate approval.|فقط فایل‌های بررسی‌شدهٔ مهارت کپی می‌شوند. نصب ابزارها به تأیید جداگانه نیاز دارد.|يتم نسخ ملفات المهارة المتحقق منها فقط. يتطلب تثبيت الأدوات موافقة منفصلة.
+Upstream dependencies (information only)|پیش‌نیازهای نسخهٔ اصلی (فقط جهت اطلاع)|متطلبات المصدر الأصلي (للعلم فقط)
+Project package required|بسته باید در پروژه موجود باشد|يلزم وجود الحزمة في المشروع
+Install standard skill files without isolation|نصب عادی فایل‌های مهارت بدون محیط ایزوله|تثبيت ملفات المهارة العادية دون عزل
+Prepare tools|آماده‌سازی ابزارها|تجهيز الأدوات
+Prepare tools only. No skill files will be installed.|فقط ابزارها آماده می‌شوند. فایل مهارت نصب نمی‌شود.|سيتم تجهيز الأدوات فقط دون تثبيت ملفات المهارة.
+Selected tools verified. No skill files installed.|ابزارهای انتخابی بررسی شدند. فایلی از مهارت نصب نشد.|تم التحقق من الأدوات المحددة دون تثبيت ملفات المهارة.
+Required tools|ابزارهای ضروری|الأدوات المطلوبة
+References outside the skill root are not installed or executed|ارجاع‌های بیرون پوشه مهارت نصب یا اجرا نمی‌شوند|لا تُثبّت أو تُشغّل المراجع خارج مجلد المهارة
+Managed destinations|مقصدهای مدیریت‌شده|الوجهات المُدارة
+Managed copy will be verified|نسخه مدیریت‌شده بررسی خواهد شد|سيتم التحقق من النسخة المُدارة
+Will install|نصب خواهد شد|سيُثبّت
+This skill will be installed for all of the following AI agents:|با نصب این مهارت، در تمام موارد زیر نصب خواهد شد:|ستُثبَّت هذه المهارة لجميع وكلاء الذكاء الاصطناعي التاليين:
+All managed copies across all scopes will be removed. Local edits remain protected.|تمام نسخه‌های مدیریت‌شده در همه محدوده‌ها حذف می‌شوند. تغییرات محلی محافظت می‌شوند.|ستُزال جميع النسخ المُدارة في كل النطاقات. تبقى التعديلات المحلية محمية.
+Checking installation...|در حال بررسی نصب…|جارٍ التحقق من التثبيت…
+Missing or modified destination|مقصد مفقود یا تغییریافته|وجهة مفقودة أو معدّلة
+Partial installation|نصب ناقص|تثبيت جزئي
+Partial uninstall|حذف ناقص|إزالة جزئية
+Some managed destinations could not be removed. Modified files remain protected.|بعضی مقصدهای مدیریت‌شده حذف نشدند. فایل‌های تغییریافته محافظت شدند.|تعذرت إزالة بعض الوجهات المُدارة. بقيت الملفات المعدّلة محمية.
+Could not open official documentation|باز کردن مستندات رسمی ممکن نشد|تعذر فتح الوثائق الرسمية
+Included in the selected shared package|همراه بستهٔ مشترک انتخاب‌شده نصب می‌شود|مضمن في الحزمة المشتركة المحددة
+Manual verification or installation required|نیازمند بررسی یا نصب دستی|يلزم التحقق أو التثبيت يدوياً
+Compatibility has not been verified|سازگاری تأیید نشده است|لم يُتحقق من التوافق
+Optional tools|ابزارهای اختیاری|الأدوات الاختيارية
+Select all|انتخاب همه|تحديد الكل
+Deselect all|لغو انتخاب همه|إلغاء تحديد الكل
+Confirm install|تأیید نصب|تأكيد التثبيت
+Already installed|از قبل نصب شده|مثبت مسبقاً
+Outdated|نسخه قدیمی|إصدار قديم
+Checking requirements|بررسی پیش‌نیازها|فحص المتطلبات
+Installing for selected agents|نصب برای ایجنت‌های انتخاب‌شده|التثبيت للوكلاء المحددين
+Skill scripts will not run. Only explicitly selected tools can be installed.|اسکریپت‌های مهارت اجرا نمی‌شوند. فقط ابزارهای انتخاب‌شده نصب می‌شوند.|لن تُشغَّل سكربتات المهارة. تُثبَّت الأدوات المحددة فقط.
+Only the listed tools and selected skill destinations will be changed|فقط ابزارهای فهرست‌شده و مقصدهای انتخاب‌شده تغییر می‌کنند|ستتغير الأدوات المدرجة والوجهات المحددة فقط
+Required dependencies are missing or unverified. Review them before installing the skill.|پیش‌نیازهای ضروری موجود یا تأییدشده نیستند. پیش از نصب آن‌ها را بررسی کنید.|المتطلبات المطلوبة مفقودة أو غير متحقق منها. راجعها قبل تثبيت المهارة.
+Dependency installation was not verified. Skill files have not been installed.|نصب پیش‌نیاز تأیید نشد. فایل‌های مهارت نصب نشده‌اند.|لم يُتحقق من تثبيت المتطلبات. لم تُثبَّت ملفات المهارة.
 Skill Library|کتابخانهٔ مهارت‌ها|مكتبة المهارات
 Install skill|نصب مهارت|تثبيت مهارة
 Uninstall skill|حذف مهارت|إلغاء تثبيت المهارة

@@ -43,7 +43,14 @@ internal static class DoctorPathRepair
     }
     internal static string Clean(string[] selected) => Change(v => v with { Raw = RemoveMissing(v.Raw, selected, DoctorToolProbe.ProbeDirectoryState) });
 
-    internal static string AddAgentDirectories((string Path, string Directory)[] targets) => Change(value =>
+    internal static string PrioritizeDirectories(string? raw, IEnumerable<string> directories)
+    {
+        var added = directories.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var normalized = added.Select(Normalize).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return string.Join(";", added.Concat((raw ?? "").Split(';').Where(part => part.Length > 0 &&
+            !normalized.Contains(Normalize(Environment.ExpandEnvironmentVariables(part))))));
+    }
+    internal static string AddAgentDirectories((string Path, string Directory)[] targets, bool prepend = false) => Change(value =>
     {
         if (value.Scope == "Machine") return value;
         var raw = value.Raw;
@@ -52,10 +59,11 @@ internal static class DoctorPathRepair
             if (!File.Exists(target.Path) || !string.Equals(System.IO.Path.GetDirectoryName(target.Path), target.Directory, StringComparison.OrdinalIgnoreCase) ||
                 DoctorToolProbe.ProbeDirectoryState(target.Directory) != DirectoryAccessState.Exists)
                 throw new IOException("An agent installation changed. Recheck before adding its PATH entry.");
+            if (prepend) continue; // Validate every executable before publishing the shared directories below.
             if (DoctorToolProbe.SplitPath(raw).Any(p => string.Equals(Normalize(p), Normalize(target.Directory), StringComparison.OrdinalIgnoreCase))) continue;
             raw = string.IsNullOrEmpty(raw) ? target.Directory : raw + (raw.EndsWith(';') ? "" : ";") + target.Directory;
         }
-        return value with { Raw = raw };
+        return value with { Raw = prepend ? PrioritizeDirectories(value.Raw, targets.Select(t => t.Directory)) : raw };
     });
 
     private static string Change(Func<Value, Value> transform)

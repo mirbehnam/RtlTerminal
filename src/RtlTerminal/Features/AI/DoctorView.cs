@@ -26,10 +26,15 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
     private readonly AgentManager agentManager;
     private readonly TerminalCommandHost commandHost;
     private readonly string workingDirectory;
+    private readonly Func<string, SuggestedToolsView> suggestedFactory;
     private readonly CancellationTokenSource lifetime = new();
     private CancellationTokenSource? activeScan;
 
     private readonly StackPanel resultsHost = new();
+    private readonly ContentControl suggestedHost = new() { Visibility = Visibility.Collapsed };
+    private readonly StackPanel diagnosticsBody = new();
+    private SuggestedToolsView? suggestedView;
+    private ScrollViewer? diagnosticsScroll;
     private readonly ToastPresenter toast = new();
     private readonly TextBlock passedCount = new(), warningCount = new(), issueCount = new(), suggestedCount = new();
     private readonly TextBlock statusBanner = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
@@ -61,12 +66,13 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
         TerminalCommandHost commandHost,
         string workingDirectory,
         AgentManager? agentManager = null,
-        DiagnosticService? service = null)
+        DiagnosticService? service = null, Func<string, SuggestedToolsView>? suggestedFactory = null)
     {
         this.commandHost = commandHost;
         this.workingDirectory = workingDirectory;
         this.agentManager = agentManager ?? AgentManager.Shared;
         this.service = service ?? new DiagnosticService(this.agentManager);
+        this.suggestedFactory = suggestedFactory ?? (target => new SuggestedToolsView(commandHost, workingDirectory, target));
 
         Interlocked.Increment(ref AiActivity.Views);
         ApplyLocale();
@@ -76,30 +82,45 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
         SetResourceReference(ForegroundProperty, "ChromeForegroundBrush");
         AutomationProperties.SetName(this, UiText.Get("AI Setup Doctor"));
 
-        var root = new StackPanel
+        var root = new Grid
         {
-            Margin = new Thickness(12, 20, 12, 24),
-            MaxWidth = 1050,
+            Margin = new Thickness(12, 10, 12, 10),
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
-
+        foreach (var height in new[] { GridLength.Auto, GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star) })
+            root.RowDefinitions.Add(new RowDefinition { Height = height });
         root.Children.Add(BuildHeader());
-        root.Children.Add(BuildSummaryCard());
-        root.Children.Add(BuildFilterToolbar());
-        root.Children.Add(resultsHost);
-
-        var scroll = new ScrollViewer
+        var summary = BuildSummaryCard(); Grid.SetRow(summary, 1); root.Children.Add(summary);
+        var navigation = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+        navigation.Children.Add(MakeButton("Diagnostics", () => { ShowSuggested(false); return Task.CompletedTask; }));
+        navigation.Children.Add(MakeButton("Suggested tools", () => { ShowSuggested(true); return Task.CompletedTask; }));
+        Grid.SetRow(navigation, 2); root.Children.Add(navigation);
+        diagnosticsBody.Children.Add(BuildFilterToolbar()); diagnosticsBody.Children.Add(resultsHost);
+        diagnosticsScroll = new ScrollViewer
         {
-            Content = root,
+            Content = diagnosticsBody,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         };
-
+        Grid.SetRow(diagnosticsScroll, 3); root.Children.Add(diagnosticsScroll);
+        Grid.SetRow(suggestedHost, 3); root.Children.Add(suggestedHost);
         var surface = new Grid { ClipToBounds = true };
-        surface.Children.Add(scroll); surface.Children.Add(toast); Content = surface;
+        surface.Children.Add(root); surface.Children.Add(toast); Content = surface;
         Loaded += OnLoaded;
         Unloaded += (_, _) => CancelScan();
         RenderResults();
+    }
+
+    internal void ShowSuggested(bool show)
+    {
+        if (disposed) return;
+        if (show && suggestedView is null)
+        {
+            suggestedView = suggestedFactory(environment);
+            suggestedHost.Content = suggestedView;
+        }
+        suggestedHost.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (diagnosticsScroll is not null) diagnosticsScroll.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private UIElement BuildHeader()
@@ -123,7 +144,7 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
 
 
         var titleStack = new StackPanel();
-        titleStack.Children.Add(MakeText("AI Setup Doctor", 24, bold: true));
+        titleStack.Children.Add(MakeText("AI Setup Doctor", 21, bold: true));
         var subtitle = MakeText("Diagnose runtimes, PATH, WSL, proxies, configs, and AI agent readiness", 12.5);
         subtitle.SetResourceReference(ForegroundProperty, "MutedForegroundBrush");
         subtitle.Margin = new Thickness(0, 2, 12, 0);
@@ -142,11 +163,13 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
         row.Children.Add(BuildMetricCard("Issues", issueCount, "AiFailedBadge", "DoctorIssueBorderBrush", "M3,3 L11,11 M11,3 L3,11", circle: true));
         var suggested = BuildMetricCard("Suggested", suggestedCount, "AiUpdateBadge", "DoctorSuggestedBorderBrush", "M8,18 L16,18 M9,22 L15,22 M8,15 C8,12 4,11 4,7 C4,-3 20,-3 20,7 C20,11 16,12 16,15 Z", circle: false);
         suggested.ToolTip = UiText.Get("Optional media tools for AI workflows");
-        var suggestedAction = new Button { Content = suggested, Cursor = Cursors.Hand, Padding = new Thickness(0) };
-        var template = new ControlTemplate(typeof(Button)) { VisualTree = new FrameworkElementFactory(typeof(ContentPresenter)) };
-        suggestedAction.Template = template;
+        var suggestedAction = new Button { Content = suggested, Cursor = Cursors.Hand, Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        suggestedAction.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush");
+        suggestedAction.SetResourceReference(BorderBrushProperty, "FocusBrush");
+        suggestedAction.Style = ActionStyle();
+        suggestedAction.Background = Brushes.Transparent;
         AutomationProperties.SetName(suggestedAction, UiText.Get("Suggested tools"));
-        suggestedAction.Click += (_, _) => { selectedCategory = DiagnosticCategory.SuggestedTools; currentFilter = StatusFilter.All; UpdateCategoryButtonLabel(); UpdateFilterStyles(); RenderResults(); };
+        suggestedAction.Click += (_, _) => ShowSuggested(true);
         row.Children.Add(suggestedAction); stack.Children.Add(row);
         statusBanner.SetResourceReference(ForegroundProperty, "MutedForegroundBrush");
         stack.Children.Add(statusBanner);
@@ -159,7 +182,7 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
     private Border BuildMetricCard(string title, TextBlock count, string palette, string borderKey, string geometry, bool circle)
     {
         var card = new Border { Tag = "DoctorMetric:" + title, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
-            Padding = new Thickness(11, 10, 11, 10), Margin = new Thickness(4, 0, 4, 0), MinHeight = 72 };
+            Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(4, 0, 4, 0), MinHeight = 58 };
         card.SetResourceReference(BackgroundProperty, palette + "Brush");
         card.SetResourceReference(BorderBrushProperty, borderKey);
         var grid = new Grid();
@@ -179,7 +202,7 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
         var text = new StackPanel { Margin = new Thickness(8, 0, 0, 0) }; Grid.SetColumn(text, 1);
         var label = MakeText(title, 12, bold: true); label.TextWrapping = TextWrapping.NoWrap; label.TextTrimming = TextTrimming.CharacterEllipsis;
         text.Children.Add(label);
-        count.Text = "\u2014"; count.FontSize = 25; count.FontWeight = FontWeights.Normal;
+        count.Text = "\u2014"; count.FontSize = 22; count.FontWeight = FontWeights.Normal;
         count.Margin = new Thickness(0, 2, 0, 0); count.FlowDirection = FlowDirection.LeftToRight;
         count.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush"); text.Children.Add(count);
         grid.Children.Add(text); card.Child = grid;
@@ -308,6 +331,8 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
             {
                 CancelScan();
                 environment = name;
+                suggestedView?.Dispose(); suggestedView = null; suggestedHost.Content = null;
+                if (suggestedHost.Visibility == Visibility.Visible) ShowSuggested(true);
                 if (envButton is not null) envButton.Content = name;
                 snapshot = await Task.Run(() => service.LoadCachedAsync(environment, lifetime.Token), lifetime.Token);
                 RenderResults();
@@ -432,17 +457,18 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
 
         if (snapshot is null)
         {
-            passedCount.Text = warningCount.Text = issueCount.Text = suggestedCount.Text = "\u2014";
+            passedCount.Text = warningCount.Text = issueCount.Text = "\u2014";
+            suggestedCount.Text = Tools.ToolRegistry.Suggested.Count().ToString();
             if (!isScanning) statusBanner.Text = UiText.Get("Run Quick Scan or Deep Scan to inspect your AI environment.");
             return;
         }
 
         var sum = snapshot.Summary;
         passedCount.Text = sum.Passed.ToString(); warningCount.Text = sum.Warning.ToString();
-        issueCount.Text = sum.Failed.ToString(); suggestedCount.Text = snapshot.Results.Count(r => r.Category == DiagnosticCategory.SuggestedTools && r.Status == DiagnosticStatus.Optional).ToString();
+        issueCount.Text = sum.Failed.ToString(); suggestedCount.Text = Tools.ToolRegistry.Suggested.Count().ToString();
         if (!isScanning && (string.IsNullOrEmpty(statusBanner.Text) || statusBanner.Text == UiText.Get("Run Quick Scan or Deep Scan to inspect your AI environment."))) statusBanner.Text = environment + " ? " + UiText.Get("Ready.");
 
-        var filtered = snapshot.Results.Where(MatchesFilter).ToArray();
+        var filtered = snapshot.Results.Where(r => r.Category != DiagnosticCategory.SuggestedTools).Where(MatchesFilter).ToArray();
         if (filtered.Length == 0)
         {
             var empty = MakeText("No diagnostic items match the current filter.", 13);
@@ -968,6 +994,7 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
     private TextBlock MakeText(string key, double size, bool bold = false)
     {
         var block = new TextBlock { FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, TextWrapping = TextWrapping.Wrap };
+        block.SetResourceReference(TextBlock.ForegroundProperty, "ChromeForegroundBrush");
         Caption(block, TextBlock.TextProperty, key);
         return block;
     }
@@ -983,7 +1010,7 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
             ConverterParameter = key
         });
 
-    private static Style ActionStyle()
+    internal static Style ActionStyle()
     {
         if (actionStyle is not null) return actionStyle;
         var surface = new FrameworkElementFactory(typeof(Border), "Surface");
@@ -992,7 +1019,7 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
         surface.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(BackgroundProperty));
         surface.SetResourceReference(Border.BorderBrushProperty, "FocusBrush");
         var label = new FrameworkElementFactory(typeof(ContentPresenter));
-        label.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        label.SetValue(HorizontalAlignmentProperty, new TemplateBindingExtension(HorizontalContentAlignmentProperty));
         label.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
         surface.AppendChild(label);
         var template = new ControlTemplate(typeof(Button)) { VisualTree = surface };
@@ -1042,6 +1069,7 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
         disposed = true;
         UiText.Changed -= ApplyLocale;
         CancelScan();
+        suggestedView?.Dispose();
         lifetime.Cancel();
         lifetime.Dispose();
     }

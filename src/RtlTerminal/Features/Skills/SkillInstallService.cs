@@ -7,7 +7,7 @@ namespace RtlTerminal.Skills;
 internal sealed record SkillTarget(string AgentId, string AgentName, string Root, string Environment = "Windows", string Scope = "User", string? ProjectDirectory = null);
 internal sealed record SkillInstallRecord(string InstallationId, string SkillId, string Name, string Publisher, string SourceIdentity,
     string Revision, string ContentId, string CatalogVersion, string AgentId, string Environment, string Scope, string Destination,
-    DateTimeOffset InstalledAt, JsonElement Manifest, string State = "Installed", string Verification = "Bytes and paths verified; POSIX modes not verified", string? ProjectDirectory = null);
+    DateTimeOffset InstalledAt, JsonElement Manifest, string State = "Installed", string Verification = "Bytes and paths verified; POSIX modes not verified", string? ProjectDirectory = null, string? OwnerId = null);
 
 internal sealed class SkillInstallService
 {
@@ -30,13 +30,14 @@ internal sealed class SkillInstallService
             var project = Path.TrimEndingDirectorySeparator(Path.GetFullPath(projectDirectory));
             if (project.StartsWith(@"\\", StringComparison.Ordinal)) return null;
             if (project == Path.GetPathRoot(project)) return null;
-            var folder = agent switch { "codex" or "antigravity" => ".agents", "claude" => ".claude", "opencode" => ".opencode", "mimo" => ".mimocode", _ => null };
+            var folder = agent switch { "codex" or "antigravity" or "shared" => ".agents", "claude" => ".claude", "opencode" => ".opencode", "mimo" => ".mimocode", _ => null };
             if (folder is null) return null;
-            var name = RtlTerminal.AI.AgentCatalog.All.First(a => a.Id == agent).Name;
+            var name = agent == "shared" ? "Shared Agent Skills" : RtlTerminal.AI.AgentCatalog.All.First(a => a.Id == agent).Name;
             return new(agent, name, Path.Combine(project, folder, "skills"), Scope: "Project", ProjectDirectory: project);
         }
         return agent switch
         {
+        "shared" => new(agent, "Shared Agent Skills", Path.Combine(home, ".agents", "skills")),
         "codex" when string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CODEX_HOME")) => new(agent, "Codex", Path.Combine(home, ".agents", "skills")),
         "claude" when string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR")) => new(agent, "Claude Code", Path.Combine(home, ".claude", "skills")),
         "opencode" when string.IsNullOrEmpty(Environment.GetEnvironmentVariable("XDG_CONFIG_HOME")) => new(agent, "OpenCode", Path.Combine(home, ".config", "opencode", "skills")),
@@ -46,8 +47,21 @@ internal sealed class SkillInstallService
         _ => null
         };
     }
+    internal SkillTarget[] AllowedTargets(string agent, string? project = null)
+    {
+        var targets = new List<SkillTarget>();
+        if (Target(agent, project) is { } primary) targets.Add(primary);
+        if (agent == "antigravity" && project is null)
+            targets.Add(new(agent, "Antigravity CLI", Path.Combine(home, ".gemini", "config", "skills")));
+        return targets.ToArray();
+    }
+    internal SkillTarget[] UniversalTargets(SkillEntry entry, string? project = null) =>
+        new[] { "shared", "claude", "codex", "opencode", "antigravity", "mimo" }
+        .Where(id => id == "shared" || entry.Compatibility(id) != "incompatible")
+        .SelectMany(id => AllowedTargets(id, project)).Distinct().ToArray();
     internal static string? BlockReason(SkillEntry skill)
     {
+        if (skill.LocalProfile is { Reviewed: false }) return "No reviewed local profile";
         try
         {
             SkillIntegrity.Require(skill.Status == "active" && skill.Source.Text("type") == "git" && skill.Source.Text("provider") == "github", "This source or lifecycle cannot be installed.");
@@ -58,9 +72,10 @@ internal sealed class SkillInstallService
             var license = skill.Data.GetProperty("license");
             SkillIntegrity.Require(license.Text("status") == "declared" && license.Text("spdx") != "" && license.Text("verificationStatus") == "matched" && license.Text("verifiedCommit") == skill.Revision, "A verified declared license is required.");
             var licensePath = license.Text("path"); var sourcePath = skill.Source.Text("path") + "/";
+            SkillIntegrity.SafePath(licensePath);
             SkillIntegrity.Require(licensePath.StartsWith(sourcePath, StringComparison.Ordinal) &&
-                skill.Integrity.Array("manifest").Any(m => m.Text("path") == licensePath[sourcePath.Length..]),
-                "License notices outside the skill root require manual installation.");
+                skill.Integrity.Array("manifest").Any(m => m.Text("path") == licensePath[sourcePath.Length..]) ||
+                !licensePath.StartsWith(sourcePath, StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(license.Text("evidenceHash"), "^sha256:[a-f0-9]{64}$"), "A verifiable pinned license is required.");
             var security = skill.Data.GetProperty("security");
             SkillIntegrity.Require(security.Text("reviewStatus") != "flagged", "Flagged skills require manual review.");
             SkillIntegrity.Require(skill.Data.GetProperty("compatibility").GetProperty("frontmatterValid").GetBoolean(), "Invalid skill entry point.");
@@ -92,17 +107,41 @@ internal sealed class SkillInstallService
             using var owned = LockInventory();
             var records = await ReadAsync(ct).ConfigureAwait(false);
             if (BlockReason(skill) is { } blocked) throw new InvalidDataException(blocked);
-            var approved = Target(target.AgentId, target.ProjectDirectory);
-            SkillIntegrity.Require(approved == target && target.Environment == "Windows" && skill.Compatibility(target.AgentId) != "incompatible", "Unsupported installation target.");
+            var approved = AllowedTargets(target.AgentId, target.ProjectDirectory);
+            SkillIntegrity.Require(approved.Contains(target) && target.Environment == "Windows" && (target.AgentId == "shared" || skill.Compatibility(target.AgentId) != "incompatible"), "Unsupported installation target.");
             if (target.ProjectDirectory is not null) SkillIntegrity.Require(Directory.Exists(target.ProjectDirectory), "The project directory is no longer available.");
             var root = Path.GetFullPath(target.Root); NoLinks(root);
             Directory.CreateDirectory(root); NoLinks(root);
             var destination = Path.Combine(root, skill.Name);
+            var shared = records.FirstOrDefault(r => string.Equals(r.Destination, destination, StringComparison.OrdinalIgnoreCase));
+            if (shared is not null && shared.State == "Installed" && shared.SkillId == skill.Id && shared.SourceIdentity == skill.SourceIdentity && shared.ContentId == skill.ContentId && shared.Revision == skill.Revision &&
+                !records.Any(r => r.Destination == shared.Destination && r.AgentId == target.AgentId))
+            {
+                await VerifyAsync(shared, ct).ConfigureAwait(false);
+                var association = shared with { InstallationId = Guid.NewGuid().ToString("N"), AgentId = target.AgentId, OwnerId = shared.OwnerId ?? shared.InstallationId };
+                await SaveAsync(records.Append(association), ct).ConfigureAwait(false);
+                return association;
+            }
             SkillIntegrity.Require(!records.Any(r => string.Equals(r.Destination, destination, StringComparison.OrdinalIgnoreCase)), "A managed or interrupted installation already owns this destination. Inspect its record first.");
             SkillIntegrity.Require(!Directory.Exists(destination) && !File.Exists(destination), "Destination already exists. Existing skills are never adopted or overwritten.");
+            var installedManifest = skill.Integrity.Clone();
+            byte[]? notice = null;
+            var license = skill.Data.GetProperty("license");
+            var licensePath = license.Text("path");
+            if (!licensePath.StartsWith(skill.Source.Text("path") + "/", StringComparison.Ordinal))
+            {
+                var uri = new Uri("https://raw.githubusercontent.com/" + new Uri(skill.Source.Text("repository")).AbsolutePath.Trim('/') + "/" + skill.Revision + "/" + string.Join('/', licensePath.Split('/').Select(Uri.EscapeDataString)));
+                if (verifiedContent is null || !verifiedContent.TryGetValue(uri.AbsoluteUri, out notice))
+                    notice = (await transport.GetAsync(uri, SkillIntegrity.MaxFileBytes, null, null, ct).ConfigureAwait(false)).Bytes;
+                SkillIntegrity.Require(SkillIntegrity.Hash(notice) == license.Text("evidenceHash"), "Pinned upstream license hash mismatch.");
+                if (verifiedContent is not null) verifiedContent[uri.AbsoluteUri] = notice;
+                var node = System.Text.Json.Nodes.JsonNode.Parse(installedManifest.GetRawText())!;
+                node["manifest"]!.AsArray().Add(JsonSerializer.SerializeToNode(new { path = ".rtl-upstream-license", type = "file", mode = "100644", size = notice.Length, sha256 = SkillIntegrity.Hash(notice), target = (string?)null }));
+                installedManifest = JsonSerializer.SerializeToElement(node);
+            }
             var id = Guid.NewGuid().ToString("N"); var staging = Path.Combine(root, ".rtl-stage-" + id);
             var record = new SkillInstallRecord(id, skill.Id, skill.DisplayName, skill.Publisher, skill.SourceIdentity, skill.Revision, skill.ContentId,
-                catalogVersion, target.AgentId, "Windows", target.Scope, destination, DateTimeOffset.UtcNow, skill.Integrity.Clone(), "Pending", ProjectDirectory: target.ProjectDirectory);
+                catalogVersion, target.AgentId, "Windows", target.Scope, destination, DateTimeOffset.UtcNow, installedManifest, "Pending", ProjectDirectory: target.ProjectDirectory);
             var moved = false; var journaled = false;
             try
             {
@@ -110,13 +149,15 @@ internal sealed class SkillInstallService
                 await SaveAsync(records.Append(record), ct).ConfigureAwait(false); journaled = true;
                 Directory.CreateDirectory(staging);
                 await File.WriteAllTextAsync(Path.Combine(staging, ".rtl-terminal-managed"), id, ct).ConfigureAwait(false);
-                foreach (var file in skill.Integrity.Array("manifest"))
+                foreach (var file in record.Manifest.Array("manifest"))
                 {
                     ct.ThrowIfCancellationRequested(); progress?.Report(file.Text("path"));
                     var uri = new Uri(skill.Source.Text("repository"));
                     var rawPath = uri.AbsolutePath.Trim('/') + "/" + skill.Revision + "/" + skill.Source.Text("path") + "/" + file.Text("path");
                     var download = new Uri("https://raw.githubusercontent.com/" + string.Join('/', rawPath.Split('/').Select(Uri.EscapeDataString)));
-                    if (verifiedContent is null || !verifiedContent.TryGetValue(download.AbsoluteUri, out var bytes))
+                    byte[]? bytes;
+                    if (file.Text("path") == ".rtl-upstream-license" && notice is not null) bytes = notice;
+                    else if (verifiedContent is null || !verifiedContent.TryGetValue(download.AbsoluteUri, out bytes))
                         bytes = (await transport.GetAsync(download, SkillIntegrity.MaxFileBytes, null, null, ct).ConfigureAwait(false)).Bytes;
                     SkillIntegrity.Require(bytes.LongLength == file.GetProperty("size").GetInt64() && SkillIntegrity.Hash(bytes) == file.Text("sha256"), "Downloaded skill file does not match the pinned manifest.");
                     if (verifiedContent is not null) verifiedContent[download.AbsoluteUri] = bytes;
@@ -148,15 +189,15 @@ internal sealed class SkillInstallService
     {
         SkillIntegrity.Require(Guid.TryParseExact(record.InstallationId, "N", out _) && record.Environment == "Windows" &&
             (record.Scope == "User" && record.ProjectDirectory is null || record.Scope == "Project" && record.ProjectDirectory is not null), "Invalid installation ownership.");
-        var target = Target(record.AgentId, record.ProjectDirectory) ?? throw new InvalidDataException("This agent path is no longer supported; manual inspection is required.");
+        var targets = AllowedTargets(record.AgentId, record.ProjectDirectory);
         var destination = Path.GetFullPath(record.Destination);
-        SkillIntegrity.Require(string.Equals(Path.GetDirectoryName(destination), Path.GetFullPath(target.Root), StringComparison.OrdinalIgnoreCase), "Installation destination is outside its managed root.");
+        SkillIntegrity.Require(targets.Any(target => string.Equals(Path.GetDirectoryName(destination), Path.GetFullPath(target.Root), StringComparison.OrdinalIgnoreCase)), "Installation destination is outside its managed root.");
         SkillIntegrity.SafePath(Path.GetFileName(destination)); NoLinks(destination); return destination;
     }
     internal async Task VerifyAsync(SkillInstallRecord record, CancellationToken ct, bool validateDestination = true)
     {
         var destination = validateDestination ? ValidateDestination(record) : record.Destination; NoLinks(destination);
-        SkillIntegrity.Require(Directory.Exists(destination) && await File.ReadAllTextAsync(Path.Combine(destination, ".rtl-terminal-managed"), ct).ConfigureAwait(false) == record.InstallationId, "Managed ownership marker is missing or changed.");
+        SkillIntegrity.Require(Directory.Exists(destination) && await File.ReadAllTextAsync(Path.Combine(destination, ".rtl-terminal-managed"), ct).ConfigureAwait(false) == (record.OwnerId ?? record.InstallationId), "Managed ownership marker is missing or changed.");
         var entries = record.Manifest.Array("manifest");
         var expected = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".rtl-terminal-managed" };
         foreach (var file in entries)
@@ -179,6 +220,11 @@ internal sealed class SkillInstallService
             using var owned = LockInventory(); var records = await ReadAsync(ct).ConfigureAwait(false);
             var record = records.SingleOrDefault(r => r.InstallationId == selected.InstallationId) ?? throw new InvalidDataException("Managed record no longer exists.");
             var destination = ValidateDestination(record); await VerifyAsync(record, ct).ConfigureAwait(false);
+            if (records.Any(r => r.InstallationId != record.InstallationId && string.Equals(r.Destination, destination, StringComparison.OrdinalIgnoreCase)))
+            {
+                await SaveAsync(records.Where(r => r.InstallationId != record.InstallationId), ct).ConfigureAwait(false);
+                return;
+            }
             var root = Path.GetDirectoryName(destination)!; var quarantine = Path.Combine(root, ".rtl-remove-" + record.InstallationId);
             SkillIntegrity.Require(!Directory.Exists(quarantine), "A previous removal requires manual review.");
             ct.ThrowIfCancellationRequested(); Directory.Move(destination, quarantine);

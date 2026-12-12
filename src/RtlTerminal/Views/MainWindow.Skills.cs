@@ -6,7 +6,7 @@ namespace RtlTerminal;
 public partial class MainWindow
 {
     private void SkillLibrary_Click(object sender, RoutedEventArgs e)
-        => OpenSkillLibrary(() => new SkillLibraryView(openDoctor: OpenDoctorAsync, projectDirectory: ActivePane is { Profile: not TerminalProfile.Wsl } pane ? pane.CurrentDirectory : null));
+        => OpenSkillLibrary(() => new SkillLibraryView(openDoctor: OpenDoctorAsync, projectDirectory: ActivePane is { Profile: not TerminalProfile.Wsl } pane ? pane.CurrentDirectory : null, commandHost: RunTerminalCommandAsync));
 
     private void OpenSkillLibrary(Func<SkillLibraryView> createView)
     {

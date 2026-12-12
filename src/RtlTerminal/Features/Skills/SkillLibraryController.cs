@@ -12,14 +12,26 @@ internal sealed class SkillLibraryController : IDisposable
     private readonly Func<string, CancellationToken, Task<bool>> verifyAgent;
     private readonly CancellationTokenSource lifetime = new();
     internal CancellationToken Token => lifetime.Token;
+    internal TerminalCommandHost? CommandHost { get; set; }
+    internal void SetDownloadProgress(IProgress<Downloads.DownloadProgress>? progress) { if (ownedTransport is not null) ownedTransport.Progress = progress; }
     internal SkillCatalog? Catalog { get; private set; }
     internal SkillInstallRecord[] Installed { get; private set; } = [];
     internal SkillTarget[] Targets { get; private set; } = [];
+    internal SkillTarget[] UniversalTargets(SkillEntry entry, string? project) => installs.UniversalTargets(entry, project);
+    internal SkillInstallRecord[] AllInstalledFor(SkillEntry entry) => Installed.Where(r => r.SkillId == entry.Id && r.SourceIdentity == entry.SourceIdentity).ToArray();
+    private readonly SemaphoreSlim verificationSlots = new(2, 2);
+    internal async Task VerifyInstallationAsync(SkillInstallRecord record)
+    {
+        await verificationSlots.WaitAsync(Token);
+        try { await Task.Run(() => installs.VerifyAsync(record, Token), Token); }
+        finally { verificationSlots.Release(); }
+    }
     internal SkillTarget? ProjectTarget(string agent, string project) => installs.Target(agent, project);
     internal SkillInstallRecord[] InstalledFor(SkillEntry entry, string? project) => Installed.Where(r => r.SkillId == entry.Id && r.State == "Installed" &&
         (r.Scope == "User" || string.Equals(r.ProjectDirectory, project, StringComparison.OrdinalIgnoreCase))).ToArray();
     internal readonly Dictionary<string, SkillRequirementResult[]> Requirements = [];
     private readonly HashSet<string> checkingRequirements = [];
+    private readonly Dictionary<string, (DateTimeOffset At, string Fingerprint)> requirementCache = [];
     private bool checkingAgents;
     private readonly SkillRequirementService requirements = new();
     internal bool Busy { get; private set; }
@@ -69,7 +81,15 @@ internal sealed class SkillLibraryController : IDisposable
     {
         if (Busy || disposed) return; Busy = true; Error = null;
         using var waiting = CancellationTokenSource.CreateLinkedTokenSource(Token); refreshWait = waiting; Notify();
-        try { var result = await catalog.RefreshAsync(waiting.Token); if (!disposed) { Catalog = result; Status = "Catalog verified"; } }
+        try
+        {
+            var result = await catalog.RefreshAsync(waiting.Token);
+            if (!disposed)
+            {
+                if (Catalog?.ContentId != result.ContentId) { Requirements.Clear(); requirementCache.Clear(); }
+                Catalog = result; Status = "Catalog verified";
+            }
+        }
         catch (OperationCanceledException) { if (!disposed) Status = "Cancelled"; }
         catch (Exception ex) { Fail(ex); Status = Catalog is null ? "Catalog unavailable" : "Showing the cached catalog"; }
         finally { refreshWait = null; Busy = false; Notify(); }
@@ -82,13 +102,14 @@ internal sealed class SkillLibraryController : IDisposable
         catch (Exception ex) { Fail(ex); }
         Notify();
     }
-    internal async Task CheckAgentsAsync()
+    internal async Task CheckAgentsAsync(CancellationToken cancellation = default)
     {
         if (checkingAgents || disposed) return; checkingAgents = true; Notify();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token, cancellation);
         try
         {
             var manager = AgentManager.Shared;
-            await Task.Run(() => manager.RefreshLocalAsync(false, Token), Token);
+            await Task.Run(() => manager.RefreshLocalAsync(false, stop.Token), stop.Token);
             if (disposed) return;
             Targets = manager.MemorySnapshot.Where(s => s.Environment == "Windows" && s.Installations.Any(i => i.Runnable))
                 .Select(s => installs.Target(s.Id)).OfType<SkillTarget>().ToArray();
@@ -98,23 +119,37 @@ internal sealed class SkillLibraryController : IDisposable
         finally { checkingAgents = false; Notify(); }
     }
     internal Task InstallAsync(SkillEntry entry, SkillTarget target) => InstallManyAsync(entry, [target]);
-    internal async Task<SkillTargetResult[]> InstallManyAsync(SkillEntry entry, IReadOnlyList<SkillTarget> selected)
+    internal async Task<SkillTargetResult[]> InstallManyAsync(SkillEntry entry, IReadOnlyList<SkillTarget> selected, CancellationToken cancellation = default)
     {
         if (Mutating || Catalog is null) return [];
+        var validatedCatalog = Catalog;
+        if (entry.LocalProfile is not null && !validatedCatalog.Skills.Any(s => ReferenceEquals(s, entry)))
+            throw new InvalidOperationException(UiText.Get("Catalog changed. Reopen this skill to review its requirements."));
+        using var operation = CancellationTokenSource.CreateLinkedTokenSource(Token, cancellation);
+        var operationToken = operation.Token;
         var results = new List<SkillTargetResult>();
         // One pinned skill (bounded to 64 MiB), shared only for this batch.
         var verifiedContent = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         Mutating = true; Error = null; Notify();
         try
         {
+            // Inventory may have changed in another dialog/window since cards were rendered.
+            Installed = await installs.ReadAsync(operationToken);
             foreach (var target in selected)
             {
-                Token.ThrowIfCancellationRequested();
+                operationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    SkillIntegrity.Require(await Task.Run(() => verifyAgent(target.AgentId, Token), Token), "The selected agent could not be verified.");
+                    // Valid destinations are independent of whether the agent executable is installed.
+                    var existing = Installed.FirstOrDefault(r => r.AgentId == target.AgentId && r.SkillId == entry.Id && r.ContentId == entry.ContentId && r.Revision == entry.Revision &&
+                        string.Equals(r.Destination, Path.Combine(target.Root, entry.Name), StringComparison.OrdinalIgnoreCase));
+                    if (existing is not null)
+                    {
+                        await installs.VerifyAsync(existing, operationToken);
+                        results.Add(new(target, true, "Already installed")); continue;
+                    }
                     var progress = new Progress<string>(text => { if (!disposed) { Progress = target.AgentName + " · " + text; Notify(); } });
-                    await Task.Run(() => installs.InstallAsync(entry, target, Catalog.Version, Token, progress, verifiedContent), Token);
+                    await Task.Run(() => installs.InstallAsync(entry, target, validatedCatalog.Version, operationToken, progress, verifiedContent), operationToken);
                     results.Add(new(target, true, "Skill installed — bytes verified"));
                     Status = "Skill installed — bytes verified";
                 }
@@ -131,11 +166,36 @@ internal sealed class SkillLibraryController : IDisposable
     internal async Task CheckRequirementsAsync(SkillEntry entry, string? project)
     {
         var key = entry.Id + "|" + project;
-        if (Requirements.ContainsKey(key) || !checkingRequirements.Add(key)) return;
-        try { var result = await Task.Run(() => requirements.CheckAsync(entry, project, Token), Token); if (!disposed) Requirements[key] = result; }
+        if (!checkingRequirements.Add(key)) return;
+        try
+        {
+            var fingerprint = await Task.Run(() => requirements.ContextFingerprintAsync(entry, project, Token), Token);
+            if (Requirements.ContainsKey(key) && requirementCache.TryGetValue(key, out var cached) &&
+                cached.Fingerprint == fingerprint && DateTimeOffset.UtcNow - cached.At < TimeSpan.FromMinutes(2)) return;
+            var result = await Task.Run(() => requirements.CheckAsync(entry, project, Token), Token);
+            if (!disposed)
+            {
+                Requirements[key] = result;
+                requirementCache[key] = (DateTimeOffset.UtcNow, fingerprint);
+                while (requirementCache.Count > 256)
+                {
+                    var oldest = requirementCache.MinBy(p => p.Value.At).Key;
+                    requirementCache.Remove(oldest); Requirements.Remove(oldest);
+                }
+            }
+        }
         catch (OperationCanceledException) { }
         catch (Exception ex) { Fail(ex); }
         finally { checkingRequirements.Remove(key); Notify(); }
+    }
+    internal async Task RemoveManyAsync(IEnumerable<SkillInstallRecord> records)
+    {
+        var selected = records.ToArray();
+        foreach (var record in selected) await RemoveAsync(record);
+        var failed = selected.Any(r => Installed.Any(i => i.InstallationId == r.InstallationId));
+        Status = failed ? "Partial uninstall" : "Managed skill removed";
+        if (failed) Error = "Some managed destinations could not be removed. Modified files remain protected.";
+        Notify();
     }
     internal async Task RemoveAsync(SkillInstallRecord record)
     {

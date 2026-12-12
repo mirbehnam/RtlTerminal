@@ -12,7 +12,8 @@ internal static class DoctorGitInstaller
                 ["-NoProfile", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(OfficialInstaller))], directory, "Windows", "Installing: Git for Windows", "Official Git for Windows installer");
         return plan with { Verify = async ct =>
         {
-            var git = await new DoctorToolProbe().ProbeAsync("git", "Windows", true, null, ct).ConfigureAwait(false);
+            await Tools.ToolDetectionService.Shared.InvalidateAsync(["git"], ct).ConfigureAwait(false);
+            var git = (await Tools.ToolDetectionService.Shared.ObserveAsync("git", "Windows", true, ct, force: true).ConfigureAwait(false)).Result;
             return git.Found && git.Runnable && git.Version is not null;
         } };
     }
