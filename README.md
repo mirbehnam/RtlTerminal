@@ -2,9 +2,9 @@
   <img src="RtlTerminal.png" width="90" height="90" alt="RTL Terminal">
   <h1>RTL Terminal</h1>
   <p dir="ltr"><strong>English</strong> &lrm;·&lrm; <a href="README.fa.md">فارسی</a> &lrm;·&lrm; <a href="README.ar.md">العربية</a> &nbsp;&lrm;·&lrm;&nbsp; <a href="https://mirbehnam.github.io/RtlTerminal/">Website</a></p>
-  <h3 dir="ltr">The Open-Source Windows Terminal Built for AI Agents</h3>
-  <p dir="ltr"><strong>Your AI Agents. Your Tools. One Terminal.</strong><br>
-  Manage coding agents, find missing tools and dictate prompts offline.<br>Write in English, Persian or Arabic. Explore one-click skill packs on <code>main</code>.</p>
+  <h3 dir="ltr">The Open-Source Windows Terminal Alternative for AI Agents</h3>
+  <p dir="ltr"><strong>Install agent skills and entire skill packs in one click.</strong><br>
+  Use your favorite CLI in PowerShell, CMD or WSL. Diagnose missing tools,<br>dictate prompts offline and read right-to-left text alongside code.</p>
   <p>
   <a href="https://github.com/mirbehnam/RtlTerminal/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/mirbehnam/RtlTerminal?style=flat&amp;labelColor=192336&amp;color=72efca"></a>
   <a href="https://github.com/mirbehnam/RtlTerminal/releases"><img alt="Total release downloads" src="https://img.shields.io/github/downloads/mirbehnam/RtlTerminal/total?style=flat&amp;labelColor=192336&amp;color=72efca"></a>
@@ -13,22 +13,22 @@
   <a href="LICENSE"><img alt="GPL-3.0-only" src="https://img.shields.io/github/license/mirbehnam/RtlTerminal?style=flat&amp;labelColor=192336&amp;color=a5c9f5"></a>
   </p>
   <a href="https://github.com/mirbehnam/RtlTerminal/releases/latest"><img src="docs/assets/download-button.svg" width="248" alt="Download for Windows"></a>
-  <a href="https://reymit.ir/mirbehnam?int"><img src="docs/assets/support-button.png" width="232" alt="Support RTL Terminal"></a>
+  <a href="https://reymit.ir/mirbehnam?int"><img src="docs/assets/support-button.svg" width="248" alt="Support RTL Terminal"></a>
   <p dir="ltr"><strong>Windows 10 / 11 · x64</strong> &nbsp;&lrm;·&lrm;&nbsp; Free and open source</p>
 </div>
 
-> **Which version should I use?** The [v1.1.12 release](https://github.com/mirbehnam/RtlTerminal/releases/tag/v1.1.12) includes AI Agents, AI Setup Doctor and offline voice typing. For **Skill Library, one-click skill packs, the expanded tool catalog and TinyASR**, [build `main` on Windows](docs/project-layout.md).
+> **One-click skill installation** · Open **AI → Skill Library**, pick a skill or pack and review its dependencies. Choose **Current Project** or **Global**, then click **Install** once for all supported Windows agent folders. [Build from source](docs/project-layout.md)
 
 <p align="center">
   <a href="screenshots/claude-code.png"><img src="screenshots/claude-code.png" width="940" alt="Claude Code in RTL Terminal showing Persian, English and Arabic alongside source paths and ANSI colors"></a><br>
   <sub>Claude Code in RTL Terminal with a local sample response.</sub>
 </p>
 
-## Why RTL Terminal?
+## Why choose RTL Terminal?
 
-You open a project to fix a checkout bug. Before you can ask an agent to reproduce it, you need to find the right CLI, get npm on your PATH and set up browser testing.
+Looking for the best Windows Terminal alternative for your AI coding workflow? Start with a task you already do. Say you need to reproduce a checkout bug in two browsers.
 
-RTL Terminal puts those steps in the **AI** menu. Check your environment, launch the agent you prefer and keep the test output beside your prompt. On `main`, add the **Browser Quality** pack to just that project.
+Check npm in **AI Setup Doctor**, then open **Skill Library** to install the **Browser Quality** pack for this project. Launch your preferred agent and keep its test output in a split pane beside your code.
 
 **Less setup. More building.**
 
@@ -36,11 +36,13 @@ RTL Terminal puts those steps in the **AI** menu. Check your environment, launch
 
 1. [Download the latest Windows installer](https://github.com/mirbehnam/RtlTerminal/releases/latest) and run `RtlTerminal-Setup-…-x64.exe`. Windows 10 version 2004 (build 19041) or later, including Windows 11, is required. The installer includes the runtime.
 2. Open **AI → Agents**. Check an existing CLI or choose a supported install method. Sign in with your provider if required.
-3. Open your project folder and choose **AI → Launch Agent**. Press **Ctrl+Shift+Space** to draft your first prompt.\n\n> Try this in a new repository — “Read the README and test configuration. Which command runs the checkout tests? Explain what it covers before running anything.”
+3. Open your project folder and choose **AI → Launch Agent**. Press **Ctrl+Shift+Space** to draft your first prompt.
 
-## Turn your AI agent into a specialist
+> Try this in a new repository — “Read the README and test configuration. Which command runs the checkout tests? Explain what it covers before running anything.”
 
-**Skill Library · `main` preview** &nbsp; [Browse the catalog](https://github.com/mirbehnam/RtlTerminal-Skills) · [Installation guide](docs/skill-library.md)
+## One-click installation for agent skills and skill packs
+
+**Skill Library** &nbsp; [Browse the catalog](https://github.com/mirbehnam/RtlTerminal-Skills) · [Installation guide](docs/skill-library.md)
 
 A skill gives your agent reusable instructions and files. A pack brings related skills together for a job. Open **AI → Skill Library** to find an individual skill or try a pack.
 
@@ -53,15 +55,15 @@ A skill gives your agent reusable instructions and files. A pack brings related 
 
 **Preview once, install together.** Select **Install pack**, review missing tools and choose **Current Project** or **Global**. One confirmation installs the pack in supported agent folders on Windows. WSL skill installation is unavailable. Verified copies are skipped. Prefer to manage dependencies yourself? Choose **Install skill files only**.
 
-![Skill Library on main showing searchable packs and featured skills](docs/assets/repository-stats/discover-dark.png)
+![Searchable packs and featured skills in Skill Library](docs/assets/repository-stats/discover-dark.png)
 
 <p align="center">
-  <a href="docs/assets/image-graphics/global-installed.png"><img src="docs/assets/image-graphics/global-installed.png" width="404" alt="Image and Graphics Studio pack installer showing Image installed, two existing skills reused and ImageMagick installed"></a><br>
-  <sub>One new skill, two reused. ImageMagick is ready.</sub>
+  <a href="docs/assets/readme/pack-installed.png"><img src="docs/assets/readme/pack-installed.png" width="404" alt="Full-Stack Developer installer showing two skills, Node.js and the FFmpeg package"></a><br>
+  <sub>Full-Stack Developer · Sample installation with one new skill and one verified copy reused.</sub>
 </p>
 
 - **Find it again offline.** Search the cached catalog and sort by repository forks, stars, name or date. [See a pack with its own repository](docs/assets/repository-stats/independent-pack-dark.png).
-- **Check the source.** [Skill details](docs/assets/profiles/details-dark.png) show requirements and provenance. Review the license before installing. RTL Terminal verifies file hashes against the pinned revision.
+- **Check the source.** [Skill details](docs/assets/readme/skill-details.png) show requirements and provenance. Review the license before installing. RTL Terminal verifies file hashes against the pinned revision.
 - **Clean up in one place.** One inventory card groups managed copies across projects and agents. [Uninstall](docs/skill-universal-installation.md) protects modified files and leaves shared tools in place.
 
 ## Your AI agents. Your choice.
@@ -88,26 +90,26 @@ The **AI Agent Manager** under **AI → Agents** checks versions, locations and 
 
 ### Developer tools, when you need them
 
-The release includes optional media tools. The expanded **Suggested Tools** view on `main` checks each tool on demand.
+Open **Suggested Tools** in Doctor to check individual tools and see available installation options.
 
 - **Install from Doctor on Windows** with a supported provider such as WinGet or npm. Examples include ImageMagick, Pandoc, Typst, GitHub CLI, uv/uvx, pnpm, ripgrep, fd, SQLite, jq, yq, Playwright CLI, Agent Browser and Agent Desktop.
 - **One package, two checks.** FFmpeg and FFprobe download together. Doctor verifies each executable independently.
 - **Check and install manually.** For tools such as Blender, Godot and Poppler, follow the linked upstream instructions.
 
-[Suggested Tools screenshot](docs/assets/profiles/suggested-dark.png) · [Providers and prerequisites](docs/shared-downloads-and-tools.md)
+[Suggested Tools screenshot](docs/assets/readme/suggested-tools.png) · [Providers and prerequisites](docs/shared-downloads-and-tools.md)
 
 ## Speak your prompts
 
 Press **Ctrl+Shift+Alt+H** to toggle offline voice typing. Download the speech files once, then transcribe on your CPU without a cloud speech subscription. Review the text before sending it.
 
-On `main`, downloadable [TinyASR](https://github.com/mirbehnam/tinyasr) models cover Persian, Arabic, English, Spanish, French, Chinese and [more languages](docs/voice-tinyasr.md). Your agent may still send a submitted prompt to its provider.
+Downloadable [TinyASR](https://github.com/mirbehnam/tinyasr) models cover Persian, Arabic, Hebrew, Urdu, English, Spanish, French, Chinese and [more languages](docs/voice-tinyasr.md). Your agent may still send a submitted prompt to its provider.
 
 ### Write better prompts with Quick Input
 
 **Ctrl+Shift+Space** opens a multiline editor with per-session drafts, voice input and mixed-direction text. Paste an image or attach a file to pass its path to the CLI. **Ctrl+Shift+Enter** inserts the draft for review. **Ctrl+Enter** sends it. [Quick Input guide](docs/quick-input.md)
 
 <p align="center">
-  <a href="docs/assets/readme/voice.png"><img src="docs/assets/readme/voice.png" width="32%" alt="Downloadable TinyASR speech models by language in the dark theme on main"></a>
+  <a href="docs/assets/readme/voice.png"><img src="docs/assets/readme/voice.png" width="32%" alt="Downloadable TinyASR speech models by language in the dark theme"></a>
   <a href="docs/assets/readme/quick-input.png"><img src="docs/assets/readme/quick-input.png" width="64%" alt="Quick Input in the light theme with a multiline browser test prompt and Insert and Send shortcuts"></a>
 </p>
 
@@ -129,7 +131,7 @@ On `main`, downloadable [TinyASR](https://github.com/mirbehnam/tinyasr) models c
 - **Shells and panes** — Run PowerShell, Command Prompt and WSL in tabs. Split with **Ctrl+Shift+D**, revisit [recent folders](docs/directory-history.md), drop files into a pane and export a session as UTF-8 text. [Shortcuts](docs/keyboard-shortcuts.md)
 - **[Terminal macros](docs/macros.md)** — Record an interactive workflow, edit its steps and replay it one prompt at a time.
 - **[Proxy Manager](docs/proxy-manager.md)** — Inspect existing proxy settings, choose which scope to change and restore saved configurations.
-- **[Make it yours](docs/fonts.md)** — Switch between light and dark themes, choose a font, color your tabs and [change the interface language](docs/ui-language.md).
+- **[Make it yours](docs/fonts.md)** — Switch between [light](screenshots/rtl-terminal-light.png) and [dark](screenshots/rtl-terminal-dark-palette.png) themes, choose a font, color your tabs and [change the interface language](docs/ui-language.md).
 
 ## Free. Open source. Built independently.
 
@@ -142,7 +144,15 @@ A green check verifies installed files. [Free and Hybrid profiles](docs/free-loc
 If RTL Terminal saves you setup time or makes it easier to work in your language, you can help me spend more time on bug fixes, performance, documentation and new features. Support is entirely optional.
 
 <p align="center">
-  <a href="https://reymit.ir/mirbehnam?int"><img src="docs/assets/support-button.png" width="232" alt="Support RTL Terminal"></a>
+  <a href="https://reymit.ir/mirbehnam?int"><img src="docs/assets/support-button.svg" width="248" alt="Support RTL Terminal"></a>
 </p>
 
 Starring or sharing the project helps other developers find it. You can also [report a bug or suggest a feature](https://github.com/mirbehnam/RtlTerminal/issues), improve the [guides](docs/), translate a page, [send a pull request](https://github.com/mirbehnam/RtlTerminal/pulls) or [recommend a skill](https://github.com/mirbehnam/RtlTerminal-Skills/issues). Thank you for helping keep RTL Terminal free.
+
+## Right-to-left typing in Windows
+
+<p dir="rtl" lang="fa"><strong>فارسی</strong> · در ترمینال ویندوز فارسی تایپ کنید، پرامپت را با صدا بنویسید و نتیجه را کنار کد انگلیسی بخوانید. <a href="README.fa.md">راهنمای فارسی</a></p>
+<p dir="rtl" lang="ar"><strong>العربية</strong> · اكتب بالعربية في طرفية ويندوز واقرأ مخرجات الأوامر بجوار الشيفرة الإنجليزية. يمكنك أيضًا إملاء النص دون اتصال. <a href="README.ar.md">الدليل العربي</a></p>
+<p dir="rtl" lang="he"><strong>עברית</strong> · אפשר להקליד בעברית בטרמינל של Windows ולקרוא טקסט מימין לשמאל לצד פקודות, קוד ושמות קבצים באנגלית.</p>
+<p dir="rtl" lang="ur"><strong>اردو</strong> · ونڈوز ٹرمینل میں اردو ٹائپ کریں، انگریزی کمانڈز کے ساتھ اردو متن دائیں سے بائیں پڑھیں اور اپنی آواز سے پرامپٹ لکھیں۔</p>
+<p dir="rtl" lang="ps"><strong>پښتو</strong> · د وینډوز په ټرمینل کې پښتو ولیکئ او د انګلیسي کوډ تر څنګ یې له ښي لوري کیڼ لوري ته ولولئ.</p>
