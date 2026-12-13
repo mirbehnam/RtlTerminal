@@ -135,6 +135,8 @@ Downloadable [TinyASR](https://github.com/mirbehnam/tinyasr) models cover Persia
 
 ## Free. Open source. Built independently.
 
+Read the [privacy policy](https://mirbehnam.github.io/RtlTerminal/privacy.html) for local storage, downloads, third-party agents and deletion controls.
+
 RTL Terminal is free under [GPL-3.0-only](LICENSE). It requires no subscription. You choose your own agents, models and accounts. External providers may charge separately.
 
 A green check verifies installed files. [Free and Hybrid profiles](docs/free-local-mode.md) describe reviewed capabilities. RTL Terminal cannot isolate commands that an agent runs directly or guarantee offline or cost-free execution.

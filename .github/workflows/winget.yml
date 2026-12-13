@@ -1,18 +1,10 @@
 name: Publish to WinGet
 
 on:
-  workflow_call:
-    inputs:
-      version:
-        required: true
-        type: string
-    secrets:
-      WINGET_TOKEN:
-        required: false
   workflow_dispatch:
     inputs:
       version:
-        description: Published stable version (for example 1.1.4)
+        description: Published stable version to submit manually (for example 1.1.13)
         required: true
         type: string
 

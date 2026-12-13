@@ -96,11 +96,3 @@ jobs:
               --target $env:GITHUB_SHA
           }
           if ($LASTEXITCODE -ne 0) { throw 'GitHub release publication failed.' }
-
-  winget:
-    needs: release
-    uses: ./.github/workflows/winget.yml
-    with:
-      version: ${{ needs.release.outputs.version }}
-    secrets:
-      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}

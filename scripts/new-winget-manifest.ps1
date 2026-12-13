@@ -50,6 +50,7 @@ PackageLocale: en-US
 Publisher: behnamapps
 PublisherUrl: https://github.com/mirbehnam
 PublisherSupportUrl: $baseUrl/issues
+PrivacyUrl: https://mirbehnam.github.io/RtlTerminal/privacy.html
 PackageName: Rtl Terminal
 PackageUrl: $baseUrl
 License: GPL-3.0-only

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy | RTL Terminal</title>
+  <meta name="description" content="How RTL Terminal handles local data, terminal content, third-party AI agents, voice input, downloads and user controls.">
+  <link rel="canonical" href="https://mirbehnam.github.io/RtlTerminal/privacy.html">
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    main { max-width: 860px; padding-block: 48px; }
+    main h2 { margin-top: 2em; font-size: 1.35rem; }
+    main p, main li { line-height: 1.75; }
+    main a { color: #72efca; text-decoration: underline; overflow-wrap: anywhere; }
+    main code { overflow-wrap: anywhere; }
+    main li { margin-block: .6em; }
+  </style>
+</head>
+<body>
+<main class="container">
+  <a href="./">Back to RTL Terminal</a>
+  <h1>RTL Terminal Privacy Policy</h1>
+  <p>Effective December 14, 2026. Published by behnamapps, maintained by Behnam Tajadini.</p>
+  <p>This policy describes the RTL Terminal Windows application, including version 1.1.13. RTL Terminal is a local terminal application that can download and manage third-party tools and AI agent skills. Those tools, agents, websites and services have separate privacy policies.</p>
+
+  <h2>Terminal content and local data</h2>
+  <p>RTL Terminal processes typed commands, pasted text, terminal output, file paths and Quick Input content to display them and pass your input to the selected shell or application. Terminal scrollback is kept in memory. Exporting a session saves its content to the file you choose. Shells and programs may keep their own history and logs.</p>
+  <p>Settings and recent-directory history are stored under <code>HKEY_CURRENT_USER\Software\RtlTerminal</code>. Directory history can include full paths, shell profiles, WSL distribution names, visit times and bookmarks. Full paths can contain a Windows user name or project name. Application-managed files are stored mainly under <code>%LOCALAPPDATA%\RtlTerminal</code>.</p>
+  <ul>
+    <li><code>Macros</code> stores recorded terminal interactions, including input, prompts, timing and metadata. Macro files use Windows account protection (DPAPI), with optional additional password protection. Sensitive-input detection is imperfect. Review recordings before saving or sharing them. The option to ask for sensitive values during playback can avoid saving those values. Existing recordings need to be saved again to remove previously recorded values.</li>
+    <li><code>Cache</code> stores replaceable catalogs, repository statistics, diagnostic results and downloaded artifacts. Diagnostics can contain executable locations, versions and environment information.</li>
+    <li><code>AI\Skills</code> stores managed skill installation records, including destinations and ownership. Skill files are installed separately into supported agent folders under your account or a selected project.</li>
+    <li><code>Voice</code>, <code>Fonts</code> and <code>Tools</code> contain downloaded components. Some package managers install components into their own locations.</li>
+    <li>Proxy recovery history uses Windows account protection. Repair backups and optional performance diagnostics may also be stored locally. Diagnostic reports and exports can include sensitive paths or content.</li>
+  </ul>
+  <p>Windows account encryption does not protect an unlocked process from software running as the same user. Session exports and installed skill files are not encrypted by RTL Terminal. Quick Input attachments and clipboard images may be supplied to the target program as files, including temporary files.</p>
+
+  <h2>Voice input</h2>
+  <p>When you activate voice input, microphone audio is processed by the local TinyASR engine. RTL Terminal does not send recordings to a cloud transcription service. Speech models and supporting components must first be downloaded, or selected from local files. Recognized text is placed in the chosen editor or terminal. Sending it to an AI agent may transmit it under that agent's policies. Model files remain on disk for reuse.</p>
+
+  <h2>Network requests made by RTL Terminal</h2>
+  <p>The application checks GitHub for a new RTL Terminal release after startup and when you request an update check. This sends a metadata request, not terminal content. It can also contact GitHub and raw GitHub content hosts for skill catalogs, repository statistics, pinned skill files, installers and fonts, package registries for agent versions, official documentation endpoints, and model or component download hosts. An open Skill Library may refresh its catalog in the background. AI Setup Doctor deep scans can test network access to relevant service endpoints.</p>
+  <p>Remote servers receive ordinary connection information, including your IP address, request time, requested resource and HTTP headers such as the application user agent. Network operators, proxy services and download providers may retain logs under their own policies. Downloads can also involve GitHub's delivery network or a package manager's sources.</p>
+  <p>RTL Terminal has no built-in advertising or usage-analytics service. Its own catalog, version-check and download requests do not intentionally upload terminal transcripts, microphone recordings, macros, project contents or API keys. This does not restrict network activity performed by programs you run inside the terminal.</p>
+
+  <h2>Third-party agents, skills and services</h2>
+  <p>When you launch an agent or send input to a program, that program receives the input and operates with its own permissions, configuration and credentials. AI agents may send prompts, code, attachments, terminal output and other context to their providers. Review the provider's policy and settings before using sensitive information.</p>
+  <p>Installing a skill copies verified source files into agent discovery folders. An agent can subsequently read those files and invoke tools or services. Installation verification does not guarantee offline execution, runtime compatibility or free service usage. Local-mode metadata is not a network sandbox, and RTL Terminal cannot guarantee restrictions on commands an agent executes directly.</p>
+  <p>Installing tools or dependencies can contact package registries and run approved installation commands or installers. Those components have their own licenses, update checks, data practices and uninstall procedures. Opening documentation, support, donation or repository links uses your browser and the destination site's policies.</p>
+
+  <h2>Your controls, retention and deletion</h2>
+  <ul>
+    <li>Disable directory-history recording in Settings and clear existing history through its management interface.</li>
+    <li>Review, edit or delete macros through the macro manager. Enable runtime questions for sensitive values and consider an independent macro password.</li>
+    <li>Stop voice input or disable voice mode. Microphone permission is also controlled by Windows. Downloaded model files can be removed after closing the application.</li>
+    <li>Review installation previews before installing agents, tools, dependencies or skills. Remove managed skills through Skill Library before deleting its ownership records. Remove other components using their supported uninstall methods.</li>
+    <li>Close Skill Library to stop its hourly catalog refresh. Avoid optional downloads and online checks when you do not want those requests. This version has no general in-app switch disabling every network request, including the startup update check.</li>
+    <li>Copy or export a diagnostic report only when you choose. Review even anonymized reports before sharing them. Public issues, uploaded screenshots and attachments can disclose their contents to others.</li>
+  </ul>
+  <p>Settings, saved history, macros, models and installation records generally remain until removed. Replaceable caches can expire or be cleaned by their respective features. Exported sessions and files outside the application folders remain wherever you saved them.</p>
+  <p>Uninstalling RTL Terminal does not automatically erase all per-user data, installed agents, tools, project skills or exports. For a local reset, close RTL Terminal, back up anything needed, remove managed skills using the application first, and then remove the relevant files under <code>%LOCALAPPDATA%\RtlTerminal</code> and settings under <code>HKEY_CURRENT_USER\Software\RtlTerminal</code>. Deleting the whole application data folder also loses managed installation records and does not uninstall files elsewhere. Do not delete unrelated agent or project folders. Shell histories, provider accounts, backups and third-party copies must be managed separately.</p>
+
+  <h2>Questions and policy changes</h2>
+  <p>Contact the maintainer through the <a href="https://github.com/mirbehnam/RtlTerminal/issues">RTL Terminal issue tracker</a>. Issues are public. Do not post credentials, private recordings or unredacted output. This page will be updated as product behavior changes, with a new effective date. Its history is available in the public repository.</p>
+</main>
+</body>
+</html>

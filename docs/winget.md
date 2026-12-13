@@ -11,7 +11,12 @@ After acceptance, install with:
 winget install --id behnamapps.RtlTerminal --exact
 ```
 
-The release workflow downloads the published installer, checks its SHA-256
+WinGet submission is **manual only**. Building, pushing to `main` or publishing
+a GitHub release does not submit a WinGet request. When you want to submit a
+version, open **Actions → Publish to WinGet → Run workflow**, select `main`,
+and enter an already published stable version, such as `1.1.13`.
+
+This manually started workflow downloads the published installer, checks its SHA-256
 against the GitHub release asset digest, generates manifests, validates them
 with WinGet, and submits a pull request with Microsoft's WingetCreate tool.
 Only stable releases are submitted. Existing versions and open submissions are
@@ -30,8 +35,16 @@ See Microsoft's [token instructions](https://github.com/microsoft/winget-create/
 If the secret expires or is absent, the WinGet job fails with setup guidance;
 the separately completed GitHub release remains published.
 
-To retry an existing release, manually run the **Publish to WinGet** workflow
-with its version (for example, `1.1.4`).
+The default-locale manifest includes the public product
+[privacy policy](https://mirbehnam.github.io/RtlTerminal/privacy.html) as
+`PrivacyUrl`. Keep this policy aligned with product behavior and accessible
+before submitting. Its source is `docs/privacy.html`.
+
+The publishing account must satisfy Microsoft's CLA check and submissions still
+need review by the WinGet maintainers. A successful workflow means submission,
+not acceptance. Existing open submissions are skipped; rerunning does not edit
+their manifests. Correct those submissions on their existing PR branches, without
+replacing an already published installer or changing its SHA-256.
 
 Local manifest generation:
 
