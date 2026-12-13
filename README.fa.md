@@ -13,7 +13,7 @@
   <a href="LICENSE"><img alt="GPL-3.0-only" src="https://img.shields.io/github/license/mirbehnam/RtlTerminal?style=flat&amp;labelColor=192336&amp;color=a5c9f5"></a>
   </p>
   <a href="https://github.com/mirbehnam/RtlTerminal/releases/latest"><img src="docs/assets/download-button.svg" width="248" alt="دانلود برای ویندوز"></a>
-  <a href="https://reymit.ir/mirbehnam?int"><img src="docs/assets/support-button.svg" width="232" alt="حمایت مالی از RTL Terminal"></a>
+  <a href="https://reymit.ir/mirbehnam?int"><img src="docs/assets/support-button.png" width="232" alt="حمایت مالی از RTL Terminal"></a>
   <p dir="rtl"><strong>Windows 10 / 11 · x64</strong> &nbsp;&lrm;·&lrm;&nbsp; رایگان و متن‌باز</p>
 </div>
 
@@ -22,8 +22,8 @@
 > **کدام نسخه را بگیرم؟** [نسخهٔ ۱.۱.۱۲](https://github.com/mirbehnam/RtlTerminal/releases/tag/v1.1.12) شامل مدیریت ایجنت‌ها، عیب‌یابی محیط و تایپ صوتی آفلاین است. برای **کتابخانهٔ مهارت‌ها، نصب یک‌کلیکی پک‌ها، فهرست گسترده‌تر ابزارها و TinyASR**، [شاخهٔ اصلی را در ویندوز بسازید](docs/project-layout.md).
 
 <p align="center">
-  <a href="docs/assets/repository-stats/discover-dark.png"><img src="docs/assets/repository-stats/discover-dark.png" width="940" alt="جست‌وجو، پک‌ها و مهارت‌های منتخب در کتابخانهٔ شاخهٔ اصلی"></a><br>
-  <sub>کتابخانهٔ مهارت‌ها در شاخهٔ <code>main</code></sub>
+  <a href="screenshots/claude-code.png"><img src="screenshots/claude-code.png" width="940" alt="نمای Claude Code در RTL Terminal با متن فارسی، انگلیسی و عربی کنار مسیر فایل و رنگ‌های ANSI"></a><br>
+  <sub>محیط Claude Code در RTL Terminal با یک پاسخ نمونهٔ محلی.</sub>
 </p>
 
 ## چرا RTL Terminal؟
@@ -52,6 +52,8 @@
 - برای ساخت تصویر، پوستر و GIF، از **Image & Graphics Studio** شروع کنید.
 
 با **Install pack** فهرست مهارت‌ها و ابزارهای موردنیاز را ببینید. بین **پروژهٔ فعلی** و **نصب سراسری** انتخاب کنید. با یک تأیید، فایل‌ها در مسیرهای معتبر ایجنت‌ها در ویندوز نصب می‌شوند. موارد تأییدشدهٔ قبلی دوباره نصب نمی‌شوند. نصب مهارت در WSL فعلاً در دسترس نیست. اگر ابزارها را خودتان آماده می‌کنید، **Install skill files only** را انتخاب کنید.
+
+![نمای جست‌وجو، پک‌ها و مهارت‌های منتخب در شاخهٔ اصلی](docs/assets/repository-stats/discover-dark.png)
 
 <p align="center">
   <a href="docs/assets/image-graphics/global-installed.png"><img src="docs/assets/image-graphics/global-installed.png" width="404" alt="نصب یک مهارت و استفاده از دو مهارت از قبل نصب‌شده و ImageMagick"></a>
@@ -111,7 +113,7 @@
 
 ![پیش‌نویس ارسال‌نشده در کدکس با متن فارسی، عربی و انگلیسی](screenshots/codex.png)
 
-نمونهٔ پاسخ‌های محلی در رابط واقعی [Claude Code](screenshots/claude-code.png) و [OpenCode](screenshots/opencode.png) را ببینید.
+نمونهٔ پاسخ محلی در رابط واقعی [OpenCode](screenshots/opencode.png) را ببینید.
 
 ## برای کارهای روزمرهٔ ترمینال
 
@@ -131,7 +133,7 @@
 اگر RTL Terminal در وقتتان صرفه‌جویی می‌کند یا کار با ایجنت‌ها را به زبان خودتان آسان‌تر کرده، حمایت مالی شما کمک می‌کند زمان بیشتری برای رفع باگ‌ها، بهبود سرعت، مستندسازی و ساخت قابلیت‌های تازه بگذارم. این حمایت کاملاً اختیاری است.
 
 <p align="center">
-  <a href="https://reymit.ir/mirbehnam?int"><img src="docs/assets/support-button.svg" width="232" alt="حمایت مالی از RTL Terminal"></a>
+  <a href="https://reymit.ir/mirbehnam?int"><img src="docs/assets/support-button.png" width="232" alt="حمایت مالی از RTL Terminal"></a>
 </p>
 
 با ستاره دادن و معرفی پروژه به دوستانتان هم کمک بزرگی می‌کنید. از [گزارش مشکل و پیشنهاد قابلیت](https://github.com/mirbehnam/RtlTerminal/issues)، بهبود [مستندات](docs/)، ترجمه، [ارسال تغییرات](https://github.com/mirbehnam/RtlTerminal/pulls) و [پیشنهاد مهارت](https://github.com/mirbehnam/RtlTerminal-Skills/issues) استقبال می‌کنم. ممنون که به رایگان ماندن پروژه کمک می‌کنید.

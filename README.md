@@ -13,15 +13,15 @@
   <a href="LICENSE"><img alt="GPL-3.0-only" src="https://img.shields.io/github/license/mirbehnam/RtlTerminal?style=flat&amp;labelColor=192336&amp;color=a5c9f5"></a>
   </p>
   <a href="https://github.com/mirbehnam/RtlTerminal/releases/latest"><img src="docs/assets/download-button.svg" width="248" alt="Download for Windows"></a>
-  <a href="https://reymit.ir/mirbehnam?int"><img src="docs/assets/support-button.svg" width="232" alt="Support RTL Terminal"></a>
+  <a href="https://reymit.ir/mirbehnam?int"><img src="docs/assets/support-button.png" width="232" alt="Support RTL Terminal"></a>
   <p dir="ltr"><strong>Windows 10 / 11 · x64</strong> &nbsp;&lrm;·&lrm;&nbsp; Free and open source</p>
 </div>
 
 > **Which version should I use?** The [v1.1.12 release](https://github.com/mirbehnam/RtlTerminal/releases/tag/v1.1.12) includes AI Agents, AI Setup Doctor and offline voice typing. For **Skill Library, one-click skill packs, the expanded tool catalog and TinyASR**, [build `main` on Windows](docs/project-layout.md).
 
 <p align="center">
-  <a href="docs/assets/repository-stats/discover-dark.png"><img src="docs/assets/repository-stats/discover-dark.png" width="940" alt="Skill Library on main showing searchable packs, sources and featured agent skills"></a><br>
-  <sub>Skill Library · Development preview from <code>main</code></sub>
+  <a href="screenshots/claude-code.png"><img src="screenshots/claude-code.png" width="940" alt="Claude Code in RTL Terminal showing Persian, English and Arabic alongside source paths and ANSI colors"></a><br>
+  <sub>Claude Code in RTL Terminal with a local sample response.</sub>
 </p>
 
 ## Why RTL Terminal?
@@ -52,6 +52,8 @@ A skill gives your agent reusable instructions and files. A pack brings related 
 | Create images, posters and GIFs | **Image & Graphics Studio** |
 
 **Preview once, install together.** Select **Install pack**, review missing tools and choose **Current Project** or **Global**. One confirmation installs the pack in supported agent folders on Windows. WSL skill installation is unavailable. Verified copies are skipped. Prefer to manage dependencies yourself? Choose **Install skill files only**.
+
+![Skill Library on main showing searchable packs and featured skills](docs/assets/repository-stats/discover-dark.png)
 
 <p align="center">
   <a href="docs/assets/image-graphics/global-installed.png"><img src="docs/assets/image-graphics/global-installed.png" width="404" alt="Image and Graphics Studio pack installer showing Image installed, two existing skills reused and ImageMagick installed"></a><br>
@@ -116,9 +118,8 @@ On `main`, downloadable [TinyASR](https://github.com/mirbehnam/tinyasr) models c
 ![An unsent Codex draft mixing Persian, Arabic, English and a source file path](screenshots/codex.png)
 
 <details>
-<summary>See Claude Code and OpenCode with local sample responses</summary>
+<summary>See OpenCode with a local sample response</summary>
 
-![Claude Code displaying mixed-direction output and a test command](screenshots/claude-code.png)
 ![OpenCode displaying Persian, Arabic, English and ANSI colors](screenshots/opencode.png)
 
 </details>
@@ -141,7 +142,7 @@ A green check verifies installed files. [Free and Hybrid profiles](docs/free-loc
 If RTL Terminal saves you setup time or makes it easier to work in your language, you can help me spend more time on bug fixes, performance, documentation and new features. Support is entirely optional.
 
 <p align="center">
-  <a href="https://reymit.ir/mirbehnam?int"><img src="docs/assets/support-button.svg" width="232" alt="Support RTL Terminal"></a>
+  <a href="https://reymit.ir/mirbehnam?int"><img src="docs/assets/support-button.png" width="232" alt="Support RTL Terminal"></a>
 </p>
 
 Starring or sharing the project helps other developers find it. You can also [report a bug or suggest a feature](https://github.com/mirbehnam/RtlTerminal/issues), improve the [guides](docs/), translate a page, [send a pull request](https://github.com/mirbehnam/RtlTerminal/pulls) or [recommend a skill](https://github.com/mirbehnam/RtlTerminal-Skills/issues). Thank you for helping keep RTL Terminal free.

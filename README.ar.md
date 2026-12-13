@@ -13,7 +13,7 @@
   <a href="LICENSE"><img alt="GPL-3.0-only" src="https://img.shields.io/github/license/mirbehnam/RtlTerminal?style=flat&amp;labelColor=192336&amp;color=a5c9f5"></a>
   </p>
   <a href="https://github.com/mirbehnam/RtlTerminal/releases/latest"><img src="docs/assets/download-button.svg" width="248" alt="تنزيل لويندوز"></a>
-  <a href="https://reymit.ir/mirbehnam?int"><img src="docs/assets/support-button.svg" width="232" alt="ادعم RTL Terminal"></a>
+  <a href="https://reymit.ir/mirbehnam?int"><img src="docs/assets/support-button.png" width="232" alt="ادعم RTL Terminal"></a>
   <p dir="rtl"><strong>Windows 10 / 11 · x64</strong> &nbsp;&lrm;·&lrm;&nbsp; مجانية ومفتوحة المصدر</p>
 </div>
 
@@ -22,8 +22,8 @@
 > **أي إصدار أختار؟** يضم [الإصدار 1.1.12](https://github.com/mirbehnam/RtlTerminal/releases/tag/v1.1.12) إدارة الوكلاء وتشخيص البيئة والإملاء دون اتصال. لتجربة **مكتبة المهارات وتثبيت الحزم بنقرة واحدة وقائمة الأدوات الموسّعة وTinyASR**، [ابنِ التطبيق من الفرع الرئيسي على ويندوز](docs/project-layout.md).
 
 <p align="center">
-  <a href="docs/assets/repository-stats/discover-dark.png"><img src="docs/assets/repository-stats/discover-dark.png" width="940" alt="البحث والحزم والمهارات المميزة في مكتبة الفرع الرئيسي"></a><br>
-  <sub>معاينة مكتبة المهارات في فرع <code>main</code></sub>
+  <a href="screenshots/claude-code.png"><img src="screenshots/claude-code.png" width="940" alt="واجهة Claude Code في RTL Terminal تعرض الفارسية والإنجليزية والعربية بجانب مسارات الملفات وألوان ANSI"></a><br>
+  <sub>واجهة Claude Code في RTL Terminal مع ردّ محلي تجريبي.</sub>
 </p>
 
 ## لماذا RTL Terminal؟
@@ -52,6 +52,8 @@
 - لإنشاء الصور والملصقات وصور GIF، ابدأ بحزمة **Image & Graphics Studio**.
 
 اضغط **Install pack** لمعاينة المهارات والأدوات الناقصة. اختر **المشروع الحالي** أو **التثبيت العام**. بتأكيد واحد تُثبَّت الملفات في مجلدات الوكلاء المدعومين على ويندوز، مع تجاوز النسخ التي سبق التحقق منها. لا يتوفر تثبيت المهارات في WSL حاليًا. إذا كنت تفضّل إعداد الأدوات بنفسك، فاختر **Install skill files only**.
+
+![البحث والحزم والمهارات المميزة في مكتبة الفرع الرئيسي](docs/assets/repository-stats/discover-dark.png)
 
 <p align="center">
   <a href="docs/assets/image-graphics/global-installed.png"><img src="docs/assets/image-graphics/global-installed.png" width="404" alt="تثبيت مهارة واحدة مع استخدام مهارتين مثبّتتين مسبقًا وImageMagick"></a>
@@ -111,7 +113,7 @@
 
 ![مسوّدة لم تُرسَل في Codex تجمع العربية والفارسية والإنجليزية](screenshots/codex.png)
 
-شاهد أمثلة لردود محلية في الواجهتين الفعليتين لكل من [Claude Code](screenshots/claude-code.png) و[OpenCode](screenshots/opencode.png).
+شاهد مثالًا لردّ محلي في واجهة [OpenCode](screenshots/opencode.png).
 
 ## أدوات العمل اليومي
 
@@ -131,7 +133,7 @@
 إذا وفّرت عليك RTL Terminal وقت الإعداد أو سهّلت عليك العمل بلغتك، فإن دعمك يساعدني على تخصيص وقت أكبر لإصلاح المشكلات وتحسين الأداء وكتابة الأدلة وتطوير مزايا جديدة. الدعم المالي اختياري تمامًا.
 
 <p align="center">
-  <a href="https://reymit.ir/mirbehnam?int"><img src="docs/assets/support-button.svg" width="232" alt="ادعم RTL Terminal"></a>
+  <a href="https://reymit.ir/mirbehnam?int"><img src="docs/assets/support-button.png" width="232" alt="ادعم RTL Terminal"></a>
 </p>
 
 يمكنك أيضًا منح المشروع نجمة ومشاركته مع الآخرين، أو [الإبلاغ عن مشكلة واقتراح ميزة](https://github.com/mirbehnam/RtlTerminal/issues)، أو تحسين [التوثيق](docs/) والترجمات، أو [تقديم طلب دمج](https://github.com/mirbehnam/RtlTerminal/pulls)، أو [اقتراح مهارة](https://github.com/mirbehnam/RtlTerminal-Skills/issues). شكرًا لمساهمتك في إبقاء المشروع مجانيًا للجميع.
