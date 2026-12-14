@@ -1261,7 +1261,7 @@ public partial class MainWindow : Window
     {
         UiText.Show(
             this,
-            "Rtl Terminal\nby behnamapps\n\n" + UiText.Get("Developer") + ": behnam tajadini\nYouTube: aka_techno\n\n" + UiText.Get("Dedicated to all Persian speakers"),
+            "Rtl Terminal\nby behnamapps\n\n" + UiText.Get("Developer") + ": behnam tajadini\nYouTube: aka_techno",
             "About Rtl Terminal",
             MessageBoxButton.OK,
             MessageBoxImage.Information);

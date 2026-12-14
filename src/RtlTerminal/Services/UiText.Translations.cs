@@ -474,7 +474,6 @@ Password protected|محافظت‌شده با رمز|محمي بكلمة مرو�
 file password|رمز فایل|كلمة مرور الملف
 About Rtl Terminal|دربارهٔ Rtl Terminal|حول Rtl Terminal
 Developer|توسعه‌دهنده|المطوّر
-Dedicated to all Persian speakers|تقدیم به همهٔ فارسی‌زبانان|إهداء إلى جميع المتحدثين بالفارسية
 Add 'Open in RtlTerminal' to the folder context menu?|گزینهٔ «Open in RtlTerminal» به منوی راست‌کلیک پوشه‌ها اضافه شود؟|إضافة «Open in RtlTerminal» إلى قائمة سياق المجلدات؟
 Could not change the folder context menu.|تغییر منوی راست‌کلیک انجام نشد.|تعذّر تغيير قائمة سياق المجلدات.
 Could not add the folder context menu.|افزودن منوی راست‌کلیک انجام نشد.|تعذّرت إضافة قائمة سياق المجلدات.
