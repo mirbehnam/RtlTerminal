@@ -4,7 +4,8 @@
   <p dir="ltr"><a href="README.md">English</a> &lrm;·&lrm; <strong>فارسی</strong> &lrm;·&lrm; <a href="README.ar.md">العربية</a> &nbsp;&lrm;·&lrm;&nbsp; <a href="https://mirbehnam.github.io/RtlTerminal/">وب‌سایت</a></p>
   <h3 dir="rtl">جایگزین متن‌باز Windows Terminal برای کار با ایجنت‌های هوش مصنوعی</h3>
   <p dir="rtl"><strong>یک مهارت یا یک پک کامل را با یک کلیک نصب کنید.</strong><br>
-  در PowerShell، CMD یا WSL با ایجنت دلخواهتان کار کنید، ابزارهای لازم را پیدا کنید،<br>پرامپت را آفلاین دیکته کنید و فارسی را کنار کد انگلیسی بخوانید.</p>
+  در PowerShell، CMD یا WSL با Codex، Claude Code یا OpenCode کار کنید.<br>
+  ابزارهای لازم را پیدا کنید، پرامپت را آفلاین دیکته کنید و فارسی را کنار کد انگلیسی بخوانید.</p>
   <p>
   <a href="https://github.com/mirbehnam/RtlTerminal/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/mirbehnam/RtlTerminal?style=flat&amp;labelColor=192336&amp;color=72efca"></a>
   <a href="https://github.com/mirbehnam/RtlTerminal/releases"><img alt="Total release downloads" src="https://img.shields.io/github/downloads/mirbehnam/RtlTerminal/total?style=flat&amp;labelColor=192336&amp;color=72efca"></a>

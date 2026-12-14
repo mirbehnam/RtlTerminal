@@ -4,7 +4,8 @@
   <p dir="ltr"><strong>English</strong> &lrm;·&lrm; <a href="README.fa.md">فارسی</a> &lrm;·&lrm; <a href="README.ar.md">العربية</a> &nbsp;&lrm;·&lrm;&nbsp; <a href="https://mirbehnam.github.io/RtlTerminal/">Website</a></p>
   <h3 dir="ltr">The Open-Source Windows Terminal Alternative for AI Agents</h3>
   <p dir="ltr"><strong>Install agent skills and entire skill packs in one click.</strong><br>
-  Use your favorite CLI in PowerShell, CMD or WSL. Diagnose missing tools,<br>dictate prompts offline and read right-to-left text alongside code.</p>
+  Run Codex, Claude Code or OpenCode in PowerShell, CMD or WSL.<br>
+  Find missing tools, dictate prompts offline and read right-to-left text alongside code.</p>
   <p>
   <a href="https://github.com/mirbehnam/RtlTerminal/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/mirbehnam/RtlTerminal?style=flat&amp;labelColor=192336&amp;color=72efca"></a>
   <a href="https://github.com/mirbehnam/RtlTerminal/releases"><img alt="Total release downloads" src="https://img.shields.io/github/downloads/mirbehnam/RtlTerminal/total?style=flat&amp;labelColor=192336&amp;color=72efca"></a>

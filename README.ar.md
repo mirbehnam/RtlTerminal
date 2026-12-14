@@ -4,7 +4,8 @@
   <p dir="ltr"><a href="README.md">English</a> &lrm;·&lrm; <a href="README.fa.md">فارسی</a> &lrm;·&lrm; <strong>العربية</strong> &nbsp;&lrm;·&lrm;&nbsp; <a href="https://mirbehnam.github.io/RtlTerminal/">الموقع الرسمي</a></p>
   <h3 dir="rtl">بديل مفتوح المصدر لتطبيق Windows Terminal للعمل مع وكلاء الذكاء الاصطناعي</h3>
   <p dir="rtl"><strong>ثبّت مهارة واحدة أو حزمة كاملة بنقرة واحدة.</strong><br>
-  استخدم وكيلك المفضّل مع PowerShell أو CMD أو WSL، واكتشف الأدوات الناقصة،<br>وأملِ طلباتك دون اتصال واقرأ العربية بجانب الشيفرة.</p>
+  استخدم Codex أو Claude Code أو OpenCode في PowerShell أو CMD أو WSL.<br>
+  اكتشف الأدوات الناقصة، وأملِ طلباتك دون اتصال واقرأ العربية بجانب الشيفرة.</p>
   <p>
   <a href="https://github.com/mirbehnam/RtlTerminal/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/mirbehnam/RtlTerminal?style=flat&amp;labelColor=192336&amp;color=72efca"></a>
   <a href="https://github.com/mirbehnam/RtlTerminal/releases"><img alt="Total release downloads" src="https://img.shields.io/github/downloads/mirbehnam/RtlTerminal/total?style=flat&amp;labelColor=192336&amp;color=72efca"></a>
