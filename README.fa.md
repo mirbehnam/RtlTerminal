@@ -22,8 +22,8 @@
 > **نصب یک‌کلیکی مهارت‌ها** · از منوی **AI** وارد **Skill Library** شوید، مهارت یا پک دلخواهتان را انتخاب کنید و پیش‌نیازها را ببینید. پس از انتخاب **پروژهٔ فعلی** یا **نصب سراسری**، با یک کلیک روی **Install** فایل‌ها در مسیرهای همهٔ ایجنت‌های پشتیبانی‌شده در ویندوز نصب می‌شوند. [ساخت از سورس](docs/project-layout.md)
 
 <p align="center">
-  <a href="screenshots/claude-code.png"><img src="screenshots/claude-code.png" width="940" alt="نمای Claude Code در RTL Terminal با متن فارسی، انگلیسی و عربی کنار مسیر فایل و رنگ‌های ANSI"></a><br>
-  <sub>محیط Claude Code در RTL Terminal با یک پاسخ نمونهٔ محلی.</sub>
+  <a href="screenshots/codex.png"><img src="screenshots/codex.png" width="940" alt="محیط کدکس در RTL Terminal با درخواست ساخت پالت فرمان به انگلیسی، عربی و فارسی"></a><br>
+  <sub>پیش‌نویس یک درخواست سه‌زبانه در کدکس · <a href="screenshots/README.md">تصاویر بیشتر</a></sub>
 </p>
 
 ## چرا RTL Terminal؟
@@ -113,7 +113,7 @@
 
 **Smart RTL** خواندن فارسی و عربی را کنار متن انگلیسی، مسیر فایل، عدد و رنگ‌های ANSI آسان می‌کند. نحوهٔ شکستن خطوط و چیدمان برنامه‌های تمام‌صفحه به خود آن‌ها هم بستگی دارد. [راهنمای نمایش متن](docs/renderer.md)
 
-![پیش‌نویس ارسال‌نشده در کدکس با متن فارسی، عربی و انگلیسی](screenshots/codex.png)
+[تصاویر بیشتر · Claude Code & OpenCode](screenshots/README.md)
 
 نمونهٔ پاسخ محلی در رابط واقعی [OpenCode](screenshots/opencode.png) را ببینید.
 

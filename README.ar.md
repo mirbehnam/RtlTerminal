@@ -22,8 +22,8 @@
 > **تثبيت المهارات بنقرة واحدة** · افتح **Skill Library** من قائمة **AI**، واختر مهارة أو حزمة وراجع متطلباتها. حدّد **المشروع الحالي** أو **التثبيت العام**، ثم اضغط **Install** مرة واحدة لتثبيت الملفات في مجلدات جميع الوكلاء المدعومين على ويندوز. [البناء من المصدر](docs/project-layout.md)
 
 <p align="center">
-  <a href="screenshots/claude-code.png"><img src="screenshots/claude-code.png" width="940" alt="واجهة Claude Code في RTL Terminal تعرض الفارسية والإنجليزية والعربية بجانب مسارات الملفات وألوان ANSI"></a><br>
-  <sub>واجهة Claude Code في RTL Terminal مع ردّ محلي تجريبي.</sub>
+  <a href="screenshots/codex.png"><img src="screenshots/codex.png" width="940" alt="واجهة Codex في RTL Terminal تعرض طلب إنشاء لوحة أوامر بالإنجليزية والعربية والفارسية"></a><br>
+  <sub>مسوّدة طلب واحد بثلاث لغات في Codex · <a href="screenshots/README.md">المزيد من الصور</a></sub>
 </p>
 
 ## لماذا RTL Terminal؟
@@ -113,7 +113,7 @@
 
 يسهّل **Smart RTL** قراءة العربية والفارسية إلى جانب الإنجليزية ومسارات الملفات والأرقام وألوان ANSI. تتحكم تطبيقات ملء الشاشة في تخطيطها وفواصل الأسطر، لذا قد يختلف العرض بينها. [دليل عرض النصوص](docs/renderer.md)
 
-![مسوّدة لم تُرسَل في Codex تجمع العربية والفارسية والإنجليزية](screenshots/codex.png)
+[المزيد من الصور · Claude Code & OpenCode](screenshots/README.md)
 
 شاهد مثالًا لردّ محلي في واجهة [OpenCode](screenshots/opencode.png).
 

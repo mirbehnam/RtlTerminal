@@ -20,8 +20,8 @@
 > **One-click skill installation** · Open **AI → Skill Library**, pick a skill or pack and review its dependencies. Choose **Current Project** or **Global**, then click **Install** once for all supported Windows agent folders. [Build from source](docs/project-layout.md)
 
 <p align="center">
-  <a href="screenshots/claude-code.png"><img src="screenshots/claude-code.png" width="940" alt="Claude Code in RTL Terminal showing Persian, English and Arabic alongside source paths and ANSI colors"></a><br>
-  <sub>Claude Code in RTL Terminal with a local sample response.</sub>
+  <a href="screenshots/codex.png"><img src="screenshots/codex.png" width="940" alt="OpenAI Codex in RTL Terminal with a command palette prompt in English, Arabic and Persian"></a><br>
+  <sub>One Codex prompt in three languages, shown before sending. · <a href="screenshots/README.md">More screenshots</a></sub>
 </p>
 
 ## Why choose RTL Terminal?
@@ -117,7 +117,7 @@ Downloadable [TinyASR](https://github.com/mirbehnam/tinyasr) models cover Persia
 
 **Smart RTL** keeps Persian and Arabic readable alongside English, file paths, numbers and ANSI colors. Unicode text can wrap naturally. Full-screen CLIs still control their own line breaks and layout, so results vary. [Rendering guide](docs/renderer.md)
 
-![An unsent Codex draft mixing Persian, Arabic, English and a source file path](screenshots/codex.png)
+[More screenshots · Claude Code & OpenCode](screenshots/README.md)
 
 <details>
 <summary>See OpenCode with a local sample response</summary>
