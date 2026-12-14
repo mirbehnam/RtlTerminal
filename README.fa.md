@@ -22,8 +22,8 @@
 > **نصب یک‌کلیکی مهارت‌ها** · از منوی **AI** وارد **Skill Library** شوید، مهارت یا پک دلخواهتان را انتخاب کنید و پیش‌نیازها را ببینید. پس از انتخاب **پروژهٔ فعلی** یا **نصب سراسری**، با یک کلیک روی **Install** فایل‌ها در مسیرهای همهٔ ایجنت‌های پشتیبانی‌شده در ویندوز نصب می‌شوند. [ساخت از سورس](docs/project-layout.md)
 
 <p align="center">
-  <a href="screenshots/codex.png"><img src="screenshots/codex.png" width="940" alt="محیط کدکس در RTL Terminal با درخواست ساخت پالت فرمان به انگلیسی، عربی و فارسی"></a><br>
-  <sub>پیش‌نویس یک درخواست سه‌زبانه در کدکس · <a href="screenshots/README.md">تصاویر بیشتر</a></sub>
+  <a href="screenshots/codex.png"><img src="screenshots/codex.png" width="940" alt="محیط کدکس در RTL Terminal با راهنمای جست‌وجوی دستورها به انگلیسی، عربی و فارسی"></a><br>
+  <sub>کدکس در RTL Terminal با یک پاسخ نمونهٔ محلی · <a href="screenshots/README.md">تصاویر بیشتر</a></sub>
 </p>
 
 ## چرا RTL Terminal؟

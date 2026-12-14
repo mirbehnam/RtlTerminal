@@ -20,8 +20,8 @@
 > **One-click skill installation** · Open **AI → Skill Library**, pick a skill or pack and review its dependencies. Choose **Current Project** or **Global**, then click **Install** once for all supported Windows agent folders. [Build from source](docs/project-layout.md)
 
 <p align="center">
-  <a href="screenshots/codex.png"><img src="screenshots/codex.png" width="940" alt="OpenAI Codex in RTL Terminal with a command palette prompt in English, Arabic and Persian"></a><br>
-  <sub>One Codex prompt in three languages, shown before sending. · <a href="screenshots/README.md">More screenshots</a></sub>
+  <a href="screenshots/codex.png"><img src="screenshots/codex.png" width="940" alt="OpenAI Codex in RTL Terminal with command search instructions in English, Arabic and Persian"></a><br>
+  <sub>Codex in RTL Terminal with a local sample response · <a href="screenshots/README.md">More screenshots</a></sub>
 </p>
 
 ## Why choose RTL Terminal?

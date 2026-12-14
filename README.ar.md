@@ -22,8 +22,8 @@
 > **تثبيت المهارات بنقرة واحدة** · افتح **Skill Library** من قائمة **AI**، واختر مهارة أو حزمة وراجع متطلباتها. حدّد **المشروع الحالي** أو **التثبيت العام**، ثم اضغط **Install** مرة واحدة لتثبيت الملفات في مجلدات جميع الوكلاء المدعومين على ويندوز. [البناء من المصدر](docs/project-layout.md)
 
 <p align="center">
-  <a href="screenshots/codex.png"><img src="screenshots/codex.png" width="940" alt="واجهة Codex في RTL Terminal تعرض طلب إنشاء لوحة أوامر بالإنجليزية والعربية والفارسية"></a><br>
-  <sub>مسوّدة طلب واحد بثلاث لغات في Codex · <a href="screenshots/README.md">المزيد من الصور</a></sub>
+  <a href="screenshots/codex.png"><img src="screenshots/codex.png" width="940" alt="واجهة Codex في RTL Terminal تعرض إرشادات البحث عن الأوامر بالإنجليزية والعربية والفارسية"></a><br>
+  <sub>واجهة Codex مع ردّ محلي تجريبي · <a href="screenshots/README.md">المزيد من الصور</a></sub>
 </p>
 
 ## لماذا RTL Terminal؟

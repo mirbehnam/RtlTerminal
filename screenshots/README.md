@@ -10,12 +10,12 @@ Persian, English and Arabic share a session with file paths, commands and HTTP s
 
 ## Codex
 
-One draft, three languages. The English instructions start on the left, followed by Arabic and Persian on the right.
+English instructions and a TypeScript example appear alongside Arabic and Persian help text. A two-line follow-up sits below the response.
 
-![Codex with an unsent prompt for a multilingual command palette](codex.png)
+![Codex displaying command search instructions in English, Arabic and Persian](codex.png)
 
 ## OpenCode
 
 ![OpenCode showing a multilingual response with ANSI colors](opencode.png)
 
-These captures use the actual CLI interfaces. Claude Code and OpenCode display local sample responses. The Codex draft was never sent.
+All three captures show the actual CLI interfaces with local sample responses.
