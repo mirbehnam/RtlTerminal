@@ -1,6 +1,7 @@
 using System.Collections;
 using System.IO;
 using System.Reflection;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -37,7 +38,7 @@ internal static partial class Program
         if (toolsBefore != (RtlTerminal.Tools.ToolActivity.RegistryBuilds, RtlTerminal.Tools.ToolActivity.DetectionReads, RtlTerminal.Tools.ToolActivity.DetectionProbes, RtlTerminal.Tools.ToolActivity.DownloadServices, RtlTerminal.Tools.ToolActivity.DownloadRequests, RtlTerminal.Tools.ToolActivity.DownloadDiskReads)) throw new Exception("Skills dependency integration crossed the shared-tools startup boundary.");
         var directory = Path.Combine(Path.GetTempPath(), "rtl-skills-ui-" + Guid.NewGuid().ToString("N"));
         var transport = new SkillFixtureTransport(fixture);
-        using var service = new SkillCatalogService(directory, transport);
+        using var service = new SkillCatalogService(directory, transport, fixture.Channel);
         var controller = new SkillLibraryController(service, new SkillInstallService(transport, Path.Combine(directory, "data"), Path.Combine(directory, "home")));
         var timings = new Dictionary<string, double>();
         SkillLibraryView? view = null;
@@ -56,6 +57,17 @@ internal static partial class Program
             window.Show(); SkillsPump(() => controller.Catalog is not null && !controller.Busy);
             timings["MainWindowAndUncachedLibraryMs"] = opening.Elapsed.TotalMilliseconds;
             if (controller.Error is not null) throw new Exception("Skill UI failed: " + controller.Error);
+            if (fixture.Channel == SkillCatalogChannel.Current)
+            {
+                JsonElement[] PackOrder() => ((IEnumerable<JsonElement>)typeof(SkillLibraryView).GetMethod("OrderedPacks", flags)!.Invoke(view, null)!).ToArray();
+                if (PackOrder()[0].Text("id") != "cpp-video-animation-production") throw new Exception("Default UI pack order ignored catalog priority.");
+                typeof(SkillLibraryView).GetField("sorting", flags)!.SetValue(view, SkillSort.NameDescending);
+                typeof(SkillLibraryView).GetField("sortingSelected", flags)!.SetValue(view, true);
+                var names = PackOrder().Select(p => p.Text("name")).ToArray();
+                if (!names.SequenceEqual(names.OrderDescending(StringComparer.OrdinalIgnoreCase))) throw new Exception("Catalog priority overrode user sorting.");
+                typeof(SkillLibraryView).GetField("sorting", flags)!.SetValue(view, SkillSort.MostForked);
+                typeof(SkillLibraryView).GetField("sortingSelected", flags)!.SetValue(view, false);
+            }
             var output = Path.GetFullPath("artifacts/skill-library-screenshots"); Directory.CreateDirectory(output);
             void Capture(string name)
             {
@@ -253,7 +265,7 @@ internal static partial class Program
             var failed = controller.RefreshAsync(); SkillsPump(() => failed.IsCompleted);
             if (controller.Catalog is null || controller.Error is null) throw new Exception("Offline UI lost cached content or hid error.");
             Capture("offline-cached"); transport.Fail = false;
-            using (var cold = new SkillCatalogService(directory, transport))
+            using (var cold = new SkillCatalogService(directory, transport, fixture.Channel))
             {
                 var elapsed = System.Diagnostics.Stopwatch.StartNew(); var read = cold.CachedAsync(CancellationToken.None); SkillsPump(() => read.IsCompleted);
                 timings["ValidatedPersistentCacheReadMs"] = elapsed.Elapsed.TotalMilliseconds;

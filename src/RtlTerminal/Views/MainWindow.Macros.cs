@@ -19,16 +19,22 @@ public partial class MainWindow
 
     private void SendUserInput(TerminalPane? pane, string input)
     {
+        if (PrepareUserInput(pane, input))
+            pane!.Session!.Write(pane.Buffer?.Win32Input == true ? TerminalInputEncoding.Text(input) : input);
+    }
+
+    private bool PrepareUserInput(TerminalPane? pane, string input)
+    {
         if (input.Any(c => char.IsControl(c) && c is not ('\t' or '\b'))) pane?.Buffer?.InvalidateQuickInput();
-        if (pane?.Session is not { } session || pane.SessionEnded) return;
-        if (_macroPane == pane && (_macroCancellation is not null || _macroPreparing)) return;
+        if (pane?.Session is null || pane.SessionEnded) return false;
+        if (_macroPane == pane && (_macroCancellation is not null || _macroPreparing)) return false;
         if (_macroPane == pane && _macroRecorder is { } recorder)
         {
             try { recorder.Record(input, pane.Buffer is { } buffer ? MacroRecorder.Prompt(buffer.CaptureSnapshot()) : ""); }
             catch (Exception) { RecordingFailed(); }
         }
         if (input.Length > 0) pane.HasUserInput = true;
-        session.Write(input);
+        return true;
     }
 
     private void RecordingFailed()
@@ -56,12 +62,13 @@ public partial class MainWindow
             catch { RecordingFailed(); }
         }
         if (input.Length > 0) pane.HasUserInput = true;
-        session.Write(input);
+        session.Write(pane.Buffer?.Win32Input == true ? TerminalInputEncoding.Key(input, key, modifiers) : input);
     }
 
     private string EncodeMacroKey(TerminalPane pane, MacroStep step)
     {
         if (!MacroKeys.TryParse(step.KeyName, out var key, out var modifiers)) return step.Input;
+        if (pane.Buffer?.Win32Input == true) return TerminalInputEncoding.Key(step.Input, key, modifiers);
         var control = modifiers.HasFlag(ModifierKeys.Control);
         if (control && key >= Key.A && key <= Key.Z) return ((char)(key - Key.A + 1)).ToString();
         if (control && key == Key.Space) return "\0";

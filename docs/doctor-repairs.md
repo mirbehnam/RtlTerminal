@@ -1,5 +1,15 @@
 # AI Setup Doctor repairs
 
+## C and C++ tool paths
+
+In **Suggested Tools**, use **Recheck** for Clang C/C++, GNU C/C++, CMake or
+Ninja. Discovery checks known installation folders as well as PATH. A verified
+tool found outside PATH exposes **Add to PATH**, with Doctor's usual confirmation,
+administrator requirement and recovery backup. The action adds the executable's
+folder to User PATH and the Doctor process, preserving Machine PATH. Open a new
+terminal afterwards. Tools already reachable through PATH are not added again.
+No compiler is installed automatically. See [the live verification report](cpp-pack-live-review.md).
+
 Every Warning, Failed, Unknown, Cancelled or Optional result exposes a primary
 Fix, Install or Fix options button. A healthy shell shows a green status, without
 a repair button. All shell checks share one compact card. Their original result
@@ -241,3 +251,61 @@ Tests mock installed/missing tools, validate exact package plans and verifiers,
 confirm no version child processes in Quick Scan, exclude unrelated optional items
 from Suggested counts, and cover the missing-WinGet state. They do not install
 these tools on the user's system.
+
+### Add to PATH completion
+
+Tool-specific PATH repair no longer waits for a full refresh of every AI agent.
+Only cached Suggested Tools diagnostics are rechecked in Quick mode, followed by a
+bounded tool verification. Pre-repair and post-repair verification each have an
+eight-second deadline. A failed pre-repair verification does not modify PATH.
+The wider PATH diagnostics are invalidated and refreshed on the next user scan;
+enumerating every PATH directory is not part of this button's completion path.
+
+Environment-change notification uses a shared one-second budget across top-level
+windows, with up to 50 ms per recipient. This replaces HWND_BROADCAST's timeout
+per recipient, which could accumulate a long delay when other applications hung.
+This is notification only: encrypted backup and verified registry writes still
+finish normally; transactions are not abandoned in the middle of a mutation.
+Existing terminals retain their inherited environments.
+
+`--doctor-path-tests` covers hung recipients, remaining-time enforcement, targeted
+refresh and cancellation without registry writes. `--suggested-tools-ui-tests`
+checks that the real WPF button restores its content and enabled state after
+completion, failure and cancellation. It routes through a controlled repair
+callback; it does not mutate the user's PATH or close their running application.
+
+## Codex background server repair
+
+`CodexDaemonCheck` inspects `%CODEX_HOME%` (default `%USERPROFILE%\.codex`) on Windows
+when Codex's background server directories exist. Quick Scan flags:
+
+- a junction/reparse point at `packages\app-server-daemon\current` (which can trigger Windows
+  `os error 448` / untrusted mount point failures),
+- a missing `packages\app-server-daemon\current\bin\codex.exe`, or
+- stale daemon PID files (`daemon.pid`, `daemon-updater.pid`, `app-server.pid`,
+  `app-server-updater.pid`) left behind while no Codex process is running (which can trigger
+  `os error 5` / Access is denied).
+
+Deep Scan additionally runs `codex.exe app-server daemon version` read-only with a bounded
+timeout to detect an unreachable or stale server socket.
+
+When an installed CLI package is verified (`codex-package.json` + PE `codex.exe` + resources),
+Doctor offers **Repair Codex server** (`InternalRepair` with explicit confirmation):
+
+1. Refuses to run if any Codex process (`codex`, `codex-code-mode-host`,
+   `codex-command-runner`, `codex-windows-sandbox-setup`, `codex-exec-server`) is running.
+2. Acquires `.rtl-repair.lock`, copies the verified CLI package physically (no symlinks or
+   junctions) into a staging directory, flushes to disk, and SHA-256 verifies every file.
+3. Writes a repair journal, moves any previous `current` entry to `current.rtl-backup-<id>`,
+   publishes the staged directory as `current`, and rolls back automatically on failure or
+   cancellation.
+4. After commit, safely removes only the allowlisted stale PID files and AF_UNIX socket files
+   (`app-server-control.sock`, `daemon-updater.sock`, verified via Win32 reparse tag
+   `IO_REPARSE_TAG_AF_UNIX`). User settings (`config.toml`, `app-server-daemon\settings.json`),
+   authentication (`auth.json`), SQLite databases and chat history (`sessions\`) are never touched.
+
+`--codex-repair-paste-tests` verifies package validation, running-process rejection, NTFS
+junction replacement, rollback on injected failures/cancellation, stale PID/socket cleanup,
+user-data preservation, DEC 9001 Win32 input encoding and asynchronous FIFO paste.
+`--codex-paste-live` verifies DEC 9001 typing/shortcuts and 258k-char bracketed paste against
+an isolated local `codex.exe --no-daemon` session without using user credentials or history.

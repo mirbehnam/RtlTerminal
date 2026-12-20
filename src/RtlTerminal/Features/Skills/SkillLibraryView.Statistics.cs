@@ -9,6 +9,7 @@ namespace RtlTerminal.Skills;
 internal partial class SkillLibraryView
 {
     private SkillSort sorting = SkillSort.MostForked;
+    private bool sortingSelected;
     private SkillRepositoryStats? renderedStats;
     private static readonly (SkillSort Sort, string Label)[] sortChoices = [
         (SkillSort.Relevance, "Recommended order"), (SkillSort.MostStars, "Most stars"), (SkillSort.MostForked, "Most forks"),
@@ -16,7 +17,7 @@ internal partial class SkillLibraryView
         (SkillSort.RecentlyAdded, "Recently added"), (SkillSort.CatalogUpdated, "Catalog updated"), (SkillSort.Publisher, "Publisher")];
     private void SortControl(Panel parent, bool packs = false)
     {
-        var activeSort = packs && sorting is SkillSort.RecentlyAdded or SkillSort.CatalogUpdated or SkillSort.Publisher ? SkillSort.Relevance : sorting;
+        var activeSort = packs && (!sortingSelected || sorting is SkillSort.RecentlyAdded or SkillSort.CatalogUpdated or SkillSort.Publisher) ? SkillSort.Relevance : sorting;
         Button? button = null;
         button = Action(UiText.Get("Sort by") + ": " + UiText.Get(sortChoices.First(x => x.Sort == activeSort).Label), () =>
         {
@@ -24,7 +25,7 @@ internal partial class SkillLibraryView
             foreach (var (value, label) in sortChoices.Where(x => !packs || x.Sort is SkillSort.Relevance or SkillSort.MostStars or SkillSort.MostForked or SkillSort.NameAscending or SkillSort.NameDescending))
             {
                 var item = new MenuItem { Header = UiText.Get(label), IsCheckable = true, IsChecked = activeSort == value };
-                item.Click += (_, _) => { sorting = value; page = 0; Render(); };
+                item.Click += (_, _) => { sorting = value; sortingSelected = true; page = 0; Render(); };
                 menu.Items.Add(item);
             }
             button!.ContextMenu = menu; menu.PlacementTarget = button; menu.IsOpen = true; return Task.CompletedTask;
@@ -37,6 +38,7 @@ internal partial class SkillLibraryView
     private IEnumerable<JsonElement> OrderedPacks()
     {
         var packs = controller.Catalog!.Packs.AsEnumerable();
+        var sorting = sortingSelected ? this.sorting : SkillSort.Relevance;
         var names = StringComparer.OrdinalIgnoreCase;
         if (sorting is SkillSort.MostStars or SkillSort.MostForked)
         {

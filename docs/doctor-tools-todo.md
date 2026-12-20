@@ -1,5 +1,39 @@
 # Doctor tools and shared downloads
 
+## Add to PATH completion
+
+- [x] Replace per-recipient HWND_BROADCAST waits with one shared 1-second budget
+  and at most 50 ms per recipient, reused by tool publication and PATH repair.
+- [x] Tool PATH repairs skip unrelated agent discovery and use Quick rechecks.
+- [x] Bound pre-repair and post-repair executable verification to 8 seconds;
+  surface timeout status without leaving busy feedback active.
+- [x] Controlled hung-recipient/deadline and targeted-refresh/cancellation tests.
+- [x] Actual WPF Add to PATH success/failure/cancel busy-state restoration tests.
+- [x] Debug build and targeted suites passed without writing user/system PATH.
+- [x] Final Release build (zero warnings/errors), complete Doctor regressions and
+  Suggested Tools WPF regressions passed, including busy-state restoration.
+
+The installed application and active sessions were not closed. Actual registry
+mutation was not exercised by these regression tests; the existing encrypted
+backup, ownership/stamp checks, elevation and rollback requirements are preserved.
+
+## C++ discovery and PATH repair follow-up
+
+- [x] Bounded LLVM, MinGW, MSYS2, Scoop and Visual Studio installation roots.
+- [x] Separate Clang C/C++, GNU C/C++, CMake and Ninja registry capabilities.
+- [x] Suggested Tools PATH action reuses Doctor confirmation, elevation, recovery
+  snapshots, rollback and targeted detection invalidation.
+- [x] Offline empty-PATH/changed-file tests and actual WPF callback verification.
+- [x] Real installed compiler/utility probes and complete pinned C++ skill-file
+  installation in an isolated project. See `cpp-pack-live-review.md`.
+- [x] Reviewed C++ source archive provider uses shared streaming downloads and
+  artifact caching, the exact commit and complete manifest hashes. Other sources
+  retain the existing raw-file policy.
+- [x] Partial FFmpeg distributions select verified component repair when WinGet
+  already registers the package. Explicit tool checks bypass transient failures.
+- [x] Installed skill files do not hide missing tools; tool-only repair and Retry
+  retain successful copies without redownloading skills.
+
 Status: implemented and locally validated, with follow-up limitations below.
 
 - [x] Audit Doctor, Skills, command hosting, downloads, theme and tests; capture baseline.

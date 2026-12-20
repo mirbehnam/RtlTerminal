@@ -3,6 +3,22 @@ namespace RtlTerminal;
 public sealed partial class UiText
 {
     private const string ToolTranslationData = """
+Install manually|نصب دستی|تثبيت يدوي
+Tool verification timed out. PATH was not changed. Recheck and try again.|مهلت بررسی ابزار تمام شد. PATH تغییر نکرد. دوباره بررسی و تلاش کنید.|انتهت مهلة التحقق من الأداة. لم يتغير PATH. أعد الفحص والمحاولة.
+Tool verification timed out. Recheck the tool to confirm its current status.|مهلت بررسی ابزار تمام شد. برای تأیید وضعیت فعلی، دوباره بررسی کنید.|انتهت مهلة التحقق من الأداة. أعد فحصها لتأكيد حالتها الحالية.
+Install skill files and approved helper tools|نصب فایل مهارت‌ها و ابزارک‌های تأییدشده|تثبيت ملفات المهارات والأدوات المساعدة المعتمدة
+Skill files can be installed. Missing runtimes must be prepared before use.|فایل مهارت‌ها قابل نصب است. پیش‌نیازهای موجودنبودن باید پیش از استفاده آماده شوند.|يمكن تثبيت ملفات المهارات. يجب تجهيز متطلبات التشغيل الناقصة قبل الاستخدام.
+Skill files installed; runtime requirements remain|فایل مهارت‌ها نصب شد؛ برخی پیش‌نیازهای اجرا آماده نیستند|تم تثبيت ملفات المهارات؛ بعض متطلبات التشغيل غير جاهزة
+Using cached tool results. No applications will be installed.|استفاده از نتایج کش‌شدهٔ ابزارها؛ نرم‌افزارهای بزرگ نصب نمی‌شوند.|استخدام نتائج الأدوات المخزنة؛ لن تُثبّت التطبيقات الكبيرة.
+Installation verifies every file before completion.|پیش از پایان نصب، صحت تمام فایل‌ها بررسی می‌شود.|يتم التحقق من سلامة جميع الملفات قبل اكتمال التثبيت.
+Check timed out. Skill files can still be installed.|مهلت بررسی تمام شد؛ فایل مهارت‌ها همچنان قابل نصب است.|انتهت مهلة الفحص؛ لا يزال بالإمكان تثبيت ملفات المهارات.
+Elapsed: {0}|زمان سپری‌شده: {0}|الوقت المنقضي: {0}
+Add to PATH|افزودن به PATH|إضافة إلى PATH
+Recheck the tool first.|ابتدا ابزار را دوباره بررسی کنید.|أعد فحص الأداة أولاً.
+The executable changed. Recheck before repairing PATH.|فایل اجرایی تغییر کرده است. پیش از اصلاح PATH دوباره بررسی کنید.|تغيّر الملف التنفيذي. أعد الفحص قبل إصلاح PATH.
+Installed outside PATH|نصب‌شده خارج از PATH|مثبّت خارج PATH
+Add the verified tool directory to User PATH and this process.|پوشهٔ ابزار تأییدشده به PATH کاربر و این فرایند اضافه می‌شود.|ستتم إضافة مجلد الأداة المتحقق منها إلى PATH المستخدم وهذه العملية.
+Existing terminal sessions keep their current environment. Open a new terminal after this repair.|نشست‌های فعلی محیط خود را حفظ می‌کنند. پس از اصلاح، یک تب ترمینال جدید باز کنید.|تحتفظ الجلسات الحالية ببيئتها. افتح طرفية جديدة بعد هذا الإصلاح.
 3D & Animation|سه‌بعدی و پویانمایی|ثلاثي الأبعاد والرسوم المتحركة
 No automatic repair is available. Review details.|تعمیر خودکار موجود نیست. جزئیات را بررسی کنید.|الإصلاح التلقائي غير متاح. راجع التفاصيل.
 Missing package component|بخشی از بسته نصب نشده است|أحد مكونات الحزمة غير مثبت
@@ -108,5 +124,28 @@ Run Python tools in isolated environments.|اجرای ابزارهای Python د
 Manage JavaScript dependencies and workspaces.|مدیریت وابستگی‌ها و فضای کاری JavaScript|إدارة تبعيات JavaScript ومساحات العمل
 Inspect and extract common archive formats.|بررسی و استخراج قالب‌های متداول آرشیو|فحص تنسيقات الأرشيف الشائعة واستخراجها
 Inspect and query local SQLite databases.|بررسی و پرس‌وجوی پایگاه دادهٔ محلی SQLite|فحص قواعد SQLite المحلية واستعلامها
+Codex background server|سرور پس‌زمینهٔ Codex|خادم Codex في الخلفية
+Repair Codex server|ترمیم سرور Codex|إصلاح خادم Codex
+Codex server verification timed out.|مهلت بررسی سرور Codex تمام شد.|انتهت مهلة التحقق من خادم Codex.
+Codex could not query its background server. Close Codex before repairing.|Codex نتوانست وضعیت سرور پس‌زمینهٔ خود را بخواند. پیش از ترمیم، Codex را ببندید.|تعذّر على Codex الاستعلام من خادمه في الخلفية. أغلق Codex قبل الإصلاح.
+The Codex server folder uses a link or mount point that Windows may block.|پوشهٔ سرور Codex از پیوند یا نقطهٔ اتصال (mount point) استفاده می‌کند که ممکن است توسط ویندوز مسدود شود.|يستخدم مجلد خادم Codex ارتباطاً أو نقطة وصل قد يحظرها Windows.
+The Codex background server executable is missing.|فایل اجرایی سرور پس‌زمینهٔ Codex یافت نشد.|الملف التنفيذي لخادم Codex في الخلفية مفقود.
+Stale Codex server PID files were found while Codex is not running.|فایل‌های PID قدیمی سرور Codex در حالی که Codex اجرا نیست پیدا شدند.|تم العثور على ملفات PID قديمة لخادم Codex بينما Codex غير قيد التشغيل.
+Rebuild the Codex server from the installed CLI package.|بازسازی سرور Codex از بستهٔ CLI نصب‌شده.|إعادة بناء خادم Codex من حزمة CLI المثبّتة.
+Close all Codex sessions first. The previous server is kept as a backup, stale PID/socket files are cleared, and user settings, auth, and chat history are untouched. This pins the server to the installed CLI version.|ابتدا تمام نشست‌های Codex را ببندید. نسخهٔ قبلی سرور به‌عنوان پشتیبان نگه داشته می‌شود، فایل‌های قدیمی PID و سوکت پاک می‌شوند و تنظیمات، ورود و تاریخچهٔ گفتگو دست‌نخورده می‌مانند. این کار سرور را روی نسخهٔ نصب‌شدهٔ CLI تثبیت می‌کند.|أغلق جميع جلسات Codex أولاً. يُحتفظ بالخادم السابق كنسخة احتياطية وتُزال ملفات PID والمقبس القديمة دون المساس بالإعدادات أو تسجيل الدخول أو سجل المحادثات. يؤدي هذا إلى تثبيت الخادم على إصدار CLI المثبّت.
+Codex server files need verification or repair.|فایل‌های سرور Codex نیاز به بررسی یا ترمیم دارند.|تحتاج ملفات خادم Codex إلى التحقق أو الإصلاح.
+Codex server files are available.|فایل‌های سرور Codex آماده و در دسترس هستند.|ملفات خادم Codex متاحة وجاهزة.
+If Codex cannot start, codex --no-daemon can run it without the shared server.|اگر Codex اجرا نمی‌شود، می‌توانید آن را با دستور codex --no-daemon بدون سرور اشتراکی اجرا کنید.|إذا تعذّر تشغيل Codex، يمكن تشغيله عبر codex --no-daemon دون الخادم المشترك.
+Codex server package repaired. Start a new Codex session.|بستهٔ سرور Codex ترمیم شد. یک نشست جدید Codex باز کنید.|تم إصلاح حزمة خادم Codex. ابدأ جلسة Codex جديدة.
+Cleared {0} stale server runtime file(s).|{0} فایل قدیمیِ اجرای سرور پاک شد.|تمت إزالة {0} من ملفات التشغيل القديمة للخادم.
+Close all Codex sessions and stop its server before repairing.|پیش از ترمیم، تمام نشست‌های Codex را ببندید و سرور آن را متوقف کنید.|أغلق جميع جلسات Codex وأوقف خادمه قبل الإصلاح.
+The installed Codex package changed. Recheck before repairing.|بستهٔ نصب‌شدهٔ Codex تغییر کرده است. پیش از ترمیم دوباره بررسی کنید.|تغيّرت حزمة Codex المثبّتة. أعد الفحص قبل الإصلاح.
+Linked repair paths require manual review.|مسیرهای ترمیم دارای پیوند نیاز به بررسی دستی دارند.|تتطلب مسارات الإصلاح المرتبطة مراجعة يدوية.
+The Codex package exceeds the repair limits.|حجم یا تعداد فایل‌های بستهٔ Codex از حد مجاز ترمیم بیشتر است.|تتجاوز حزمة Codex حدود الإصلاح المسموح بها.
+The Codex runtime package could not be verified.|بستهٔ اجرایی Codex قابل تأیید نبود.|تعذّر التحقق من حزمة تشغيل Codex.
+Source|منبع|المصدر
+Version|نسخه|الإصدار
+Backup|نسخهٔ پشتیبان|النسخة الاحتياطية
+Terminal input is busy. Wait for the current paste to finish.|ورودی ترمینال مشغول است. تا پایان چسباندن فعلی صبر کنید.|إدخال الطرفية مشغول. انتظر حتى ينتهي اللصق الحالي.
 """;
 }

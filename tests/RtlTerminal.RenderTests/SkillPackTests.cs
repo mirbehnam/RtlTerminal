@@ -76,7 +76,9 @@ internal static partial class Program
                 throw new Exception("Batch sequencing, skip or shared-distribution installation failed.");
             if (transport.Requests - before != 2) throw new Exception("Pack downloaded a skill more than once for its universal targets.");
             var repeat = await controller.PreviewPackAsync("test-pack", null, default, fake);
-            if (repeat.Skills.Any(s => !s.Installed) || repeat.Dependencies.Length != 0) throw new Exception("Installed pack was not recognized.");
+            if (repeat.Skills.Any(s => !s.Installed) || repeat.Dependencies.Length == 0 ||
+                repeat.Dependencies.Any(d => d.State != SkillRequirementState.Passed))
+                throw new Exception("Installed pack or its retained runtime requirements were not recognized.");
             before = transport.Requests;
             var skipped = await controller.InstallPackAsync(repeat, null, default, fake);
             if (skipped.Skills.Any(s => !s.AlreadyInstalled) || transport.Requests != before) throw new Exception("Reinstall touched verified pack contents.");
@@ -86,11 +88,29 @@ internal static partial class Program
             var inherited = await controller.PreviewPackAsync("test-pack", project, default, fake);
             if (!await controller.IsPackInstalledAsync(pack, project))
                 throw new Exception("Pack list did not recognize verified Global installations.");
-            if (inherited.Skills.Any(s => !s.Installed) || inherited.Dependencies.Length != 0)
-                throw new Exception("Verified global installations did not satisfy project scope.");
+            if (inherited.Skills.Any(s => !s.Installed) || inherited.Dependencies.Any(d => d.State != SkillRequirementState.Passed))
+                throw new Exception("Verified global installations or prepared tools did not satisfy project scope.");
             var inheritedResult = await controller.InstallPackAsync(inherited, null, default, fake);
             if (inheritedResult.Skills.Any(s => !s.AlreadyInstalled) || Directory.EnumerateFileSystemEntries(project).Any())
                 throw new Exception("Inherited pack installation wrote into the project.");
+            fake.Ready.Remove("ffmpeg-distribution");
+            var toolsOnly = await controller.PreviewPackAsync("test-pack", project, default, fake);
+            var toolsBefore = fake.Calls.Count;
+            var downloadsBefore = transport.Requests;
+            var repairedTools = await controller.InstallPackAsync(toolsOnly, null, default, fake);
+            if (toolsOnly.Skills.Any(s => !s.Installed) || toolsOnly.Dependencies.All(d => d.State == SkillRequirementState.Passed) ||
+                repairedTools.Skills.Any(s => !s.AlreadyInstalled) || repairedTools.ToolErrors?.Count != 0 ||
+                fake.Calls.Count - toolsBefore != 1 || transport.Requests != downloadsBefore)
+                throw new Exception("An installed pack could not prepare missing shared tools without redownloading skills.");
+            fake.Ready.Remove(ToolRegistry.Find("node")!.Package.Id); fake.FailNode = true;
+            var installedButMissingTool = await controller.PreviewPackAsync("test-pack", project, default, fake);
+            var toolFailure = await controller.InstallPackAsync(installedButMissingTool, null, default, fake);
+            if (toolFailure.ToolErrors?.Count != 1 || toolFailure.Skills.Any(s => !s.AlreadyInstalled) || controller.Status == "Pack installed")
+                throw new Exception("An installed file inventory hid failed tool preparation.");
+            fake.FailNode = false;
+            var toolRecovery = await controller.InstallPackAsync(installedButMissingTool, null, default, fake);
+            if (toolRecovery.ToolErrors?.Count != 0 || toolRecovery.Skills.Any(s => !s.AlreadyInstalled))
+                throw new Exception("Tool-only retry did not retain installed skill copies.");
             foreach (var record in await store.ReadAsync(default))
                 if (record.SkillId != entries[0].Id) await store.RemoveAsync(record, default);
             var projectPreview = await controller.PreviewPackAsync("test-pack", project, default, fake);
@@ -132,7 +152,8 @@ internal static partial class Program
             var failing = new PackDependenciesFake { FailNode = true };
             var failurePlan = await controller.PreviewPackAsync("test-pack", failureProject, default, failing);
             var failure = await controller.InstallPackAsync(failurePlan, null, default, failing);
-            if (!failure.Skills[0].Success || failure.Skills[1].Success || !failure.Skills[2].Success) throw new Exception("Dependency failure did not isolate affected skills.");
+            if (failure.Skills.Any(s => !s.Success) || failure.ToolErrors?.Count != 1)
+                throw new Exception("Missing runtime must remain visible without blocking verified skill files.");
             var filesOnlyProject = Directory.CreateDirectory(Path.Combine(root, "files-only")).FullName;
             var filesOnly = await controller.PreviewPackAsync("test-pack", filesOnlyProject, default, failing, filesOnly: true);
             var beforeCalls = failing.Calls.Count;
@@ -153,6 +174,20 @@ internal static partial class Program
             var stale = cancelPlan with { CatalogId = "stale" };
             try { await controller.InstallPackAsync(stale, null, default, paused); throw new Exception("Stale pack preview accepted."); }
             catch (InvalidOperationException) { }
+            var manualSkill = PackSample(original.Skills[0], "manual-runtimes", bytes,
+                "system-tool/godot", "system-tool/blender", "system-tool/libreoffice");
+            var manualPack = JsonSerializer.SerializeToElement(new { id = "manual-pack", name = "Manual runtimes", skills = new[] { manualSkill.Id } });
+            using var manualController = new SkillLibraryController(cache, new SkillInstallService(transport,
+                Path.Combine(root, "manual-data"), Path.Combine(root, "manual-home")));
+            typeof(SkillLibraryController).GetProperty("Catalog", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(manualController,
+                new SkillCatalog(original.Bundle, original.Snapshot, [manualSkill], original.Categories, [manualPack], original.Sources));
+            var manualDependencies = new PackDependenciesFake();
+            var manualPlan = await manualController.PreviewPackAsync("manual-pack", null, default, manualDependencies);
+            var manualResult = await manualController.InstallPackAsync(manualPlan, null, default, manualDependencies);
+            if (manualResult.Skills.Any(s => !s.Success) || manualDependencies.Calls.Count != 0 || manualResult.ToolErrors?.Count != 3 ||
+                manualPlan.Dependencies.Any(d => SkillPackDependencies.CanInstall(d, null)))
+                throw new Exception("Full application requirements blocked skill files or initiated installation.");
+            Console.WriteLine("PASS missing Godot/Blender/LibreOffice: verified skill files install, three unmet runtimes remain visible, no application install calls");
             Console.WriteLine("PASS pack preview, existing/older installations, one download per skill, shared tools, prerequisite order, scope isolation, partial failure, cancellation and mutation exclusion");
         }
         finally { Directory.Delete(root, true); }

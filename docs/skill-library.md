@@ -21,8 +21,59 @@ repository/name options. Unknown values sort last and ties use names and stable 
 `addedAt` and `updatedAt` are catalog dates; repository push dates are never used as
 skill revision dates. Catalog updated does not claim that skill content changed.
 
-Discover and Packs initially use **Most forks** (descending, unknown last), and
-Reset filters restores that default. Other sort choices remain available.
+Discover initially uses **Most forks** (descending, unknown last). Packs initially
+use the catalog's recommended `order`, so the featured C++ production pack is
+first in the current feed. Explicit user sorting takes precedence and survives
+navigation and refresh. Reset filters restores these defaults. Godot packs remain
+separate catalog entries.
+
+## Updated catalog channel
+
+Updated builds use the configured `catalog-v2` channel. They resolve
+`https://api.github.com/repos/mirbehnam/RtlTerminal-Skills/commits/catalog-v2`
+once per refresh (SHA media type bounds the response without downloading commit
+patches). Snapshot and all distribution files then come from that exact immutable
+commit under raw.githubusercontent.com. A conditional unchanged-ref response
+reuses the existing commit and verified bytes. The branch feed is
+`https://raw.githubusercontent.com/mirbehnam/RtlTerminal-Skills/catalog-v2/snapshot.json`.
+
+Only the configured channel's branch locator is accepted. Repository and path
+allowlists, embedded schema validation, per-file and aggregate hashes remain
+required. The legacy `main` feed and its 0.7.0 distribution are unchanged.
+The legacy cache stays in `Cache/AI/Skills`; updated builds use
+`Cache/AI/Skills/channels/catalog-v2` under `%LOCALAPPDATA%/RtlTerminal`.
+Channel identity is also checked inside each persisted bundle, including backups.
+ETag and Last-Modified validators never cross channel directories. Invalid refreshes
+preserve the last known good data. Managed installations remain outside both caches.
+
+Manifest inventories accept at most 4,000 entries. The reviewed
+`petergpt/cpp-3d-styles/code-to-video-cpp` source has a tighter 60,000,000-byte
+total and 3,000,000-byte per-file limit, checked before installation. Other skills
+and snapshot transport limits retain their existing bounds. All paths, bytes,
+license, ownership and security checks still apply. The source is downloaded once
+per installation batch and copied into validated destinations.
+
+C++ recipes require Python 3, C++20 clang++, Bash and FFmpeg/FFprobe. Git is useful
+for manual source acquisition. Clang and Bash have manual-only registry entries;
+Windows Bash detection reuses the Git Bash locator rather than starting WSL.
+Compiler detection does not certify C++20 recipe builds. g++ and Visual Studio
+builds are unverified. Metadata is never executed. Tools are not installed just
+because the feed is opened. Dependency installation remains an explicit reviewed
+user action. Upstream independent cloud picture/sound review is outside local
+mode and stays unverified when that reviewer is unavailable. File verification
+does not constitute whole-film or runtime verification.
+
+Large C++ source acquisition uses a reviewed, fixed-repository GitHub codeload
+policy with the shared streaming artifact cache. The exact commit and every
+selected file's size/hash remain mandatory. The archive is capped at 60,000,000
+bytes and 10,000 entries. Other skill and catalog transports retain their
+policies. No archive-supplied paths or scripts are executed.
+
+Pack previews keep runtime dependencies visible even when skill files are already
+installed. **Recheck** and installation perform fresh checks as needed. Failed
+tool preparation can be retried without redownloading successful copies. Missing
+FFprobe in a partial distribution can use Doctor's verified shared-package repair.
+Unsupported providers remain manual with an explicit reason.
 
 ## Cached installed-pack badges and hourly refresh
 
@@ -169,16 +220,10 @@ releases its UI, localization subscriptions and service lease.
   by default. Choose Current Project for a project install. Select Install once
   to start the batch. Verified Global skills are skipped in project installs.
 
-On Windows, HyperFrames browser setup can use an installed Google Chrome for
-screenshot capture when the pinned headless shell is missing. Setup saves
-`HYPERFRAMES_BROWSER_PATH` for the current user. If a broken FFprobe shadows a
-verified copy, setup can also set `HYPERFRAMES_FFPROBE_PATH`. Existing overrides
-are preserved. Reopen RTL Terminal to pick up the settings for new sessions.
-The pinned headless shell remains necessary for BeginFrame capture. The built-in
-downloader fetches it from Chrome for Testing and checks the extracted files
-against the digest published in HyperFrames source. An explicit browser version
-constraint cannot be satisfied by a different version of installed Chrome.
-See the [HyperFrames browser and encoding diagnostics](https://github.com/heygen-com/hyperframes/blob/main/skills/hyperframes-cli/references/doctor-browser.md).
+Chromium/browser downloads are user-managed under the helper-only policy. Existing
+browser detection and version constraints remain supported. Skill/pack installation
+does not download a browser, set browser overrides or install engines, suites or
+models. Prepare the browser manually using the official tool documentation.
 
 On Windows x64, repairing a broken FFmpeg or FFprobe downloads the complete
 FFmpeg distribution and verifies the published SHA-256. The two tools are
@@ -186,13 +231,28 @@ installed and checked together. Existing files are preserved if the original
 installation is broken.
 - Installed: independent records for each managed skill/agent/environment/scope,
   paths, revision and installation time; user-confirmed, ownership-checked removal.
-- Updates: identity/revision/content comparison. A different commit is **Revision
-  changed — review required**, not proof of a newer ordered version. Open Details
-  to review it; automatic or in-place updates are not implemented.
+- Updates: once an hour while the library is open, Skill Library checks the
+  validated catalog and verifies managed destinations. Offline checks use the
+  last validated catalog, with check time and stale status shown in the tab.
+  Select destinations or use **Update all eligible**, then review revisions, file
+  changes, license, local profile, dependencies, agents and scopes before confirming.
+  A changed commit with the same tree is a metadata-only update. Source migrations,
+  inactive or unreviewed entries, and local edits require separate review.
 - Sources: actual source definitions and health/capability information. Only the
   native provider is active. External sources remain reference-only or unavailable;
   there are no functioning toggles for unimplemented adapters. Add Custom Source
   is explicitly disabled with an explanation.
+
+Skill updates use immutable source pins from `catalog-v2`. Each physical
+destination commits independently under the inventory lock, including all agent
+associations sharing that directory. A journal records the verified staging tree
+and previous revision before publication. On reopening Skill Library, an
+interrupted update uses the inventory to determine whether to restore the old
+tree or finish cleanup. Trees with edits or ambiguous ownership require review.
+Use **Roll back skill** to restore the last verified revision. Backups are kept
+outside the agent discovery root. Close affected sessions before confirming and
+start fresh sessions to load the updated skills. Tool installation remains a
+separate action.
 
 The workflow is localized in English, Persian and Arabic with live locale changes.
 Skill and publisher names/descriptions remain the upstream originals. Technical
@@ -300,9 +360,22 @@ are reused across the entire batch. No symlink or junction is created.
 Required/optional tools still use the same reviewed registry, shared detector and
 installation providers as Doctor, with explicit confirmation and real terminal output.
 The dialog is modeless so an interactive package-manager terminal remains usable.
-Missing or unverified requirements block deployment by default. For standard
-deployment of a profiled skill, users can explicitly accept unresolved manual
-requirements in the preview. Failed selected installations still stop deployment.
+Missing or unverified runtimes do not block copying verified skill files. The
+preview and result retain unmet requirements. Only positively allowlisted helper
+packages can be selected for installation; full applications such as Godot,
+Blender and LibreOffice show detection/version information and official manual
+installation links. A failed helper does not block independent skill files or
+indicate runtime readiness. Cancel still stops the operation. Skills are never
+automatically executed. Managed local execution remains unavailable where its
+security/runtime requirements cannot be enforced; external agents executing
+upstream commands are outside this boundary.
+
+Preview ownership checks do not rehash every installed file. Full manifest/hash
+checks remain mandatory before accepting installed copies and before removal.
+Requirement previews reuse shared detection caches, use at most three concurrent
+checks and a ten-second budget. Timeout is Unknown, never Not Installed.
+Progress shows the stage, skill/tool, download size/speed when known, current
+file/count during verification and elapsed time below the progress bar.
 
 Installed groups by stable skill ID plus source identity, presenting one card across
 agents, revisions, scopes and projects. Existing records are read without a destructive
@@ -467,3 +540,13 @@ empty temporary inventory; no fake managed installation was inserted for a photo
 ![Packs](assets/skill-library/packs-dark.png)
 ![Sources](assets/skill-library/sources-dark.png)
 ![Installed](assets/skill-library/installed-dark.png)
+
+## Fast Updates preview
+
+Opening Updates uses a metadata preview against the shared validated catalogue; it does not query individual upstream repositories or hash installed skill files. Disk state remains Unverified until an explicit inspection or update. Update application still fully verifies the selected destination and backup before publishing and rejects modified/extra files. Each eligible item has its own Update available action and displays the catalogue updatedAt date; selection and batch actions remain available. Version/content hashes determine changes, not the local installation timestamp.
+
+Validation: Debug build succeeded without warnings; update transaction/recovery/rollback tests and English/Persian/Arabic WPF previews passed. The regression verifies that edited local bytes do not slow/block metadata classification yet cannot be overwritten when the selected update is applied.
+
+### Returning to Updates after applying
+
+Current revisions are grouped in a collapsed Up-to-date installations section, rather than appearing alongside pending changes. Returning from Installed or Discover rereads persisted inventory and recalculates eligibility. Concurrent checks coalesce and retry against the latest inventory/catalog instead of silently dropping the final refresh. A WPF regression confirms an update, navigates away and back twice, checks that no update action returns and verifies the persisted revision; the Arabic flow exercises Update all, while English/Persian exercise individual/selected preview actions. Failed updates remain pending with their operation outcome visible; confirmation is required before applying.

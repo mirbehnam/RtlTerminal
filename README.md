@@ -142,6 +142,18 @@ RTL Terminal is free under [GPL-3.0-only](LICENSE). It requires no subscription.
 
 A green check verifies installed files. [Free and Hybrid profiles](docs/free-local-mode.md) describe reviewed capabilities. RTL Terminal cannot isolate commands that an agent runs directly or guarantee offline or cost-free execution.
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+- **Committers and reviewers:** [Behnam Tajadini (`@mirbehnam`)](https://github.com/mirbehnam)
+- **Approvers:** [Behnam Tajadini (`@mirbehnam`)](https://github.com/mirbehnam)
+- **Build and approval process:** Signed releases are built from public source code on GitHub Actions, and every signing request requires manual approval. External pull requests are reviewed before merging.
+- **Privacy policy:** See the [RTL Terminal Privacy Policy](https://mirbehnam.github.io/RtlTerminal/privacy.html) (source: [PRIVACY.md](PRIVACY.md)) for details on local storage, update checks, optional downloads, and third-party tools and AI agents.
+- **Security policy:** See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
+
+See also the [web version of this code signing policy](https://mirbehnam.github.io/RtlTerminal/code-signing.html).
+
 ## Support independent development
 
 If RTL Terminal saves you setup time or makes it easier to work in your language, you can help me spend more time on bug fixes, performance, documentation and new features. Support is entirely optional.

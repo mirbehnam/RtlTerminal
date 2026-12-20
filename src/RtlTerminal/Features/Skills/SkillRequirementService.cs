@@ -7,18 +7,24 @@ using RtlTerminal.Tools;
 namespace RtlTerminal.Skills;
 
 internal enum SkillRequirementState { Passed, Missing, Outdated, Unknown }
-internal sealed record SkillRequirementResult(string Id, string Name, bool Optional, SkillRequirementState State, string Detail);
+internal sealed record SkillRequirementResult(string Id, string Name, bool Optional, SkillRequirementState State, string Detail, bool Repairable = false);
 
 // Fixed reviewed ID mappings only. Catalog text is never used as a command.
 internal sealed class SkillRequirementService
 {
     private readonly Func<string, bool, string?, CancellationToken, Task<DoctorToolProbeResult>> probe;
+    private readonly Func<string, bool, string?, CancellationToken, Task<DoctorToolProbeResult>> recheck;
     private readonly ScopedPackageInstaller packages;
-    internal SkillRequirementService(DoctorToolProbe? probe = null, Func<string, bool, string?, CancellationToken, Task<DoctorToolProbeResult>>? testProbe = null)
+    private readonly TimeSpan checkDeadline;
+    internal SkillRequirementService(DoctorToolProbe? probe = null, Func<string, bool, string?, CancellationToken, Task<DoctorToolProbeResult>>? testProbe = null,
+        Func<string, bool, string?, CancellationToken, Task<DoctorToolProbeResult>>? testRecheck = null, TimeSpan? checkDeadline = null)
     {
         var toolProbe = probe ?? new();
         this.probe = testProbe ?? ((tool, run, minimum, ct) => toolProbe.ProbeAsync(tool, "Windows", run, minimum, ct));
+        recheck = testRecheck ?? testProbe ?? ((tool, run, minimum, ct) => toolProbe.ProbeAsync(tool, "Windows", run, minimum, ct, force: true));
         packages = new(this.probe);
+        this.checkDeadline = checkDeadline ?? TimeSpan.FromSeconds(10);
+        if (this.checkDeadline <= TimeSpan.Zero || this.checkDeadline > TimeSpan.FromSeconds(10)) throw new ArgumentOutOfRangeException(nameof(checkDeadline));
     }
     internal async Task<string> ContextFingerprintAsync(SkillEntry entry, string? project, CancellationToken ct)
     {
@@ -61,23 +67,31 @@ internal sealed class SkillRequirementService
         }
         return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(identity.ToString())));
     }
-    internal async Task<SkillRequirementResult[]> CheckAsync(SkillEntry entry, string? project, CancellationToken ct)
+    internal async Task<SkillRequirementResult[]> CheckAsync(SkillEntry entry, string? project, CancellationToken ct, bool force = false)
     {
-        var result = new List<SkillRequirementResult>();
+        var probe = force ? recheck : this.probe;
         var deps = SkillLocalProfile.Requirements(entry);
-        foreach (var kind in new[] { "required", "optional" }) foreach (var dep in deps.Array(kind))
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        budget.CancelAfter(checkDeadline);
+        using var slots = new SemaphoreSlim(3);
+        return await Task.WhenAll(new[] { "required", "optional" }.SelectMany(kind => deps.Array(kind).Select(dep => CheckOneAsync(kind, dep)))).ConfigureAwait(false);
+        async Task<SkillRequirementResult> CheckOneAsync(string kind, JsonElement dep)
         {
             ct.ThrowIfCancellationRequested();
             var id = dep.Text("id"); var name = dep.Text("name"); var constraint = dep.Text("versionConstraint");
-            SkillRequirementState state; string detail;
+            SkillRequirementState state; string detail; var repairable = false;
             try
             {
+                await slots.WaitAsync(budget.Token).ConfigureAwait(false);
+                try
+                {
+
                 if (entry.LocalProfile is not null && id.StartsWith("cli/", StringComparison.Ordinal))
                 {
                     var cli = ToolRegistry.ForDependency(id);
                     var release = ReviewedCli.Match(cli?.Id ?? "", entry.Revision, entry.LocalProfile.Tools[id]);
-                    var found = cli is null ? null : await probe(cli.Executables[0], false, null, ct).ConfigureAwait(false);
-                    var version = release is null ? null : await release.InstalledVersionAsync(found?.Path, ct).ConfigureAwait(false);
+                    var found = cli is null ? null : await probe(cli.Executables[0], false, null, budget.Token).ConfigureAwait(false);
+                    var version = release is null ? null : await release.InstalledVersionAsync(found?.Path, budget.Token).ConfigureAwait(false);
                     state = release is null || found is null || found.AccessDenied || found.TimedOut || found.Error is not null
                         ? SkillRequirementState.Unknown : !found.Found ? SkillRequirementState.Missing :
                         version is null ? SkillRequirementState.Unknown : CheckVersion(version, constraint);
@@ -87,7 +101,9 @@ internal sealed class SkillRequirementService
                 {
                     var tool = definition.Executables[0];
                     var minimum = Minimum(constraint);
-                    var found = await probe(tool, true, minimum, ct).ConfigureAwait(false);
+                    var found = await probe(tool, true, minimum, budget.Token).ConfigureAwait(false);
+                    repairable = found.Found && !found.Runnable && !found.AccessDenied && !found.TimedOut &&
+                        (found.Error == DoctorToolProbe.MissingDllError || found.Error?.StartsWith("Exited with code ", StringComparison.Ordinal) == true);
                     state = found.AccessDenied || found.TimedOut || found.Error is not null && !found.Found || found.Found && !found.Runnable ? SkillRequirementState.Unknown : !found.Found ? SkillRequirementState.Missing :
                         found.MeetsMinimumVersion == false ? SkillRequirementState.Outdated : constraint != "" && (minimum is null || found.MeetsMinimumVersion is null) ? SkillRequirementState.Unknown : SkillRequirementState.Passed;
                     detail = found.Error ?? found.Version ?? (found.Found ? "Found locally" : "Not installed");
@@ -97,18 +113,20 @@ internal sealed class SkillRequirementService
                 else if (ToolRegistry.Manual(id) is not null)
                 {
                     var request = new ScopedPackageRequest(id, constraint, project, SkillBrowserRequest.Consumer(entry));
-                    var observed = await packages.CheckAsync(request, ct).ConfigureAwait(false);
+                    var observed = await packages.CheckAsync(request, budget.Token).ConfigureAwait(false);
                     state = observed.Installed ? SkillRequirementState.Passed : observed.Missing ? SkillRequirementState.Missing :
                         observed.Version is not null ? SkillRequirementState.Outdated : SkillRequirementState.Unknown;
                     detail = observed.Detail;
                 }
                 else { state = SkillRequirementState.Unknown; detail = "Requires manual verification"; }
+                }
+                finally { slots.Release(); }
             }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { state = SkillRequirementState.Unknown; detail = "Check timed out. Skill files can still be installed."; }
             catch (OperationCanceledException) { throw; }
             catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Skill requirement {0}: {1}", id, ex.GetType().Name); state = SkillRequirementState.Unknown; detail = "Could not verify this requirement"; }
-            result.Add(new(id, name, kind == "optional", state, detail));
+            return new(id, name, kind == "optional", state, detail, repairable);
         }
-        return result.ToArray();
     }
     internal static string? Minimum(string constraint) => Regex.Match(constraint, @"^>=\s*(\d+(?:\.\d+){1,3})$", RegexOptions.CultureInvariant).Groups[1] is { Success: true } match ? match.Value : null;
     internal static SkillRequirementState CheckVersion(string value, string constraint)

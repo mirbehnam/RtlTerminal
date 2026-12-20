@@ -17,7 +17,7 @@ internal class SkillPackDependencies
     internal static PackDependency[] Collect(IEnumerable<PackSkill> skills, string? project = null)
     {
         var requests = new List<PackDependency>();
-        foreach (var item in skills.Where(s => !s.Installed && s.Error is null && s.Targets.Any(t => t.Existing is null && t.Error is null)))
+        foreach (var item in skills.Where(s => s.Error is null && s.Targets.Any(t => t.Error is null)))
         {
             foreach (var dep in SkillLocalProfile.Requirements(item.Entry).Array("required"))
                 Add(dep.Text("id"), dep.Text("versionConstraint"), dep.Text("name"), item.Entry);
@@ -54,6 +54,9 @@ internal class SkillPackDependencies
     private static int Order(string id) => id is "runtime/node" or "runtime/python" ? 0 :
         id == "runtime/pnpm" ? 1 : id.StartsWith("cli/", StringComparison.Ordinal) ? 2 : id == "system-tool/chromium" ? 4 : 3;
 
+    internal virtual Task<PackDependency> RecheckAsync(PackDependency dependency, string? project, CancellationToken ct) =>
+        CheckAsync(dependency with { ForceCheck = true }, project, ct);
+
     internal virtual async Task<PackDependency> CheckAsync(PackDependency dependency, string? project, CancellationToken ct)
     {
         if (dependency.Detail == "Conflicting dependency versions") return dependency;
@@ -72,8 +75,8 @@ internal class SkillPackDependencies
                     !probe.Result.Found && !probe.Result.AccessDenied && !probe.Result.TimedOut && probe.Result.Error is null ? SkillRequirementState.Missing : SkillRequirementState.Unknown,
                     Detail = version ?? (probe.Result.Found ? "Installed version requires review" : "Not installed") };
             }
-            var result = (await requirements.CheckAsync(new(data), project, ct).ConfigureAwait(false)).Single();
-            return dependency with { State = result.State, Detail = result.Detail };
+            var result = (await requirements.CheckAsync(new(data), project, ct, dependency.ForceCheck).ConfigureAwait(false)).Single();
+            return dependency with { State = result.State, Detail = result.Detail, Repairable = result.Repairable };
         }
         var observed = await packages.CheckAsync(dependency.Request(project), ct).ConfigureAwait(false);
         return dependency with { State = observed.Installed ? SkillRequirementState.Passed : observed.Missing ?
@@ -81,6 +84,7 @@ internal class SkillPackDependencies
     }
 
     internal static bool CanInstall(PackDependency dependency, string? project) =>
+        (dependency.Tool is { } reviewed ? ToolInstallationPolicy.IsHelper(reviewed) : ToolInstallationPolicy.IsHelperPackage(dependency.Id)) &&
         (NeedsFfmpegRepair(dependency) || dependency.State == SkillRequirementState.Missing || dependency.State == SkillRequirementState.Outdated &&
             dependency.Id == "runtime/node" && SkillRequirementService.Minimum(dependency.Constraint) is not null) &&
         dependency.Detail != "Conflicting dependency versions" && (dependency.Release is not null ||
@@ -89,10 +93,14 @@ internal class SkillPackDependencies
 
     private static bool NeedsFfmpegRepair(PackDependency dependency) =>
         dependency.Tool is { CanInstallOnWindows: true, Package.Id: "ffmpeg-distribution" } &&
-        dependency.Detail == RtlTerminal.AI.DoctorToolProbe.MissingDllError;
+        (dependency.Repairable || dependency.Detail == RtlTerminal.AI.DoctorToolProbe.MissingDllError);
 
     internal static string Describe(PackDependency dependency, string? project)
     {
+        if (dependency.Tool is { } manualTool && !ToolInstallationPolicy.IsHelper(manualTool))
+            return UiText.Get("Install manually") + " · " + manualTool.Website;
+        if (dependency.Tool is null && !ToolInstallationPolicy.IsHelperPackage(dependency.Id))
+            return UiText.Get("Install manually") + " · " + ToolRegistry.Manual(dependency.Id)?.Documentation;
         if (dependency.Release is { } cli) return "npm " + string.Join(" ", cli.Arguments);
         if (dependency.Tool is { } tool)
             return tool.Package.Method switch
@@ -116,6 +124,8 @@ internal class SkillPackDependencies
     internal virtual async Task<bool> InstallAsync(PackDependency dependency, string? project, TerminalCommandHost host,
         IProgress<ToolOperationProgress>? progress, CancellationToken ct)
     {
+        if (dependency.Tool is { } reviewed) ToolInstallationPolicy.RequireHelper(reviewed);
+        else if (!ToolInstallationPolicy.IsHelperPackage(dependency.Id)) throw new NotSupportedException("Install manually");
         var current = await CheckAsync(dependency, project, ct).ConfigureAwait(false);
         if (current.State == SkillRequirementState.Passed) return true;
         if (!CanInstall(current, project)) return false;
@@ -126,7 +136,7 @@ internal class SkillPackDependencies
                 minimumVersion: current.Id == "runtime/node" ? SkillRequirementService.Minimum(current.Constraint) : null).ConfigureAwait(false);
             var result = await tools.InstallAsync(plan, host, progress, ct).ConfigureAwait(false);
             if (result.Cancelled) throw new OperationCanceledException(ct);
-            if (!result.Verified) return false;
+            if (!result.Verified) throw new IOException(result.Message);
         }
         else
         {

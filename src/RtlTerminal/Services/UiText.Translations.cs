@@ -280,6 +280,8 @@ Size|اندازه|الحجم
 Bold|ضخیم|عريض
 Italic|ایتالیک|مائل
 History lines|تعداد سطرهای سابقه|عدد أسطر السجل
+Fonts|فونت‌ها|الخطوط
+Enter 0 to 50,000 lines. 0 disables scrollback.|عددی از ۰ تا ۵۰٬۰۰۰ وارد کنید. ۰ نگهداری سابقه را غیرفعال می‌کند.|أدخل عدداً من ٠ إلى ٥٠٬٠٠٠. القيمة ٠ تعطّل سجل التمرير.
 Maximum number of previous terminal lines kept in memory|حداکثر سطرهای قبلی نگه‌داری‌شده در حافظه|الحد الأقصى لأسطر الطرفية السابقة في الذاكرة
 Larger history uses more memory and may make scrolling slower.|سابقهٔ بزرگ‌تر حافظهٔ بیشتری مصرف می‌کند و ممکن است اسکرول را کند کند.|السجل الأكبر يستهلك ذاكرة أكثر وقد يبطئ التمرير.
 HTML preview range|محدودهٔ پیش‌نمایش HTML|نطاق معاينة HTML

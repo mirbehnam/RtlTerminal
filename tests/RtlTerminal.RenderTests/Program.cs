@@ -43,7 +43,7 @@ internal static partial class Program
             CheckLivePaneSessions(); return;
         }
         if (Environment.GetCommandLineArgs().Contains("--ai-agents-tests")) { CheckAiUi(); CheckAiAutoUpdates(); CheckAiCommandHost(); CheckAiCore().GetAwaiter().GetResult(); return; }
-        if (Environment.GetCommandLineArgs().Contains("--ai-doctor-tests")) { CheckDoctorUi(); CheckAgentFailureFeedback(); CheckDoctorWindowMovement(); CheckDoctorDependencyLogic().GetAwaiter().GetResult(); CheckDoctorFaultIsolationAndCache().GetAwaiter().GetResult(); CheckDoctorNetworkConfigPrivacy().GetAwaiter().GetResult(); CheckDoctorRemediationAndConPty(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--ai-doctor-tests")) { CheckDoctorUi(); CheckAgentFailureFeedback(); CheckDoctorWindowMovement(); CheckDoctorDependencyLogic().GetAwaiter().GetResult(); CheckDoctorFaultIsolationAndCache().GetAwaiter().GetResult(); CheckDoctorNetworkConfigPrivacy().GetAwaiter().GetResult(); CheckDoctorPathCompletion().GetAwaiter().GetResult(); CheckDoctorRemediationAndConPty(); return; }
         if (Environment.GetCommandLineArgs().Contains("--ai-launch-tests")) { CheckAgentLaunchUi(); if (ShellProfiles.IsPowerShell7Available) CheckAgentLaunchUi("PowerShell7"); CheckAgentLaunchCore().GetAwaiter().GetResult(); return; }
         if (Environment.GetCommandLineArgs().Contains("--ai-shell-benchmark")) { BenchmarkShellLaunch().GetAwaiter().GetResult(); return; }
         if (Environment.GetCommandLineArgs().Contains("--shell-profile-tests")) { if (Application.Current is null) _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; AppTheme.Apply(AppThemeKind.Dark); CheckWslProfiles(); CheckShellProfiles(); return; }
@@ -95,6 +95,9 @@ internal static partial class Program
         if (Environment.GetCommandLineArgs().Contains("--quick-input-tests")) { CheckQuickInput(); return; }
         if (Environment.GetCommandLineArgs().Contains("--quick-input-cli-probe")) { ProbeQuickInputClis().GetAwaiter().GetResult(); return; }
         if (Environment.GetCommandLineArgs().Contains("--optional-font-tests")) { CheckOptionalFonts(Environment.GetCommandLineArgs().Contains("--live")); return; }
+        if (Environment.GetCommandLineArgs().Contains("--terminal-settings-tests")) { CheckTerminalSettings(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--terminal-rendering-regression-tests")) { CheckTerminalRenderingRegressions(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--voice-service-tests")) { CheckVoiceInput().GetAwaiter().GetResult(); return; }
         if (Environment.GetCommandLineArgs().Contains("--performance-tests")) { CheckPerformanceLogging(); return; }
         if (Environment.GetCommandLineArgs().Contains("--tab-overflow-tests")) { CheckTabOverflow(); return; }
         if (Environment.GetCommandLineArgs().Contains("--window-close-tests")) { CheckWindowCloseConfirmation(); return; }
@@ -130,7 +133,19 @@ internal static partial class Program
         }
         if (Environment.GetCommandLineArgs().Contains("--conpty-child")) { ConPtyPersianProbe.Child(); return; }
         if (Environment.GetCommandLineArgs().Contains("--conpty-persian")) { ConPtyPersianProbe.Run(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--cpp-tools-live")) { InspectCppToolsLive().GetAwaiter().GetResult(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--cpp-tool-tests")) { CheckCppToolDetection().GetAwaiter().GetResult(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--skill-pack-ui-tests")) { CheckSkillLibraryUi(SkillFixture()); return; }
+        if (Environment.GetCommandLineArgs().Contains("--skill-pack-tests")) { CheckSkillPacks(RtlTerminal.Skills.SkillIntegrity.Validate(SkillFixture())).GetAwaiter().GetResult(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--helper-policy-tests")) { CheckHelperInstallationPolicy().GetAwaiter().GetResult(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--doctor-path-tests")) { CheckDoctorPathCompletion().GetAwaiter().GetResult(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--codex-repair-paste-tests")) { CheckCodexRepairAndPaste().GetAwaiter().GetResult(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--codex-paste-live")) { CheckCodexPasteLive().GetAwaiter().GetResult(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--skill-archive-tests")) { CheckSkillArchiveAndMediaRecovery().GetAwaiter().GetResult(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--skill-channel-tests")) { CheckSkillChannels().GetAwaiter().GetResult(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--skill-update-tests")) { CheckSkillUpdates().GetAwaiter().GetResult(); return; }
         if (Environment.GetCommandLineArgs().Contains("--skill-library-tests")) { CheckSkillLibrary().GetAwaiter().GetResult(); return; }
+        if (Environment.GetCommandLineArgs().Contains("--install-cpp-production")) { InstallPackInUi("cpp-video-animation-production", globalScope: true, userInstallation: true); return; }
         if (Environment.GetCommandLineArgs().Contains("--install-video-creator")) { InstallPackInUi("video-creator"); return; }
         if (Environment.GetCommandLineArgs().Contains("--install-image-graphics"))
         {
@@ -145,6 +160,7 @@ internal static partial class Program
             InstallPackInUi("document-processing", Environment.GetCommandLineArgs().Contains("--global"));
             return;
         }
+        if (Environment.GetCommandLineArgs().Contains("--cpp-pack-live")) { InspectCppPackLive().GetAwaiter().GetResult(); return; }
         if (Environment.GetCommandLineArgs().Contains("--skill-catalog-live")) { CheckLiveSkillCatalog().GetAwaiter().GetResult(); return; }
         if (Environment.GetCommandLineArgs().Contains("--skill-install-user")) { InstallUserSampleSkill().GetAwaiter().GetResult(); return; }
         UiText.Select(UiLanguage.English, persist: false);

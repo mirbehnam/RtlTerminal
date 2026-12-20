@@ -94,12 +94,11 @@ internal static partial class Program
                 ScopedPackageInstaller.Supports(new("system-tool/chromium", "=159.0.0.0", null, "hyperframes")) ||
                 ScopedPackageInstaller.Supports(new("system-tool/chromium", "=158.0.8127.107", null, "python-playwright")))
                 throw new Exception("Browser version constraints were ignored.");
-            var playwright = await provider.PlansAsync(new("system-tool/chromium", "", project, "python-playwright"), default);
-            if (!playwright.Single().Arguments.SequenceEqual(new[] { "-I", "-m", "playwright", "install", "chromium" }))
-                throw new Exception("Python browser provider command changed.");
+            try { await provider.PlansAsync(new("system-tool/chromium", "", project, "python-playwright"), default); throw new Exception("Browser application unexpectedly offered installation."); }
+            catch (NotSupportedException) { }
             if (ScopedPackageInstaller.Supports(new("system-tool/chromium", "", null, "unreviewed")))
                 throw new Exception("Unreviewed browser consumer accepted.");
-            Console.WriteLine("PASS reviewed scoped package providers, venv creation, exact versions, pnpm, global scope, binary-only pip, independent verification, invalidation and browser acquisition plans (controlled hosts)");
+            Console.WriteLine("PASS reviewed scoped package providers, venv creation, exact versions, pnpm, global scope, binary-only pip, independent verification, invalidation and manual browser-installation policy (controlled hosts)");
         }
         finally { Directory.Delete(root, true); }
     }

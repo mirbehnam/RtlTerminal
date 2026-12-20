@@ -1,13 +1,14 @@
 # Voice input — TinyASR models
 
-RTL Terminal ships a small native TinyASR engine and lets you download every
-TinyASR model from inside the app.
+RTL Terminal ships a small native TinyASR engine. Speech models are available
+for on-demand download from Voice Input.
 
 ## Models, order and flags
 
-- Source: [mirbehnam/tinyasr](https://github.com/mirbehnam/tinyasr) (a
-  GPL-3.0-or-later TinyASR fork), pinned to commit
-  `d3834d1ef2eaee087522bed93b2a01e93cf98518`.
+- Unchanged assets use [the TinyASR fork at `fcb04d3`](https://github.com/mirbehnam/tinyasr/tree/fcb04d3b46fde69a6f73461a75567f94d613f0f9/models).
+  The new models, revised Kazakh/Kyrgyz and updated TinyLID use
+  [TelegramMessenger/TinyASR at `444b8ff`](https://huggingface.co/TelegramMessenger/TinyASR/tree/444b8ff30da9237f4b0e9532bf483d158dde40cb/models)
+  and its published LFS sizes and SHA-256 checksums.
 - Every model is downloaded on demand, checked against its published size and
   SHA-256, and stored in `%LOCALAPPDATA%\RtlTerminal\Voice\<model>`.
 - The list is ordered **Persian → Arabic → English → the rest**, and each card
@@ -19,6 +20,7 @@ TinyASR model from inside the app.
 | Model | Languages | Size (MiB) |
 | --- | --- | ---: |
 | `en-fa` | Persian, English | 28.7 |
+| `fa` | Persian | 34.2 |
 | `ar` | Arabic (standard + 11 dialects) | 29.8 |
 | `en-ru-uk` | English, Russian, Ukrainian | 31.9 |
 | `en-es-it-pt` | English, Spanish, Italian, Portuguese | 30.7 |
@@ -39,6 +41,22 @@ TinyASR model from inside the app.
 | `my` | Burmese | 34.2 |
 | `uz` | Uzbek (Latin, Mixed, Cyrillic) | 32.6 |
 | `id-ms` | Indonesian, Malay | 29.9 |
+| `am` | Amharic | 35.0 |
+| `be` | Belarusian | 35.1 |
+| `bn` | Bengali | 34.2 |
+| `el` | Greek | 34.2 |
+| `gu-bn-pa-si-or-as` | Gujarati, Bengali, Punjabi, Sinhala, Odia, Assamese | 36.5 |
+| `hu-fi-et` | Hungarian, Finnish, Estonian | 36.0 |
+| `ka-hy` | Georgian, Armenian | 35.1 |
+| `ku` | Kurdish (Kurmanji and Sorani) | 35.1 |
+| `lt-lv` | Lithuanian, Latvian | 35.1 |
+| `mn` | Mongolian | 35.0 |
+| `ro-sq` | Romanian, Albanian | 35.1 |
+| `ta-te-kn-ml` | Tamil, Telugu, Kannada, Malayalam | 37.0 |
+| `tg` | Tajik | 35.0 |
+| `tk` | Turkmen | 35.1 |
+| `tt-ba` | Tatar, Bashkir | 36.0 |
+| `yue` | Cantonese | 37.9 |
 
 The engines (`tinyasr.dll`, about 1 MiB, and `tinylid.dll`, about 0.2 MiB) are
 bundled; each model folder also gets the Silero VAD file

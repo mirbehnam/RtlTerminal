@@ -121,6 +121,7 @@ sys.exit(3)
 
     internal async Task<CommandPlan[]> PlansAsync(ScopedPackageRequest request, CancellationToken ct)
     {
+        if (!ToolInstallationPolicy.IsHelperPackage(request.Id)) throw new NotSupportedException("Install manually");
         if (!Supports(request)) throw new NotSupportedException("Manual verification or installation required");
         var definition = ToolRegistry.Manual(request.Id)!;
         if (definition.Kind == DependencyKind.Browser) return await BrowserPlansAsync(request, ct).ConfigureAwait(false);
@@ -169,6 +170,7 @@ sys.exit(3)
     internal async Task<PackageInstallResult> InstallAsync(ScopedPackageRequest request, TerminalCommandHost host, CancellationToken ct,
         IProgress<DownloadProgress>? progress = null)
     {
+        if (!ToolInstallationPolicy.IsHelperPackage(request.Id)) throw new NotSupportedException("Install manually");
         if ((await CheckAsync(request, ct).ConfigureAwait(false)).Installed) return new(true, "Already installed");
         var identity = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
             (request.Project ?? "user") + "|" + request.Id)));

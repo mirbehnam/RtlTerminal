@@ -25,10 +25,22 @@ internal static partial class Program
     private static async Task CheckLiveSkillCatalog()
     {
         var directory = Path.GetFullPath("artifacts/skill-library-live-cache");
-        using var service = new SkillCatalogService(directory); using var lease = service.Acquire();
+        using var service = new SkillCatalogService(directory, channel: Environment.GetCommandLineArgs().Contains("--review-godot-pack") ? SkillCatalogChannel.Current : SkillCatalogChannel.Legacy); using var lease = service.Acquire();
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var catalog = await service.RefreshAsync(CancellationToken.None);
         Console.WriteLine($"PASS live immutable catalog {catalog.Version}, {catalog.Skills.Length} skills, {catalog.Packs.Length} packs, {catalog.Sources.Length} sources, commit {catalog.Bundle.Commit}; {watch.Elapsed.TotalMilliseconds:F1} ms");
+        if (Environment.GetCommandLineArgs().Contains("--review-godot-pack"))
+        {
+            foreach (var pack in catalog.Packs.Where(p => p.Text("id").Contains("godot", StringComparison.OrdinalIgnoreCase)))
+            {
+                var members = pack.Array("skills").Select(id => catalog.Skills.Single(s => s.Id == id.GetString())).ToArray();
+                Console.WriteLine(pack.Text("id") + ": " + string.Join(", ", members.Select(s => s.DisplayName)));
+                if (pack.Text("name").Contains("Game Development", StringComparison.OrdinalIgnoreCase) && members.Any(s => s.Name.Contains("phaser", StringComparison.OrdinalIgnoreCase)))
+                    throw new Exception("The current Godot game development pack still contains Phaser.");
+            }
+            if (catalog.Bundle.Channel != SkillCatalogChannel.Current) throw new Exception("Inspected the wrong catalog channel.");
+            return;
+        }
         var requests = SkillActivity.NetworkRequests; await service.RefreshAsync(CancellationToken.None);
         Console.WriteLine($"PASS repeat refresh uses {SkillActivity.NetworkRequests - requests} request(s), cached bytes preserved");
         var statistics = await service.RepositoryStats.RefreshAsync(catalog.Bundle.Commit, true, CancellationToken.None);
@@ -58,10 +70,14 @@ internal static partial class Program
         CheckSkillLibraryUi(ProfileFixture());
         CheckSkillLibraryUi(CurrentSkillFixture());
         CheckSkillLibraryUi(ExpandedSkillFixture());
+        CheckSkillLibraryUi(ChannelFixture());
+        await CheckSkillChannels();
+        await CheckSkillArchiveAndMediaRecovery();
         await CheckRepositoryStatistics();
         await CheckSkillMaintenance();
         await CheckProfilePlans();
         await CheckSkillPacks(catalog);
+        await CheckHelperInstallationPolicy();
         await CheckScopedPackageProviders();
         await CheckSkillDependencyIntegration(catalog, fixture);
         if (catalog.Skills.Length == 0 || catalog.Packs.Length == 0) throw new Exception("Empty native fixture.");
@@ -126,8 +142,8 @@ internal static partial class Program
             if (plan.Installations.Length != 1 || plan.Installations[0].Tool.Package.Id != "ffmpeg-distribution") throw new Exception("Skill dependencies duplicated a shared package.");
             var none = await installer.PrepareAsync(entry, null, [], default);
             var commands = 0;
-            try { await installer.InstallAsync(entry, null, none, (_, _) => { commands++; throw new Exception("Unapproved command"); }, null, default); throw new Exception("Missing required dependency did not block installation."); }
-            catch (InvalidOperationException) { }
+            var missingRuntime = await installer.InstallAsync(entry, null, none, (_, _) => { commands++; throw new Exception("Unapproved command"); }, null, default);
+            if (missingRuntime.Any(r => r.State == SkillRequirementState.Passed)) throw new Exception("Missing required runtime was incorrectly marked ready.");
             if (commands != 0) throw new Exception("An unselected tool was installed.");
             await installer.InstallAsync(entry, null, plan, async (_, ct) =>
             {
@@ -142,7 +158,7 @@ internal static partial class Program
             try { await installer.CheckAsync(entry, null, cancelled.Token); throw new Exception("Dependency cancellation ignored."); } catch (OperationCanceledException) { }
             try { await installer.PrepareAsync(entry, null, ["untrusted/command"], default); throw new Exception("Unmapped dependency accepted."); } catch (InvalidDataException) { }
 
-            Console.WriteLine("PASS shared Skill tool providers, package deduplication, explicit dependency consent, required-dependency gate and shared-destination ownership/removal");
+            Console.WriteLine("PASS shared Skill tool providers, package deduplication, explicit helper consent, visible missing runtimes without a file-copy gate and shared-destination ownership/removal");
         }
         finally { Directory.Delete(root, true); }
     }
@@ -333,7 +349,13 @@ internal static partial class Program
         {
             Interlocked.Increment(ref Requests); await Task.Delay(Delay, ct);
             if (Fail) throw new System.Net.Http.HttpRequestException("Offline fixture");
-            if (uri.Host == "api.github.com") { Interlocked.Increment(ref Resolutions); return new(JsonSerializer.SerializeToUtf8Bytes(new { @object = new { sha = CurrentFixture.Commit } })); }
+            if (uri.Host == "api.github.com")
+            {
+                Interlocked.Increment(ref Resolutions);
+                return new(CurrentFixture.Channel == SkillCatalogChannel.Current
+                    ? JsonSerializer.SerializeToUtf8Bytes(new { sha = CurrentFixture.Commit })
+                    : JsonSerializer.SerializeToUtf8Bytes(new { @object = new { sha = CurrentFixture.Commit } }));
+            }
             var path = string.Join('/', uri.AbsolutePath.Split('/').Skip(4));
             return new(path == "snapshot.json" ? CurrentFixture.Snapshot : CurrentFixture.Files[path]);
         }

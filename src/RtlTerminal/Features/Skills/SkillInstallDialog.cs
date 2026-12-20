@@ -17,6 +17,7 @@ internal sealed class SkillInstallDialog : Window
     private readonly bool uninstall;
     private readonly StackPanel rows = new();
     private readonly TextBlock status = Label("Detecting agents..."), destination = Label("");
+    private readonly TextBlock activity = Label("", 11);
     private readonly Button action = new() { MinWidth = 100, IsDefault = true, IsEnabled = false };
     private readonly Button close = new() { Content = UiText.Get("Cancel"), MinWidth = 80, IsCancel = true };
     private readonly RadioButton projectOption = new() { Content = UiText.Get("Current project"), GroupName = "Scope" };
@@ -98,6 +99,7 @@ internal sealed class SkillInstallDialog : Window
         footer.Children.Add(new ScrollViewer { Content = status, MaxHeight = 72, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         progressBar.SetResourceReference(ForegroundProperty, "AccentBrush"); footer.Children.Add(progressBar);
+        activity.MaxHeight = 64; activity.TextTrimming = TextTrimming.CharacterEllipsis; footer.Children.Add(activity);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 4, 0, 0) };
         action.Content = UiText.Get(uninstall ? "Uninstall" : "Install");
         action.SetResourceReference(ForegroundProperty, uninstall ? "AiFailedBadgeForegroundBrush" : "AccentBrush");
@@ -123,6 +125,8 @@ internal sealed class SkillInstallDialog : Window
     }
     private async Task RefreshDependenciesAsync()
     {
+        using var feedback = new SkillOperationActivity(activity, () => null);
+        feedback.Report("Checking requirements...", UiText.Get("Using cached tool results. No applications will be installed."));
         var generation = ++requirementGeneration;
         var contextProject = projectOption.IsChecked == true ? project : null;
         var result = await Task.Run(() => dependencyInstaller.CheckAsync(entry, contextProject, operationStop.Token), operationStop.Token);
@@ -285,12 +289,10 @@ internal sealed class SkillInstallDialog : Window
                     foreach (var target in destinations.Values) summary.Children.Add(Label(Path.Combine(target.Root, entry.Name), 10));
                 summary.Children.Add(Label(ToolsOnly ? "Prepare tools only. No skill files will be installed." : "Only the listed tools and selected skill destinations will be changed", 11));
                 acceptIncomplete.IsChecked = false;
-                if (!ToolsOnly && entry.LocalProfile != null && preparedPlan.Options.Any(o => !o.Requirement.Optional &&
+                if (!ToolsOnly && preparedPlan.Options.Any(o => !o.Requirement.Optional &&
                     o.Requirement.State != SkillRequirementState.Passed && !preparedPlan.Includes(o.PackageIdentity)))
                 {
-                    acceptIncomplete.Content = Label("Copy standard files even if manual requirements remain unverified", 12, true);
-                    summary.Children.Add(acceptIncomplete);
-                    acceptIncomplete.BringIntoView();
+                    summary.Children.Add(Label("Skill files can be installed. Missing runtimes must be prepared before use.", 12, true));
                 }
                 action.Content = UiText.Get("Confirm install");
                 summary.BringIntoView();
@@ -306,16 +308,14 @@ internal sealed class SkillInstallDialog : Window
             }
             return;
         }
-        if (summary.Children.Contains(acceptIncomplete) && acceptIncomplete.IsChecked != true)
-        {
-            status.Text = UiText.Get("Review missing requirements before confirming.");
-            acceptIncomplete.Focus(); acceptIncomplete.BringIntoView(); return;
-        }
         running = true; acceptIncomplete.IsEnabled = standard.IsEnabled = action.IsEnabled = projectOption.IsEnabled = globalOption.IsEnabled = false; close.IsEnabled = true;
         foreach (var choice in dependencyChoices.Values) choice.IsEnabled = false;
         progressBar.Visibility = Visibility.Visible; progressBar.IsIndeterminate = true;
+        using var feedback = new SkillOperationActivity(activity, () => controller.Progress);
+        feedback.Report("Preparing", entry.DisplayName);
         controller.SetDownloadProgress(new Progress<Downloads.DownloadProgress>(p =>
         {
+            if (!closed && running) feedback.Report(p.Stage, entry.DisplayName, p);
             if (closed || !running) return; status.Text = UiText.Get(p.Stage) + " · " + p.Bytes + (p.Total is { } total ? " / " + total : "");
             progressBar.IsIndeterminate = p.Percentage is null;
             if (p.Percentage is { } percent) progressBar.Value = percent;
@@ -339,11 +339,12 @@ internal sealed class SkillInstallDialog : Window
             }
             else
             {
-                await dependencyInstaller.InstallAsync(entry, projectOption.IsChecked == true ? project : null, preparedPlan!,
+                var runtimeResults = await dependencyInstaller.InstallAsync(entry, projectOption.IsChecked == true ? project : null, preparedPlan!,
                     controller.CommandHost ?? ((_, _) => throw new NotSupportedException("Terminal command hosting is unavailable.")),
                     new Progress<RtlTerminal.Tools.ToolOperationProgress>(p =>
                     {
                         if (closed || !running) return;
+                        feedback.Report(p.Stage, entry.DisplayName, p.Download);
                         status.Text = UiText.Get(p.Stage) + (p.Download is { } download ? " · " + download.Bytes + (download.Total is { } total ? " / " + total : "") : "");
                         progressBar.IsIndeterminate = p.Download?.Percentage is null;
                         if (p.Download?.Percentage is { } percent) progressBar.Value = percent;
@@ -352,6 +353,8 @@ internal sealed class SkillInstallDialog : Window
                 if (ToolsOnly) { status.Text = UiText.Get("Selected tools verified. No skill files installed."); return; }
                 var targets = chosen.Select(id => destinations[id]).ToArray();
                 foreach (var result in await controller.InstallManyAsync(entry, targets, operationStop.Token)) if (result.Success) successful.Add(result.Target.AgentId + "|" + result.Target.Root);
+                activity.Text = string.Join("\n", runtimeResults.Where(r => !r.Optional && r.State != SkillRequirementState.Passed)
+                    .Select(r => r.Name + " · " + UiText.Get("Required to run") + " · " + UiText.Get(r.Detail)));
             }
             if (closed) return;
             foreach (var (id, toggle) in choices)

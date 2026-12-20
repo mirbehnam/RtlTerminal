@@ -12,9 +12,20 @@ visuals; resizing, font changes and theme changes invalidate them. Removed
 snapshot rows are evicted immediately. The scroll gutter is a fixed 10 DIPs,
 including while hovered, so its indicator can expand without resizing the text.
 Mouse-wheel input follows the Windows lines-per-notch setting (including page
-scrolling), accumulates partial deltas, and coalesces queued steps into whole-line
-jumps without animation. Direct thumb dragging remains pixel-based. Parent
+scrolling), applies partial deltas immediately to the target, and coalesces input.
+Visible views animate the movement over 120 ms when Windows client-area animation
+is enabled. The animation stops on completion, unloading or explicit positioning.
+History navigation releases output-follow mode before the first animation frame.
+Direct thumb dragging remains pixel-based. Parent
 Ctrl+wheel zoom and application mouse reporting retain priority over history scrolling.
+
+Cell metrics preserve the selected font's fractional advance and use its own
+line spacing. The text surface uses grayscale antialiasing and ideal formatting.
+Single emoji with COLR v0 layers in the Windows Segoe UI Emoji font are composed
+from the font's palette and glyph outlines. Text presentation selectors and
+symbols provided by the selected Nerd Font keep that font's appearance. Unsupported
+color formats and joined sequences use ordinary WPF shaping. The palette is
+loaded on the first eligible emoji and drawings have a bounded per-view cache.
 
 Uniform Persian/Arabic words share formatted text and relative character-hit
 bounds across rows in a bounded, per-view cache. Mixed ANSI formatting and links

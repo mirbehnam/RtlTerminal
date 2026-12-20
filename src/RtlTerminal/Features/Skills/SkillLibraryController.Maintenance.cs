@@ -13,7 +13,7 @@ internal sealed partial class SkillLibraryController
     internal string? MaintenanceProject { get; set; }
     internal Task? MaintenanceCompletion => maintenance;
     private static string InventoryIdentity(IEnumerable<SkillInstallRecord> records) => string.Join("|", records.OrderBy(r => r.InstallationId, StringComparer.Ordinal)
-        .Select(r => r.InstallationId + r.State + r.ContentId + r.Revision + r.Destination + r.AgentId + r.Scope + r.OwnerId));
+        .Select(r => r.InstallationId + r.State + r.ContentId + r.Revision + r.Destination + r.AgentId + r.Scope + r.OwnerId + r.UpdateBackupId));
     internal string PackStatusKey(JsonElement pack, string? project) => SkillIntegrity.Hash(Encoding.UTF8.GetBytes(pack.Text("id") + "|" + project?.ToUpperInvariant())) + "." + SkillIntegrity.Hash(Encoding.UTF8.GetBytes(
         "pack-status-v1|" + string.Join("|", pack.Array("skills").Select(i => i.GetString()).Order(StringComparer.Ordinal)) + "|" + project?.ToUpperInvariant() + "|" + pack.Text("id") + "|" +
         InventoryIdentity(Installed.Where(r => pack.Array("skills").Any(id => id.GetString() == r.SkillId))) + "|" +
@@ -66,6 +66,7 @@ internal sealed partial class SkillLibraryController
         await RefreshAsync(false);
         if (disposed || Mutating) return;
         await ReadInstalledAsync();
+        await CheckSkillUpdatesAsync();
         await RevalidatePacksAsync(MaintenanceProject);
     }
     private async Task MaintainLoopAsync()

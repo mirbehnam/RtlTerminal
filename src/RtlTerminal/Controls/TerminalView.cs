@@ -31,11 +31,15 @@ public sealed class TerminalView : ContentControl
     private string _fontKey = string.Empty;
     private readonly Dictionary<(string Text, TerminalStyle Style, bool Link), FormattedText> _glyphCache = [];
     private readonly Dictionary<(string Text, TerminalStyle Style), ShapedWord> _wordCache = [];
-    private int _wheelDelta;
-    private long _pendingWheelRows;
+    private readonly TerminalColorGlyphs _colorGlyphs = new();
+    private double _pendingWheelPixels;
     private System.Windows.Threading.DispatcherOperation? _wheelOperation;
+    private System.Windows.Threading.DispatcherTimer? _wheelAnimation;
+    private double _wheelStartOffset, _wheelTargetOffset;
+    private long _wheelStartedAt;
     private readonly Dictionary<int, IReadOnlyList<TerminalLinkSpan>> _rowLinks = [];
     public event Action<Uri>? LinkRequested;
+    public event Action? HistoryScrollRequested;
     public bool HasSelection => _anchor is not null && _end is not null && _anchor != _end;
     public bool IsSelecting => _dragging;
     public double VerticalOffset => _scroll.VerticalOffset;
@@ -51,6 +55,8 @@ public sealed class TerminalView : ContentControl
 
     public TerminalView()
     {
+        TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
+        TextOptions.SetTextRenderingMode(this, TextRenderingMode.Grayscale);
         Resources.MergedDictionaries.Add(new ResourceDictionary
         {
             Source = new Uri("/RtlTerminal;component/Controls/TerminalScrollBar.xaml", UriKind.Relative)
@@ -170,7 +176,7 @@ public sealed class TerminalView : ContentControl
         _lineHeight = lineHeight;
         _surface.Height = Math.Max(lineHeight, snapshot.Lines.Count * lineHeight);
         if (!sameFrame) _surface.InvalidateVisual();
-        if (followOutput) _scroll.ScrollToEnd();
+        if (followOutput) { CancelWheelScroll(); _scroll.ScrollToEnd(); }
         else if (trimmed > 0) _scroll.ScrollToVerticalOffset(Math.Max(0, VerticalOffset - trimmed * lineHeight));
     }
 
@@ -230,32 +236,53 @@ public sealed class TerminalView : ContentControl
     {
         _wheelOperation?.Abort();
         _wheelOperation = null;
-        _wheelDelta = 0;
-        _pendingWheelRows = 0;
+        _wheelAnimation?.Stop();
+        _pendingWheelPixels = 0;
     }
 
     private void QueueWheelScroll(int delta, int wheelLines)
     {
         if (wheelLines == 0) { CancelWheelScroll(); return; }
-        // Retain high-resolution wheel deltas instead of rounding each event up.
-        var accumulated = (long)_wheelDelta + delta;
-        var notches = accumulated / Mouse.MouseWheelDeltaForOneLine;
-        _wheelDelta = (int)(accumulated % Mouse.MouseWheelDeltaForOneLine);
         var lines = wheelLines < 0 ? Math.Max(1, (int)Math.Floor(ViewportHeight / _lineHeight)) : wheelLines;
-        _pendingWheelRows -= notches * lines;
-        if (notches == 0 || _wheelOperation is not null) return;
+        _pendingWheelPixels -= (double)delta / Mouse.MouseWheelDeltaForOneLine * lines * _lineHeight;
+        if (delta == 0 || _wheelOperation is not null) return;
         _wheelOperation = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () =>
         {
             _wheelOperation = null;
-            var rows = _pendingWheelRows;
-            _pendingWheelRows = 0;
-            if (rows == 0) return;
-            var currentRow = Math.Round(VerticalOffset / _lineHeight, MidpointRounding.AwayFromZero);
+            var pixels = _pendingWheelPixels;
+            _pendingWheelPixels = 0;
+            if (pixels == 0) return;
             // This is deliberate user navigation, even if an output frame has
             // not yet reached its idle callback. Let the pane leave follow mode.
             IsUpdatingScroll = false;
-            _scroll.ScrollToVerticalOffset(Math.Clamp((currentRow + rows) * _lineHeight, 0, _scroll.ScrollableHeight));
+            var previous = _wheelAnimation?.IsEnabled == true ? _wheelTargetOffset : VerticalOffset;
+            _wheelTargetOffset = Math.Clamp(previous + pixels, 0, _scroll.ScrollableHeight);
+            if (_wheelTargetOffset < _scroll.ScrollableHeight - 2) HistoryScrollRequested?.Invoke();
+            _wheelStartOffset = VerticalOffset;
+            _wheelStartedAt = Environment.TickCount64;
+            if (!SystemParameters.ClientAreaAnimation || !IsLoaded)
+            {
+                _wheelAnimation?.Stop();
+                _scroll.ScrollToVerticalOffset(_wheelTargetOffset);
+                return;
+            }
+            if (_wheelAnimation is null)
+            {
+                _wheelAnimation = new System.Windows.Threading.DispatcherTimer(
+                    System.Windows.Threading.DispatcherPriority.Render, Dispatcher) { Interval = TimeSpan.FromMilliseconds(16) };
+                _wheelAnimation.Tick += AdvanceWheelScroll;
+            }
+            _wheelAnimation.Start();
         });
+    }
+
+    private void AdvanceWheelScroll(object? sender, EventArgs e)
+    {
+        var elapsed = Math.Clamp((Environment.TickCount64 - _wheelStartedAt) / 120.0, 0, 1);
+        var ease = 1 - Math.Pow(1 - elapsed, 3);
+        IsUpdatingScroll = false;
+        _scroll.ScrollToVerticalOffset(_wheelStartOffset + (_wheelTargetOffset - _wheelStartOffset) * ease);
+        if (elapsed >= 1) _wheelAnimation?.Stop();
     }
     public bool TryGetGridCell(MouseEventArgs e, out int x, out int y)
     {
@@ -672,10 +699,10 @@ public sealed class TerminalView : ContentControl
             {
             formatted = new FormattedText(glyph.Text, CultureInfo.CurrentCulture,
                 glyph.Rtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
-                new Typeface(glyph.Text.EnumerateRunes().Any(rune => rune.Value is >= 0x1f000 and <= 0x1ffff)
-                    ? new FontFamily("Segoe UI Emoji") : FontFamily, glyph.Style.Italic ? FontStyles.Italic : FontStyle,
+                new Typeface(TerminalTypography.GlyphFamily(FontFamily, glyph.Text),
+                    glyph.Style.Italic ? FontStyles.Italic : FontStyle,
                     glyph.Style.Bold ? FontWeights.Bold : FontWeight, FontStretch), FontSize,
-                BrushFor(Colors(glyph.Style).Foreground), VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                BrushFor(Colors(glyph.Style).Foreground), null, TextFormattingMode.Ideal, VisualTreeHelper.GetDpi(this).PixelsPerDip);
             for (var index = 0; index < glyph.Text.Length;)
             {
                 var style = StyleAt(layout.Source, glyph.SourceOffset(index));
@@ -742,7 +769,21 @@ public sealed class TerminalView : ContentControl
                 }
             }
             dc.PushTransform(new ScaleTransform(scale, 1, origin, y));
-            dc.DrawText(formatted, new Point(origin, y + Math.Max(0, (_lineHeight - formatted.Height) / 2)));
+            var ink = Colors(glyph.Style).Foreground;
+            var colorGlyph = !glyph.Style.Hidden
+                ? _colorGlyphs.Get(FontFamily, glyph.Text, FontSize, (float)VisualTreeHelper.GetDpi(this).PixelsPerDip,
+                    Color.FromRgb(ink.Red, ink.Green, ink.Blue)) : null;
+            if (colorGlyph is not null && !colorGlyph.Bounds.IsEmpty)
+            {
+                var bounds = colorGlyph.Bounds;
+                var fit = Math.Min(1, Math.Min(glyph.Width / bounds.Width, _lineHeight / bounds.Height));
+                dc.PushTransform(new MatrixTransform(fit, 0, 0, fit,
+                    glyph.X + (glyph.Width - bounds.Width * fit) / 2 - bounds.X * fit,
+                    y + (_lineHeight - bounds.Height * fit) / 2 - bounds.Y * fit));
+                dc.DrawDrawing(colorGlyph);
+                dc.Pop();
+            }
+            else dc.DrawText(formatted, new Point(origin, y + Math.Max(0, (_lineHeight - formatted.Height) / 2)));
             dc.Pop(); dc.Pop();
         }
         foreach (var hidden in layout.Cells.Where(cell => cell.Style.Hidden))

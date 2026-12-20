@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -120,7 +121,42 @@ internal static partial class Program
             SkillsPump(() => installation.IsCompleted || Descendants(tools).OfType<ProgressBar>().Any(p => !p.IsIndeterminate && p.Value > 0 && p.Value < 100));
             if (installation.IsCompleted) throw new Exception("No real download progress appeared before completion.");
             Capture("download-progress"); Await(installation); Capture("installed-package");
-            Console.WriteLine("PASS Doctor and Suggested Tools actual WPF screenshots, light/dark summary foreground, local search/categories, partial bundle, incremental cards, RTL/resize and controlled download progress: " + output);
+            var llvm = Directory.CreateDirectory(Path.Combine(root, "LLVM", "bin")).FullName;
+            var compilerPath = Path.Combine(llvm, "clang++.exe"); File.WriteAllText(compilerPath, "inert fixture");
+            var compilerProbe = new DoctorToolProbe((_, _, _, _) => Task.FromResult((0, "clang version 23.1.4", false)),
+                () => "", () => "", toolDirectories: id => id == "clang" ? [llvm] : []);
+            var compilerDetection = new ToolDetectionService(compilerProbe, Path.Combine(root, "compiler-cache"), () => "empty-path");
+            DiagnosticResult? requestedRepair = null;
+            var finishRepair = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var repairAttempt = 0;
+            using var compilerView = new SuggestedToolsView((_, _) => throw new Exception("Unexpected compiler command"), root, "Windows",
+                compilerDetection, repairPath: async item =>
+                {
+                    requestedRepair = item;
+                    var attempt = ++repairAttempt;
+                    if (attempt == 1) await finishRepair.Task;
+                    else if (attempt == 2) throw new IOException("Controlled PATH repair failure");
+                    else throw new OperationCanceledException();
+                });
+            SetContent(compilerView, "Compiler PATH");
+            Await(compilerView.LoadCachedAsync());
+            Await((Task)typeof(SuggestedToolsView).GetMethod("CheckAsync", flags)!.Invoke(compilerView, [ToolRegistry.Find("clang")!])!);
+            var pathButton = Descendants(compilerView).OfType<Button>().Single(b => AutomationProperties.GetAutomationId(b) == "ToolAddToPath-clang");
+            Capture("compiler-outside-path"); pathButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            SkillsPump(() => requestedRepair is not null);
+            if (requestedRepair!.TargetPath != compilerPath || requestedRepair.SafeRemediations.Single().Apply is null)
+                throw new Exception("The compiler PATH button did not route to the existing repair flow.");
+            if (pathButton.IsEnabled || pathButton.Content is not StackPanel)
+                throw new Exception("PATH button did not show pending repair feedback.");
+            finishRepair.TrySetResult();
+            SkillsPump(() => pathButton.IsEnabled && pathButton.Content is not StackPanel);
+            pathButton = Descendants(compilerView).OfType<Button>().Single(b => AutomationProperties.GetAutomationId(b) == "ToolAddToPath-clang");
+            pathButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            SkillsPump(() => repairAttempt == 2 && pathButton.IsEnabled && pathButton.Content is not StackPanel);
+            pathButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            SkillsPump(() => repairAttempt == 3 && pathButton.IsEnabled && pathButton.Content is not StackPanel);
+            Console.WriteLine("PASS Add to PATH spinner is restored after completion, repair failure and cancellation; no real PATH changes");
+            Console.WriteLine("PASS Doctor and Suggested Tools actual WPF screenshots, light/dark summary foreground, local search/categories, partial bundle, incremental cards, RTL/resize, verified compiler PATH action and controlled download progress: " + output);
         }
         finally
         {

@@ -15,7 +15,10 @@ internal sealed record VoiceModel(string Id, string Name, string LanguageLabel, 
 
 internal static class VoiceModels
 {
-    private const string TinyAsrSource = "https://raw.githubusercontent.com/mirbehnam/tinyasr/d3834d1ef2eaee087522bed93b2a01e93cf98518/models/";
+    // Unchanged Git blobs retain their hashes and existing installations.
+    private const string TinyAsrSource = "https://raw.githubusercontent.com/mirbehnam/tinyasr/fcb04d3b46fde69a6f73461a75567f94d613f0f9/models/";
+    // The linked upstream model release publishes each LFS object's SHA-256.
+    private const string PublishedModelSource = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/444b8ff30da9237f4b0e9532bf483d158dde40cb/models/";
     internal static readonly VoiceAsset DesktopRuntime = Asset(
         "https://download.microsoft.com/download/4/7/c/47c6134b-d61f-4024-83bd-b9c9ea951c25/",
         "Microsoft.VCLibs.x64.14.00.Desktop.appx", 6764349,
@@ -38,13 +41,15 @@ internal static class VoiceModels
     internal static readonly VoiceAsset TinyLidEngine = new("tinylid.dll",
         new Uri("https://github.com/dkaraush/tinylid"), 167936,
         "f88f06ae703fac4fbd56e293e94f91d47a54a6376d88e1c0d7e07902a9fa0dc4");
-    internal static readonly VoiceAsset TinyLidModelFile = Asset(TinyAsrSource, "tinylid.bin.gz", 3873157,
-        "bdbe2aa4284e50a3e925e9d691288dfc1a5e30ae17a4239683029a191ba773c5");
+    internal static readonly VoiceAsset TinyLidModelFile = Asset(PublishedModelSource, "tinylid.bin.gz", 3877996,
+        "40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876");
     internal static string TinyLidPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "RtlTerminal", "Voice", "tinylid", "tinylid.bin.gz");
     internal static readonly VoiceModel Persian = TinyAsrModel("en-fa", "Persian, English", 30111631,
         "026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc7cb9e36411", ["en", "fa"]);
+    internal static readonly VoiceModel PersianOnly = PublishedTinyAsrModel("fa", "Persian", 35815690,
+            "88dce8f9af55e337f325834222808017fe5764a35e5a8ac52375b4779808e71f", ["fa"]);
     internal static readonly VoiceModel Arabic = TinyAsrModel("ar", "Arabic (standard + 11 dialects)", 31288207,
         "5fe1ead077de58c3ad899b9ca8f25bf64797872ca8f8a380d41a8ed927e8cbb4",
         ["ar", "ar-EG", "ar-Levantine", "ar-Gulf", "ar-IQ", "ar-MA", "ar-DZ", "ar-TN", "ar-LY", "ar-SD", "ar-YE", "ar-MR"]);
@@ -82,8 +87,8 @@ internal static class VoiceModels
         "a45ae9ceefd835f445129186d305162ee40a2c7603b2c8bd762e4a51cbb303d7", ["ja", "ja-Hira", "ja-Kana"]);
     internal static readonly VoiceModel Hebrew = TinyAsrModel("he", "Hebrew", 37799563,
         "dcda824d137c690816796803af6dfccaab82beb3a1d9387e446803b12aa2d365", ["he"]);
-    internal static readonly VoiceModel KazakhKyrgyz = TinyAsrModel("kk-ky", "Kazakh, Kyrgyz", 37758501,
-        "9c24610d0ca9d413e818aadb44b9b0c478e5b8ed8dda276ebc942b4b1b5d02fe", ["kk", "ky"]);
+    internal static readonly VoiceModel KazakhKyrgyz = PublishedTinyAsrModel("kk-ky", "Kazakh, Kyrgyz", 37766858,
+            "9af0bc3bb49824d7c5e02a9f81118b19d5d8984af75479a8ab18e8e0ccc7bd12", ["kk", "ky"]);
     internal static readonly VoiceModel ThaiLao = TinyAsrModel("th-lo", "Thai, Lao", 36804890,
         "eb8454822468b5d6b84846cd51ad92b1714278d435cefb818f8b43de68916e5c", ["th", "lo"]);
     internal static readonly VoiceModel Burmese = TinyAsrModel("my", "Burmese", 35838550,
@@ -95,10 +100,42 @@ internal static class VoiceModels
         "6182c427226c7ac59e92690fb86cde8414eba8ecb41af1d048bfb19d0e552756", ["id", "ms"]);
     internal static readonly VoiceModel[] All =
     [
-        Persian, Arabic, EnglishRussianUkrainian, EnglishSpanishItalianPortuguese, EnglishKhmer,
+        Persian, PersianOnly, Arabic, EnglishRussianUkrainian, EnglishSpanishItalianPortuguese, EnglishKhmer,
         FrenchGerman, Chinese, TurkishAzerbaijani, HindiMarathiUrdu, PolishCzechSlovak, SouthSlavic,
         Korean, Vietnamese, Germanic, Japanese, Hebrew, KazakhKyrgyz, ThaiLao, Burmese, Uzbek,
-        IndonesianMalay
+        IndonesianMalay,
+        PublishedTinyAsrModel("am", "Amharic", 36730123,
+            "51a75b6df8bdc1b1d220015c5a9849499dfe63b8e1c59b7e9d4fa5777f6bb827", ["am"]),
+        PublishedTinyAsrModel("be", "Belarusian", 36771925,
+            "550c75a2e67f7d9a8f9a294a30d174ea3d4e6823035ce7905581f034c406f744", ["be"]),
+        PublishedTinyAsrModel("bn", "Bengali", 35834382,
+            "acf676cdf33b97072f83224a5af7af105f1a4d86d7e448b6a4afc5d387cba791", ["bn"]),
+        PublishedTinyAsrModel("el", "Greek", 35845004,
+            "d3f8672c1908d2bcc34c92ee33b32ea89deea0c0e94559b923d5b4a7f3cc2361", ["el"]),
+        PublishedTinyAsrModel("gu-bn-pa-si-or-as", "Gujarati, Bengali, Punjabi, Sinhala, Odia, Assamese", 38290793,
+            "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d", ["gu", "bn", "pa", "si", "or", "as"]),
+        PublishedTinyAsrModel("hu-fi-et", "Hungarian, Finnish, Estonian", 37774766,
+            "1a9748a89206e1dd0d34111d36e9c26e6ce81118da9258287601adcaaebca353", ["hu", "fi", "et"]),
+        PublishedTinyAsrModel("ka-hy", "Georgian, Armenian", 36813389,
+            "28977ea8f4dae34968e1bc8f717dc8c34773fdbad97e5991c4fa369e22e5d73b", ["ka", "hy"]),
+        PublishedTinyAsrModel("ku", "Kurdish (Kurmanji and Sorani)", 36787158,
+            "142e1985f19571e75761fecd7d40d27d67f6c21090e4245cdebbb28205b08ae8", ["ku-Kurmanji", "ku-Sorani"]),
+        PublishedTinyAsrModel("lt-lv", "Lithuanian, Latvian", 36807639,
+            "908d833e27a77289c20ff114b9567e45836d33eb7b79af037df649906b7d6991", ["lt", "lv"]),
+        PublishedTinyAsrModel("mn", "Mongolian", 36715471,
+            "4ad0c074a4996f2e7de27a96504b5967fb53dc218b1c701c7c7b34d87f50f295", ["mn"]),
+        PublishedTinyAsrModel("ro-sq", "Romanian, Albanian", 36809390,
+            "3ded1e7a2330cf38ebabbf1521d90f91ab6f3c32fbf01be009910fc190546d91", ["ro", "sq"]),
+        PublishedTinyAsrModel("ta-te-kn-ml", "Tamil, Telugu, Kannada, Malayalam", 38749394,
+            "650a602c38c3472f0edc7aed79419fa059dc1b8887dc2e49e2333503add04853", ["ta", "te", "kn", "ml"]),
+        PublishedTinyAsrModel("tg", "Tajik", 36742394,
+            "362f72d70df36b7c7dfeb78b440165d2c3035468dcb39eed0997aa371ebe2f69", ["tg"]),
+        PublishedTinyAsrModel("tk", "Turkmen", 36778359,
+            "17c8a03f92f6a80f3d20536fea81b685b8fe801f7b2226c767cf0f27fb27c967", ["tk"]),
+        PublishedTinyAsrModel("tt-ba", "Tatar, Bashkir", 37754681,
+            "3417ec872ce7cd9fff0935534a01d788d05b66d5c3e1b6c84f2b46d020442052", ["tt", "ba"]),
+        PublishedTinyAsrModel("yue", "Cantonese", 39728127,
+            "8e7cce5aed5c546930259bb7f0eb5073b72194c2a403775b5b30e00c32fec29e", ["yue"]),
     ];
     internal static string NormalizeLanguage(VoiceModel model, string? language)
     {
@@ -126,13 +163,17 @@ internal static class VoiceModels
         AppContext.BaseDirectory, "Native", "tinyasr", "runtime", "x64", "tinyasr.dll");
     internal static string BundledTinyLidPath => Path.Combine(
         AppContext.BaseDirectory, "Native", "tinylid", "runtime", "x64", "tinylid.dll");
-    private static VoiceModel TinyAsrModel(string stem, string name, long size, string hash, string[] recognition)
+    private static VoiceModel PublishedTinyAsrModel(string stem, string name, long size, string hash, string[] recognition) =>
+        TinyAsrModel(stem, name, size, hash, recognition, PublishedModelSource);
+
+    private static VoiceModel TinyAsrModel(string stem, string name, long size, string hash, string[] recognition,
+        string source = TinyAsrSource)
     {
         var baseCodes = recognition.Select(VoiceLanguages.BaseCode).Distinct()
             .OrderBy(VoiceLanguages.Rank).ToArray();
         var label = string.Join(", ", baseCodes.Select(code => VoiceLanguages.Get(code).Name));
         return new VoiceModel("tinyasr-" + stem, name, label, baseCodes,
-            [Asset(TinyAsrSource, stem + ".tzf.gz", size, hash), TinyAsrVad],
+            [Asset(source, stem + ".tzf.gz", size, hash), TinyAsrVad],
             // TinyLID is optional (automatic-language identification only): it must
             // never gate whether an already-installed model counts as installed.
             TinyAsrEngine, ["tinyasr.dll"], recognition, true);

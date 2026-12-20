@@ -73,7 +73,8 @@ internal sealed record DiagnosticRemediation(
     string[]? ManualSteps = null,
     string[]? InvalidateCheckIds = null,
     [property: JsonIgnore] Func<string, AgentManager, CancellationToken, Task<CommandPlan>>? BuildPlan = null,
-    [property: JsonIgnore] Func<CancellationToken, Task<string>>? Apply = null)
+    [property: JsonIgnore] Func<CancellationToken, Task<string>>? Apply = null,
+    bool RefreshAgents = true)
 {
     [JsonIgnore]
     internal bool HasExecutableAction =>

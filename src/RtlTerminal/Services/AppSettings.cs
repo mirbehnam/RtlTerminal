@@ -14,7 +14,11 @@ public enum HtmlPreviewScope { CurrentPage, RecentToEnd, EntireHistory }
 public static class AppSettings
 {
     private const string SettingsKey = @"Software\RtlTerminal";
-    private static readonly int[] SupportedHistorySizes = [2000, 5000, 10000];
+    private const string FontDefaultsRevisionKey = "FontDefaultsRevision";
+    private const int FontDefaultsRevision = 1;
+    internal const string DefaultTerminalFontFamily = "Courier New";
+    internal const double DefaultTerminalFontSize = 16;
+    internal static TerminalFontSettings DefaultTerminalFont => new(DefaultTerminalFontFamily, DefaultTerminalFontSize, false, false);
 
     public static StartupDirectoryMode LoadStartupDirectoryMode()
     {
@@ -246,26 +250,23 @@ public static class AppSettings
         key.SetValue("HtmlPreviewScope", scope.ToString(), RegistryValueKind.String);
     }
 
-    public static int LoadHistorySize()
+    public static int LoadHistorySize() => LoadHistorySize(SettingsKey);
+
+    internal static int LoadHistorySize(string registryPath)
     {
-        using var key = Registry.CurrentUser.OpenSubKey(SettingsKey);
-        var savedSize = key?.GetValue("HistorySize") is int value
-            ? value
-            : 2000;
-        return SupportedHistorySizes.Contains(savedSize)
-            ? savedSize
-            : 2000;
+        using var key = Registry.CurrentUser.OpenSubKey(registryPath);
+        return TerminalBuffer.NormalizeMaximumScrollbackRows(
+            key?.GetValue("HistorySize") is int value ? value : TerminalBuffer.DefaultMaximumScrollbackRows);
     }
 
-    public static void SaveHistorySize(int historySize)
-    {
-        if (!SupportedHistorySizes.Contains(historySize))
-            historySize = 2000;
+    public static void SaveHistorySize(int historySize) => SaveHistorySize(historySize, SettingsKey);
 
-        using var key = Registry.CurrentUser.CreateSubKey(SettingsKey);
+    internal static void SaveHistorySize(int historySize, string registryPath)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(registryPath);
         key.SetValue(
             "HistorySize",
-            historySize,
+            TerminalBuffer.NormalizeMaximumScrollbackRows(historySize),
             RegistryValueKind.DWord);
     }
 
@@ -314,22 +315,32 @@ public static class AppSettings
         key.SetValue("ColorScheme", name ?? "", RegistryValueKind.String);
     }
 
-    public static TerminalFontSettings? LoadFont()
-    {
-        using var key = Registry.CurrentUser.OpenSubKey(SettingsKey);
-        var family = key?.GetValue("FontFamily") as string;
+    public static TerminalFontSettings? LoadFont() => LoadFont(SettingsKey);
 
+    internal static TerminalFontSettings LoadFont(string registryPath)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(registryPath);
+        if (key?.GetValue(FontDefaultsRevisionKey) is not int revision || revision < FontDefaultsRevision)
+        {
+            // Migrate both existing profiles and fresh installs once per Windows user.
+            try { SaveFont(DefaultTerminalFont, registryPath); }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.IO.IOException or System.Security.SecurityException)
+            { System.Diagnostics.Trace.TraceWarning("Font defaults could not be saved: {0}", ex.GetType().Name); }
+            return DefaultTerminalFont;
+        }
+
+        var family = key.GetValue("FontFamily") as string;
         if (string.IsNullOrWhiteSpace(family))
-            return null;
+            return DefaultTerminalFont;
 
         var size = key?.GetValue("FontSize") is string sizeText &&
             double.TryParse(
                 sizeText,
                 System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture,
-                out var parsedSize)
+                out var parsedSize) && double.IsFinite(parsedSize)
             ? parsedSize
-            : 14;
+            : DefaultTerminalFontSize;
 
         return new TerminalFontSettings(
             family,
@@ -338,9 +349,11 @@ public static class AppSettings
             key?.GetValue("FontItalic") is int italic && italic == 1);
     }
 
-    public static void SaveFont(TerminalFontSettings settings)
+    public static void SaveFont(TerminalFontSettings settings) => SaveFont(settings, SettingsKey);
+
+    internal static void SaveFont(TerminalFontSettings settings, string registryPath)
     {
-        using var key = Registry.CurrentUser.CreateSubKey(SettingsKey);
+        using var key = Registry.CurrentUser.CreateSubKey(registryPath);
         key.SetValue("FontFamily", settings.Family);
         key.SetValue(
             "FontSize",
@@ -354,6 +367,7 @@ public static class AppSettings
             "FontItalic",
             settings.Italic ? 1 : 0,
             RegistryValueKind.DWord);
+        key.SetValue(FontDefaultsRevisionKey, FontDefaultsRevision, RegistryValueKind.DWord);
     }
 
 }

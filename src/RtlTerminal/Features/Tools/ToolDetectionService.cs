@@ -122,9 +122,9 @@ internal sealed class ToolDetectionService
             finally { probes.Release(); }
         }, ct).ConfigureAwait(false);
     }
-    internal async Task<DoctorToolProbeResult> ProbeAsync(string id, string environment, bool execute, string? minimum, CancellationToken ct)
+    internal async Task<DoctorToolProbeResult> ProbeAsync(string id, string environment, bool execute, string? minimum, CancellationToken ct, bool force = false)
     {
-        var result = (await ObserveAsync(id, environment, execute, ct).ConfigureAwait(false)).Result;
+        var result = (await ObserveAsync(id, environment, execute, ct, force).ConfigureAwait(false)).Result;
         return result with { MeetsMinimumVersion = minimum is not null && result.Version is not null ? DoctorToolProbe.CompareVersions(result.Version, minimum) is >= 0 : null };
     }
     internal async Task InvalidateAsync(IEnumerable<string> ids, CancellationToken ct)

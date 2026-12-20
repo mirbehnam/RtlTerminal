@@ -37,10 +37,17 @@ NF variants include prompt and developer icons. The JetBrains NF selection maps
 to the original internal family name `JetBrainsMono NFM`; font files are not renamed
 internally or modified.
 
-The default terminal family is bundled Cascadia Mono. Saved selections of removed
-families resolve to that default. Zoom and settings retain the readable family
-name. Browser previews embed the selected font faces as local data, so a browser
-does not need those fonts installed and makes no font network requests.
+Courier New at 16 DIP (12 pt) is the initial terminal font. The first launch of
+this version applies it once per Windows user, including upgrades. Later font
+choices are saved normally. Select a font in **Settings → Fonts**. Font lists
+scroll independently and the preview has a bounded height.
+
+Set the per-pane scrollback limit under **Settings → General → History lines**.
+It accepts any whole number from 0 to 50,000. A value of 0 turns off scrollback.
+Increasing the limit gives future output more room. Lowering it trims older lines.
+
+Zoom and settings retain the readable font name. Browser previews embed bundled
+font faces as local data and use locally installed fonts for system selections.
 
 The six included families are embedded in the executable. Optional fonts are
 stored privately under `%LOCALAPPDATA%\RtlTerminal\Fonts\<id>\<version>` and survive

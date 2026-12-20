@@ -20,6 +20,7 @@ internal sealed class SkillPackInstallDialog : Window
     private readonly StackPanel skills = new(), tools = new(), details = new();
     private Expander? detailsExpander;
     private readonly TextBlock location = Text(""), status = Text("Checking requirements...");
+    private readonly TextBlock activity = Text("", 11);
     private readonly ProgressBar progress = new() { Height = 4, IsIndeterminate = true, Margin = new Thickness(0, 8, 0, 10) };
     private readonly Button install = new() { Content = UiText.Get("Install"), IsDefault = true, IsEnabled = false, MinWidth = 100 };
     private readonly Button cancel = new() { Content = UiText.Get("Cancel"), IsCancel = true, MinWidth = 80 };
@@ -28,6 +29,7 @@ internal sealed class SkillPackInstallDialog : Window
     private SkillPackPlan? plan;
     private bool initializing = true, running, closed, done, closeAfterCancel;
     private int generation;
+    private bool retryAvailable;
 
     internal SkillPackInstallDialog(SkillLibraryController controller, string packId, string name, string? project,
         ResourceDictionary resources, SkillPackDependencies? dependencies = null)
@@ -66,7 +68,7 @@ internal sealed class SkillPackInstallDialog : Window
             repository.ToolTip = string.Join("\n", sources.Select(s => s.FullName + "  ·  " + SkillStatisticsText.Counts(s)));
             body.Children.Add(repository);
         }
-        body.Children.Add(Text("Install this pack and its required tools", 12));
+        body.Children.Add(Text("Install skill files and approved helper tools", 12));
         var scopes = new UniformGrid { Columns = 2, Margin = new(0, 10, 0, 8) };
         global.Style = local.Style = SkillInstallDialog.ScopeStyle(); scopes.Children.Add(local); scopes.Children.Add(global);
         local.IsEnabled = project is not null && Directory.Exists(project) && controller.ProjectTarget("shared", project) is not null;
@@ -76,7 +78,13 @@ internal sealed class SkillPackInstallDialog : Window
         filesOnly.ToolTip = UiText.Get("Skip tool installation. Runtime requirements remain visible.");
         location.FontSize = 11; location.FlowDirection = FlowDirection.LeftToRight; body.Children.Add(location);
         body.Children.Add(Text("Skills", 13, true)); body.Children.Add(skills);
-        body.Children.Add(Text("Required tools", 13, true)); body.Children.Add(tools);
+        var requirementsHeader = new DockPanel();
+        var recheck = new Button { Content = UiText.Get("Recheck"), Padding = new Thickness(9, 3, 9, 3), Margin = new Thickness(6, 0, 0, 5) };
+        recheck.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush");
+        AutomationProperties.SetAutomationId(recheck, "PackRequirementsRecheck");
+        recheck.Click += async (_, _) => { if (!running && !closed) await PreviewAsync(forceRequirements: true); };
+        DockPanel.SetDock(recheck, Dock.Right); requirementsHeader.Children.Add(recheck);
+        requirementsHeader.Children.Add(Text("Required tools", 13, true)); body.Children.Add(requirementsHeader); body.Children.Add(tools);
         var technical = new Expander { Header = UiText.Get("Details"), Content = details, Margin = new(0, 8, 0, 6) };
         technical.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush"); body.Children.Add(technical);
         detailsExpander = technical;
@@ -84,6 +92,8 @@ internal sealed class SkillPackInstallDialog : Window
         var footer = new StackPanel(); Grid.SetRow(footer, 1); root.Children.Add(footer);
         footer.Children.Add(new ScrollViewer { Content = status, MaxHeight = 60, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         footer.Children.Add(progress);
+        activity.MaxHeight = 64; activity.TextTrimming = TextTrimming.CharacterEllipsis;
+        footer.Children.Add(activity);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         buttons.Children.Add(cancel); buttons.Children.Add(install); footer.Children.Add(buttons);
         install.SetResourceReference(ForegroundProperty, "AccentBrush");
@@ -104,12 +114,14 @@ internal sealed class SkillPackInstallDialog : Window
         if (!initializing && !running && !closed) await PreviewAsync();
     }
 
-    private async Task PreviewAsync()
+    private async Task PreviewAsync(bool forceRequirements = false)
     {
         previewStop?.Cancel();
         previewStop?.Dispose();
         previewStop = CancellationTokenSource.CreateLinkedTokenSource(stop.Token, controller.Token);
         var ct = previewStop.Token; var current = ++generation;
+        using var feedback = new SkillOperationActivity(activity, () => null);
+        feedback.Report("Checking requirements...", UiText.Get("Using cached tool results. No applications will be installed."));
         plan = null; install.IsEnabled = false; progress.Visibility = Visibility.Visible; progress.IsIndeterminate = true;
         status.Text = UiText.Get("Checking requirements...");
         skills.Children.Clear(); tools.Children.Clear(); details.Children.Clear(); indicators.Clear();
@@ -117,15 +129,17 @@ internal sealed class SkillPackInstallDialog : Window
         location.Text = context ?? UiText.Get("Global");
         try
         {
-            var next = await controller.PreviewPackAsync(packId, context, ct, dependencies, filesOnly: filesOnly.IsChecked == true);
+            var next = await controller.PreviewPackAsync(packId, context, ct, dependencies, filesOnly: filesOnly.IsChecked == true, forceRequirements: forceRequirements);
             if (closed || current != generation) return;
-            plan = next;
+            plan = next; done = retryAvailable = false; install.Content = UiText.Get("Install");
             foreach (var item in next.Skills)
             {
                 var state = item.Installed ? "Already installed" : item.Error is not null ? "Unavailable" :
                     item.Targets.Any(t => t.Error is not null) ? "Partial installation" :
                     item.Targets.Any(t => t.PreserveExisting) ? "Existing copy will be backed up" : "Ready to install";
-                AddRow(skills, "skill:" + item.Entry.Id, item.Entry.DisplayName, state, item.Installed);
+                var skillState = AddRow(skills, "skill:" + item.Entry.Id, item.Entry.DisplayName, state, item.Installed);
+                skillState.ToolTip = item.Error;
+                if (item.Error is not null) details.Children.Add(Text(item.Entry.DisplayName + " · " + UiText.Get(item.Error), 11));
                 foreach (var target in item.Targets) details.Children.Add(Text(target.Target.AgentName + " · " +
                     Path.Combine(target.Target.Root, item.Entry.Name), 10));
                 if (item.Targets.Any(t => t.PreserveExisting))
@@ -134,7 +148,7 @@ internal sealed class SkillPackInstallDialog : Window
             foreach (var group in next.Dependencies.GroupBy(d => d.PackageIdentity))
             {
                 var passed = group.All(d => d.State == SkillRequirementState.Passed);
-                var state = passed ? "Installed" : next.FilesOnly ? "Required to run" : group.Where(d => d.State != SkillRequirementState.Passed).All(d => SkillPackDependencies.CanInstall(d, context)) ? "Will install" : "Unavailable";
+                var state = passed ? "Installed" : next.FilesOnly ? "Required to run" : group.Where(d => d.State != SkillRequirementState.Passed).All(d => SkillPackDependencies.CanInstall(d, context)) ? "Will install" : "Install manually";
                 var name = string.Join(" + ", group.Select(d => d.Name + (d.Browser == "" ? "" : " · " + d.Browser)));
                 var label = AddRow(tools, "tool:" + group.First().Key, name, state, passed);
                 foreach (var dependency in group)
@@ -144,17 +158,33 @@ internal sealed class SkillPackInstallDialog : Window
                         UiText.Get(dependency.Detail ?? state) + " · " + (context ?? UiText.Get("Global")), 11));
                 }
                 var command = Text(SkillPackDependencies.Describe(group.First(), context), 10);
+                if (group.First().Tool is { } packageTool && Tools.ToolInstallationPolicy.IsHelper(packageTool))
+                    details.Children.Add(Text(packageTool.Package.Id + " · " + packageTool.Package.Scope, 11));
                 command.FlowDirection = FlowDirection.LeftToRight; details.Children.Add(command);
+                if (!passed && group.Any(d => !SkillPackDependencies.CanInstall(d, context)) &&
+                    (group.First().Tool?.Website ?? Tools.ToolRegistry.Manual(group.First().Id)?.Documentation) is { } official)
+                {
+                    var information = new Button { Content = UiText.Get("Official documentation"), ToolTip = official, HorizontalAlignment = HorizontalAlignment.Left };
+                    information.Click += (_, _) =>
+                    {
+                        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(official) { UseShellExecute = true }); }
+                        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Manual tool documentation: {0}", ex.GetType().Name); }
+                    };
+                    tools.Children.Add(information);
+                }
             }
             if (next.Dependencies.Length == 0) tools.Children.Add(Text("No additional tools required", 11));
             status.Text = UiText.Format("{0} skills · {1} already installed · {2} required tools",
                 next.Skills.Length, next.Skills.Count(s => s.Installed), next.Dependencies.Select(d => d.PackageIdentity).Distinct().Count());
-            install.IsEnabled = next.Skills.Any(s => !s.Installed && s.Error is null);
-            if (next.Skills.All(s => s.Installed)) status.Text = UiText.Get("This pack is already installed");
+            var missingTools = !next.FilesOnly && next.Dependencies.Any(d => SkillPackDependencies.CanInstall(d, context));
+            install.IsEnabled = next.Skills.Any(s => !s.Installed && s.Error is null) || missingTools;
+            if (next.Skills.All(s => s.Installed) && !missingTools)
+                status.Text = UiText.Get(next.Dependencies.Any(d => d.State != SkillRequirementState.Passed) ?
+                    "Skill files installed; runtime requirements remain" : "This pack is already installed");
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Pack preview: {0}", ex.GetType().Name); if (!closed && current == generation) status.Text = UiText.Get(ex.Message); }
-        finally { if (!closed && current == generation) progress.Visibility = Visibility.Collapsed; }
+        finally { if (!closed && current == generation) { progress.Visibility = Visibility.Collapsed; activity.Text = UiText.Get("Installation verifies every file before completion."); } }
     }
 
     private TextBlock AddRow(Panel panel, string key, string name, string state, bool installed)
@@ -172,16 +202,22 @@ internal sealed class SkillPackInstallDialog : Window
 
     private async void Install_Click(object sender, RoutedEventArgs e)
     {
-        if (done) { Close(); return; }
+        if (done && !retryAvailable) { Close(); return; }
+        done = retryAvailable = false;
         if (plan is null || running || !install.IsEnabled) return;
         running = true; filesOnly.IsEnabled = install.IsEnabled = global.IsEnabled = local.IsEnabled = false;
+        cancel.Content = UiText.Get("Cancel"); cancel.Visibility = Visibility.Visible;
         progress.Visibility = Visibility.Visible; progress.IsIndeterminate = true;
+        using var feedback = new SkillOperationActivity(activity, () => controller.Progress);
+        feedback.Report("Preparing", plan.Name);
         try
         {
             var result = await controller.InstallPackAsync(plan, new Progress<PackInstallProgress>(p =>
             {
                 if (closed || !running) return;
                 status.Text = UiText.Get(p.Stage);
+                feedback.Report(p.Stage, p.Detail ?? (p.Key.StartsWith("tool:") ? plan.Dependencies.FirstOrDefault(d => "tool:" + d.Key == p.Key)?.Name :
+                    plan.Skills.FirstOrDefault(s => "skill:" + s.Entry.Id == p.Key)?.Entry.DisplayName), p.Download);
                 progress.IsIndeterminate = p.Download is not null && p.Download.Percentage is null;
                 progress.Value = p.Total > 0 ? 100.0 * p.Completed / p.Total : 0;
                 if (indicators.TryGetValue(p.Key, out var label))
@@ -203,11 +239,15 @@ internal sealed class SkillPackInstallDialog : Window
                         details.Children.Add(Text(target.Target.AgentName + " · " + target.Target.Root + "\n" + UiText.Get(target.Message), 11));
                     if (indicators.TryGetValue("skill:" + skill.SkillId, out var label))
                     {
-                        label.Text = (skill.Success ? "✓ " : "✕ ") + UiText.Get(skill.Success ? skill.AlreadyInstalled ? "Already installed" : "Installed" : "Needs review");
+                        label.Text = (skill.Success ? "✓ " : "✕ ") + UiText.Get(skill.Success ? skill.AlreadyInstalled ? "Already installed" : "Installed" : "Failed");
                         label.ToolTip = UiText.Get(skill.Message);
                         label.SetResourceReference(TextBlock.ForegroundProperty, skill.Success ? "AiInstalledBadgeForegroundBrush" : "AiFailedBadgeForegroundBrush");
                     }
                 }
+                retryAvailable = !result.Cancelled && (result.Skills.Any(s => !s.Success) ||
+                    plan.Dependencies.Any(d => result.ToolErrors?.ContainsKey(d.Key) == true && SkillPackDependencies.CanInstall(d, plan.Project)));
+                foreach (var skill in result.Skills.Where(s => !s.Success))
+                    details.Children.Add(Text(plan.Skills.Single(s => s.Entry.Id == skill.SkillId).Entry.DisplayName + " · " + skill.Message, 11));
                 foreach (var record in controller.Installed.Where(r => r.PreviousContentBackup is not null &&
                     result.Skills.Any(s => s.SkillId == r.SkillId)).DistinctBy(r => r.PreviousContentBackup))
                     details.Children.Add(Text(UiText.Get("Previous copy preserved") + " · " + record.PreviousContentBackup, 11));
@@ -215,9 +255,12 @@ internal sealed class SkillPackInstallDialog : Window
                 if (result.Cancelled)
                     foreach (var item in plan.Skills.Where(s => !result.Skills.Any(r => r.SkillId == s.Entry.Id) && !s.Installed))
                         if (indicators.TryGetValue("skill:" + item.Entry.Id, out var label)) label.Text = UiText.Get("Cancelled");
-                status.Text = result.Cancelled ? UiText.Get("Cancelled") : UiText.Format("{0} installed · {1} already installed · {2} need review",
+                status.Text = result.Cancelled ? UiText.Get("Cancelled") : UiText.Format("{0} installed · {1} already installed · {2} failed",
                     result.Skills.Count(s => s.Success && !s.AlreadyInstalled), result.Skills.Count(s => s.AlreadyInstalled),
                     result.Skills.Count(s => !s.Success) + plan.Skills.Length - result.Skills.Length);
+                if (!result.Cancelled && result.ToolErrors?.Count > 0)
+                    status.Text += "\n" + UiText.Get("Skill files installed; runtime requirements remain");
+                activity.Text = result.ToolErrors?.Count > 0 ? string.Join("\n", result.ToolErrors.Values.Select(UiText.Get)) : UiText.Get("Installation verifies every file before completion.");
                 if (!result.Cancelled) { progress.IsIndeterminate = false; progress.Value = 100; }
             }
         }
@@ -225,7 +268,10 @@ internal sealed class SkillPackInstallDialog : Window
         finally
         {
             running = false; done = true;
-            if (!closed) { install.Content = UiText.Get("Close"); install.IsEnabled = true; cancel.Visibility = Visibility.Collapsed; }
+            if (!closed) { install.Content = UiText.Get(retryAvailable ? "Retry" : "Close"); install.IsEnabled = true;
+                filesOnly.IsEnabled = global.IsEnabled = retryAvailable;
+                local.IsEnabled = retryAvailable && project is not null && Directory.Exists(project) && controller.ProjectTarget("shared", project) is not null;
+                cancel.Content = UiText.Get("Close"); cancel.Visibility = retryAvailable ? Visibility.Visible : Visibility.Collapsed; }
             if (closeAfterCancel && !closed) Close();
         }
     }

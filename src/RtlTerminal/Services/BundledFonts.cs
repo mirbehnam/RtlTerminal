@@ -23,7 +23,7 @@ public static class BundledFonts
     ];
     public static IReadOnlyList<string> CatalogNames { get; } = Entries.Select(e => e.Name).ToArray();
     public static IReadOnlyList<string> Names => Entries.Where(e => OptionalFonts.Packages.FirstOrDefault(p => p.Id == e.Id) is not { } optional || OptionalFonts.IsInstalled(optional)).Select(e => e.Name).ToArray();
-    public static FontFamily DefaultFamily => Resolve("Cascadia Mono");
+    public static FontFamily DefaultFamily => Resolve(AppSettings.DefaultTerminalFontFamily);
     private static Entry? Find(string value) => Entries.FirstOrDefault(e =>
         string.Equals(value, e.Name, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(value, e.Family, StringComparison.OrdinalIgnoreCase) ||
@@ -33,9 +33,10 @@ public static class BundledFonts
     public static FontFamily Resolve(string name)
     {
         var first = name.Split(',')[0].Trim();
-        var entry = Find(IsExcluded(first) ? "Cascadia Mono" : first);
+        if (IsExcluded(first)) return DefaultFamily;
+        var entry = Find(first);
         if (entry != null && OptionalFonts.Packages.FirstOrDefault(p => p.Id == entry.Id) is { } optional)
-            return OptionalFonts.IsInstalled(optional) ? new FontFamily(new Uri(OptionalFonts.DirectoryFor(optional) + Path.DirectorySeparatorChar), "./#" + entry.Family) : DefaultFamily;
+            return OptionalFonts.IsInstalled(optional) ? new FontFamily(new Uri(OptionalFonts.DirectoryFor(optional) + Path.DirectorySeparatorChar), "./#" + entry.Family) : Resolve("Cascadia Mono");
         return entry is null ? new FontFamily(name) : new FontFamily(
             new Uri($"pack://application:,,,/RtlTerminal;component/Assets/Fonts/{entry.Id}/"), "./#" + entry.Family);
     }

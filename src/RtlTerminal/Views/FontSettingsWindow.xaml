@@ -6,8 +6,8 @@
         Icon="/RtlTerminal;component/Assets/RtlTerminal.ico"
         Width="900"
         Height="740"
-        MinWidth="780"
-        MinHeight="660"
+        MinWidth="680"
+        MinHeight="430"
         WindowStartupLocation="CenterOwner"
         Background="#f4f5f7">
     <Window.Resources>
@@ -23,143 +23,144 @@
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <TextBlock Text="{local:UiText Key='Settings'}" FontSize="25" FontWeight="SemiBold" Foreground="#182033" Margin="0,0,0,16"/>
         <TabControl x:Name="SettingsTabs" Grid.Row="1" Margin="0,0,0,16">
-            <TabItem Header="{local:UiText Key='General'}">
-                <Grid Margin="16">
-                    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-        <Grid Grid.Row="0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="135" />
-            </Grid.ColumnDefinitions>
+            <TabItem x:Name="GeneralSettingsTab" Header="{local:UiText Key='General'}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="16">
+                        <TextBlock Text="{local:UiText Key='History lines'}" FontWeight="SemiBold" Margin="0,0,0,6" />
+                        <ComboBox x:Name="HistorySizeComboBox" Width="145" FlowDirection="LeftToRight"
+                                  HorizontalAlignment="Left" IsEditable="True"
+                                  AutomationProperties.Name="{local:UiText Key='History lines'}"
+                                  ToolTip="{local:UiText Key='Maximum number of previous terminal lines kept in memory'}" />
+                        <TextBlock Margin="0,6,0,0" Foreground="#697386" FontSize="11" TextWrapping="Wrap"
+                                   Text="{local:UiText Key='Enter 0 to 50,000 lines. 0 disables scrollback.'}" />
+                        <StackPanel Margin="0,18,0,0">
+                            <CheckBox x:Name="VoiceModeCheckBox" Content="{local:UiText Key='Voice mode'}"
+                                      ToolTip="{local:UiText Key='Show the microphone and enable voice typing'}"
+                                      Margin="0,0,0,12" />
+                            <CheckBox x:Name="AutoHideMenuCheckBox" Content="{local:UiText Key='Automatically hide the menu bar'}"
+                                      ToolTip="{local:UiText Key='Press Alt or hover at the top edge of the terminal to show the menu.'}"
+                                      Margin="0,0,0,5" />
+                            <CheckBox x:Name="HideTabsWithMenuCheckBox" Content="{local:UiText Key='Hide the tab bar with the menu'}"
+                                      IsEnabled="{Binding IsChecked, ElementName=AutoHideMenuCheckBox}"
+                                      Margin="20,0,0,12" />
+                            <StackPanel Margin="0,0,0,12">
+                                <TextBlock Text="{local:UiText Key='Terminal bell'}" FontWeight="SemiBold" Margin="0,0,0,6" />
+                                <WrapPanel VerticalAlignment="Center">
+                                    <CheckBox x:Name="BellEnabledCheckBox" Content="{local:UiText Key='Play a sound'}" Margin="0,0,18,0" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="BellBackgroundCheckBox" Content="{local:UiText Key='Only when the window is inactive'}" Margin="0,0,18,0" VerticalAlignment="Center" IsEnabled="{Binding IsChecked, ElementName=BellEnabledCheckBox}" />
+                                    <ComboBox x:Name="BellSoundComboBox" Width="125" Margin="0,0,8,0" AutomationProperties.Name="{local:UiText Key='Bell sound'}">
+                                        <ComboBoxItem Content="{local:UiText Key='Notification sound'}" />
+                                        <ComboBoxItem Content="{local:UiText Key='Information sound'}" />
+                                        <ComboBoxItem Content="{local:UiText Key='Warning sound'}" />
+                                        <ComboBoxItem Content="{local:UiText Key='Error sound'}" />
+                                    </ComboBox>
+                                    <Button Content="{local:UiText Key='Test sound'}" Click="TestBell_Click" Padding="9,3" />
+                                </WrapPanel>
+                            </StackPanel>
+                            <TextBlock Text="{local:UiText Key='HTML preview range'}" Margin="0,0,0,5" />
+                            <ComboBox x:Name="PreviewScopeComboBox">
+                                <ComboBoxItem Content="{local:UiText Key='Current page only'}" />
+                                <ComboBoxItem Content="{local:UiText Key='Two pages before the current view through the end'}" />
+                                <ComboBoxItem Content="{local:UiText Key='Entire available history'}" />
+                            </ComboBox>
+                            <TextBlock Text="{local:UiText Key='Pane keyboard shortcuts'}" Margin="0,14,0,6" FontWeight="SemiBold" />
+                            <CheckBox x:Name="SplitShortcutCheckBox" Content="{local:UiText Key='Ctrl+Shift+D — Open a new pane'}" Margin="0,0,0,5" />
+                            <CheckBox x:Name="NavigateShortcutCheckBox" Content="{local:UiText Key='Ctrl+Shift+Left / Right — Switch panes'}" Margin="0,0,0,5" />
+                            <CheckBox x:Name="CloseShortcutCheckBox" Content="{local:UiText Key='Ctrl+Shift+W — Close the active pane (or its last tab)'}" />
+                            <TextBlock Text="{local:UiText Key='Disabled shortcuts are passed to the terminal. Ctrl+W is always passed through.'}" Foreground="#697386" Margin="0,5,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem x:Name="FontsSettingsTab" Header="{local:UiText Key='Fonts'}">
+                <Grid Margin="16" SizeChanged="FontPanel_SizeChanged">
+                    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="135" />
+                        </Grid.ColumnDefinitions>
 
-            <TabControl Margin="0,0,14,0">
-                <TabItem Header="{local:UiText Key='Standard fonts'}">
-                    <DockPanel Margin="8">
-                        <TextBlock DockPanel.Dock="Top"
-                                   Margin="2,0,2,8"
-                                   Foreground="#586174"
+                        <TabControl Margin="0,0,14,0">
+                            <TabItem Header="{local:UiText Key='Standard fonts'}">
+                                <DockPanel Margin="8">
+                                    <TextBlock DockPanel.Dock="Top"
+                                               Margin="2,0,2,8"
+                                               Foreground="#586174"
+                                               TextWrapping="Wrap"
+                                               Text="{local:UiText Key='Built-in and recommended terminal fonts.'}" />
+                                    <ListBox x:Name="StandardFontListBox"
+                                             ItemTemplate="{StaticResource FontRowTemplate}" ItemContainerStyle="{StaticResource FontRowItem}"
+                                             SelectionChanged="StandardFontListBox_SelectionChanged"
+                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+                                </DockPanel>
+                            </TabItem>
+                            <TabItem Header="{local:UiText Key='All fonts'}">
+                                <DockPanel Margin="8">
+                                    <TextBox x:Name="FontSearchTextBox"
+                                             DockPanel.Dock="Top"
+                                             Margin="0,0,0,8"
+                                             Padding="7"
+                                             TextChanged="FontSearchTextBox_TextChanged" />
+                                    <ListBox x:Name="FontListBox"
+                                             ItemTemplate="{StaticResource FontRowTemplate}" ItemContainerStyle="{StaticResource FontRowItem}"
+                                             SelectionChanged="FontListBox_SelectionChanged"
+                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+                                </DockPanel>
+                            </TabItem>
+                        </TabControl>
+
+                        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel>
+                            <TextBlock Text="{local:UiText Key='Size'}"
+                                       Margin="0,0,0,5" />
+                            <ComboBox x:Name="FontSizeComboBox"
+                                      IsEditable="True"
+                                      SelectionChanged="FontOption_Changed"
+                                      TextBoxBase.TextChanged="FontOption_Changed">
+                                <ComboBoxItem Content="8" />
+                                <ComboBoxItem Content="9" />
+                                <ComboBoxItem Content="10" />
+                                <ComboBoxItem Content="11" />
+                                <ComboBoxItem Content="12" />
+                                <ComboBoxItem Content="14" />
+                                <ComboBoxItem Content="15" />
+                                <ComboBoxItem Content="16" />
+                                <ComboBoxItem Content="18" />
+                                <ComboBoxItem Content="20" />
+                                <ComboBoxItem Content="22" />
+                                <ComboBoxItem Content="24" />
+                                <ComboBoxItem Content="28" />
+                                <ComboBoxItem Content="32" />
+                                <ComboBoxItem Content="36" />
+                                <ComboBoxItem Content="48" />
+                            </ComboBox>
+
+                            <CheckBox x:Name="BoldCheckBox"
+                                      Content="{local:UiText Key='Bold'}"
+                                      Margin="0,18,0,8"
+                                      Checked="FontOption_Changed"
+                                      Unchecked="FontOption_Changed" />
+                            <CheckBox x:Name="ItalicCheckBox"
+                                      Content="{local:UiText Key='Italic'}"
+                                      Checked="FontOption_Changed"
+                                      Unchecked="FontOption_Changed" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+
+                    <Border x:Name="FontPreviewPanel" Grid.Row="1" Visibility="Collapsed"
+                            Background="#10151f"
+                            CornerRadius="8"
+                            Padding="10"
+                            Margin="0,10,0,0">
+                        <ScrollViewer MaxHeight="56" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <TextBlock x:Name="PreviewTextBlock"
+                                   Foreground="#e6e6e6"
                                    TextWrapping="Wrap"
-                                   Text="{local:UiText Key='Built-in and recommended terminal fonts.'}" />
-                        <ListBox x:Name="StandardFontListBox"
-                                 ItemTemplate="{StaticResource FontRowTemplate}" ItemContainerStyle="{StaticResource FontRowItem}"
-                                 SelectionChanged="StandardFontListBox_SelectionChanged"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
-                    </DockPanel>
-                </TabItem>
-                <TabItem Header="{local:UiText Key='All fonts'}">
-                    <DockPanel Margin="8">
-                        <TextBox x:Name="FontSearchTextBox"
-                                 DockPanel.Dock="Top"
-                                 Margin="0,0,0,8"
-                                 Padding="7"
-                                 TextChanged="FontSearchTextBox_TextChanged" />
-                        <ListBox x:Name="FontListBox"
-                                 ItemTemplate="{StaticResource FontRowTemplate}" ItemContainerStyle="{StaticResource FontRowItem}"
-                                 SelectionChanged="FontListBox_SelectionChanged"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
-                    </DockPanel>
-                </TabItem>
-            </TabControl>
-
-            <StackPanel Grid.Column="1">
-                <TextBlock Text="{local:UiText Key='Size'}"
-                           Margin="0,0,0,5" />
-                <ComboBox x:Name="FontSizeComboBox"
-                          IsEditable="True"
-                          SelectionChanged="FontOption_Changed"
-                          TextBoxBase.TextChanged="FontOption_Changed">
-                    <ComboBoxItem Content="8" />
-                    <ComboBoxItem Content="9" />
-                    <ComboBoxItem Content="10" />
-                    <ComboBoxItem Content="11" />
-                    <ComboBoxItem Content="12" />
-                    <ComboBoxItem Content="14" />
-                    <ComboBoxItem Content="15" />
-                    <ComboBoxItem Content="16" />
-                    <ComboBoxItem Content="18" />
-                    <ComboBoxItem Content="20" />
-                    <ComboBoxItem Content="22" />
-                    <ComboBoxItem Content="24" />
-                    <ComboBoxItem Content="28" />
-                    <ComboBoxItem Content="32" />
-                    <ComboBoxItem Content="36" />
-                    <ComboBoxItem Content="48" />
-                </ComboBox>
-
-                <CheckBox x:Name="BoldCheckBox"
-                          Content="{local:UiText Key='Bold'}"
-                          Margin="0,18,0,8"
-                          Checked="FontOption_Changed"
-                          Unchecked="FontOption_Changed" />
-                <CheckBox x:Name="ItalicCheckBox"
-                          Content="{local:UiText Key='Italic'}"
-                          Checked="FontOption_Changed"
-                          Unchecked="FontOption_Changed" />
-
-                <TextBlock Text="{local:UiText Key='History lines'}"
-                           Margin="0,24,0,5" />
-                <ComboBox x:Name="HistorySizeComboBox"
-                          ToolTip="{local:UiText Key='Maximum number of previous terminal lines kept in memory'}">
-                    <ComboBoxItem Content="2,000" Tag="2000" />
-                    <ComboBoxItem Content="5,000" Tag="5000" />
-                    <ComboBoxItem Content="10,000" Tag="10000" />
-                </ComboBox>
-                <TextBlock Margin="0,6,0,0"
-                           Foreground="#697386"
-                           FontSize="11"
-                           TextWrapping="Wrap"
-                           Text="{local:UiText Key='Larger history uses more memory and may make scrolling slower.'}" />
-            </StackPanel>
-        </Grid>
-
-        <StackPanel Grid.Row="1" Margin="0,14,0,0">
-            <CheckBox x:Name="VoiceModeCheckBox" Content="{local:UiText Key='Voice mode'}"
-                      ToolTip="{local:UiText Key='Show the microphone and enable voice typing'}"
-                      Margin="0,0,0,12" />
-            <CheckBox x:Name="AutoHideMenuCheckBox" Content="{local:UiText Key='Automatically hide the menu bar'}"
-                      ToolTip="{local:UiText Key='Press Alt or hover at the top edge of the terminal to show the menu.'}"
-                      Margin="0,0,0,5" />
-            <CheckBox x:Name="HideTabsWithMenuCheckBox" Content="{local:UiText Key='Hide the tab bar with the menu'}"
-                      IsEnabled="{Binding IsChecked, ElementName=AutoHideMenuCheckBox}"
-                      Margin="20,0,0,12" />
-            <StackPanel Margin="0,0,0,12">
-                <TextBlock Text="{local:UiText Key='Terminal bell'}" FontWeight="SemiBold" Margin="0,0,0,6" />
-                <WrapPanel VerticalAlignment="Center">
-                    <CheckBox x:Name="BellEnabledCheckBox" Content="{local:UiText Key='Play a sound'}" Margin="0,0,18,0" VerticalAlignment="Center" />
-                    <CheckBox x:Name="BellBackgroundCheckBox" Content="{local:UiText Key='Only when the window is inactive'}" Margin="0,0,18,0" VerticalAlignment="Center" IsEnabled="{Binding IsChecked, ElementName=BellEnabledCheckBox}" />
-                    <ComboBox x:Name="BellSoundComboBox" Width="125" Margin="0,0,8,0" AutomationProperties.Name="{local:UiText Key='Bell sound'}">
-                        <ComboBoxItem Content="{local:UiText Key='Notification sound'}" />
-                        <ComboBoxItem Content="{local:UiText Key='Information sound'}" />
-                        <ComboBoxItem Content="{local:UiText Key='Warning sound'}" />
-                        <ComboBoxItem Content="{local:UiText Key='Error sound'}" />
-                    </ComboBox>
-                    <Button Content="{local:UiText Key='Test sound'}" Click="TestBell_Click" Padding="9,3" />
-                </WrapPanel>
-            </StackPanel>
-            <TextBlock Text="{local:UiText Key='HTML preview range'}" Margin="0,0,0,5" />
-            <ComboBox x:Name="PreviewScopeComboBox">
-                <ComboBoxItem Content="{local:UiText Key='Current page only'}" />
-                <ComboBoxItem Content="{local:UiText Key='Two pages before the current view through the end'}" />
-                <ComboBoxItem Content="{local:UiText Key='Entire available history'}" />
-            </ComboBox>
-            <TextBlock Text="{local:UiText Key='Pane keyboard shortcuts'}" Margin="0,14,0,6" FontWeight="SemiBold" />
-            <CheckBox x:Name="SplitShortcutCheckBox" Content="{local:UiText Key='Ctrl+Shift+D — Open a new pane'}" Margin="0,0,0,5" />
-            <CheckBox x:Name="NavigateShortcutCheckBox" Content="{local:UiText Key='Ctrl+Shift+Left / Right — Switch panes'}" Margin="0,0,0,5" />
-            <CheckBox x:Name="CloseShortcutCheckBox" Content="{local:UiText Key='Ctrl+Shift+W — Close the active pane (or its last tab)'}" />
-            <TextBlock Text="{local:UiText Key='Disabled shortcuts are passed to the terminal. Ctrl+W is always passed through.'}" Foreground="#697386" Margin="0,5,0,0" TextWrapping="Wrap" />
-        </StackPanel>
-
-        <Border Grid.Row="2"
-                Background="#10151f"
-                CornerRadius="8"
-                Padding="16"
-                Margin="0,16,0,16">
-            <TextBlock x:Name="PreviewTextBlock"
-                       Foreground="#e6e6e6"
-                       TextWrapping="Wrap"
-                       Text="Rtl Terminal  |  ترمینال فارسی  |  1234567890&#x0a;https://behnamapps.example" />
-        </Border>
-
+                                   Text="Rtl Terminal  |  ترمینال فارسی  |  1234567890&#x0a;https://behnamapps.example" />
+                        </ScrollViewer>
+                    </Border>
                 </Grid>
             </TabItem>
             <TabItem x:Name="ThemeSettingsTab" Header="{local:UiText Key='Theme'}">

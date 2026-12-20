@@ -20,10 +20,10 @@ internal static partial class Program
         if (Application.Current is null) _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
         UiText.Select(UiLanguage.English, false); AppTheme.Apply(AppThemeKind.Dark);
-        using var cache = new SkillCatalogService(Path.Combine(root, "catalog"));
+        using var cache = new SkillCatalogService(Path.Combine(root, "catalog"), channel: SkillCatalogChannel.Current);
         using var transport = new SkillHttpTransport();
         var store = userInstallation ? new SkillInstallService(transport) : new SkillInstallService(transport, Path.Combine(root, "inventory"), Path.Combine(root, "home"));
-        using var controller = new SkillLibraryController(cache, store);
+        using var controller = new SkillLibraryController(cache, userInstallation ? null : store);
         var window = new MainWindow { Width = 1040, Height = 780 };
         typeof(MainWindow).GetField("_receivingDetachedTab", flags)!.SetValue(window, true);
         var terminalHost = typeof(MainWindow).GetMethod("RunTerminalCommandAsync", flags)!.CreateDelegate<TerminalCommandHost>(window);
@@ -193,6 +193,35 @@ internal static partial class Program
             if (fake.Calls.Count(x => x == "ffmpeg-distribution") != 1 || !UiText.Get("Close").Equals(action.Content))
                 throw new Exception("One-click pack installation did not complete.");
             Capture("pack-completed-dark"); dialog.Close();
+            var retryStore = new SkillInstallService(new ContentTransport(bytes), Path.Combine(root, "retry-data"), Path.Combine(root, "retry-home"));
+            using (var retryController = new SkillLibraryController(cache, retryStore))
+            {
+                typeof(SkillLibraryController).GetProperty("Catalog", flags)!.SetValue(retryController, catalog);
+                var failing = new PackDependenciesFake { FailNode = true };
+                dialog = new SkillPackInstallDialog(retryController, "ui-pack", "Retry test", project, resources, failing) { Owner = owner };
+                dialog.Show(); SkillsPump(() => typeof(SkillPackInstallDialog).GetField("plan", flags)!.GetValue(dialog) is SkillPackPlan);
+                var retry = (Button)typeof(SkillPackInstallDialog).GetField("install", flags)!.GetValue(dialog)!;
+                retry.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                SkillsPump(() => (bool)typeof(SkillPackInstallDialog).GetField("done", flags)!.GetValue(dialog)!);
+                if (!Equals(retry.Content, "Retry") || !FindVisuals<TextBlock>(dialog).Any(t => t.Text.Contains("Node.js")))
+                    throw new Exception("A failed prerequisite hid its actual reason or offered no retry.");
+                failing.FailNode = false;
+                retry.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                SkillsPump(() => (bool)typeof(SkillPackInstallDialog).GetField("done", flags)!.GetValue(dialog)!);
+                if (!Equals(retry.Content, "Close") || !FindVisuals<TextBlock>(dialog).Any(t => t.Text.Contains("0 failed")))
+                    throw new Exception("Retry did not complete remaining skills or preserve verified successes.");
+                failing.Ready.Remove("ffmpeg-distribution");
+                var previousPlan = typeof(SkillPackInstallDialog).GetField("plan", flags)!.GetValue(dialog);
+                FindVisuals<Button>(dialog).Single(b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == "PackRequirementsRecheck")
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                SkillsPump(() => typeof(SkillPackInstallDialog).GetField("plan", flags)!.GetValue(dialog) is SkillPackPlan refreshed && !ReferenceEquals(refreshed, previousPlan));
+                if (!retry.IsEnabled) throw new Exception("An installed pack disabled missing-tool preparation.");
+                retry.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                SkillsPump(() => (bool)typeof(SkillPackInstallDialog).GetField("done", flags)!.GetValue(dialog)!);
+                if (!Equals(retry.Content, "Close") || !FindVisuals<TextBlock>(dialog).Any(t => t.Text.Contains("0 failed")))
+                    throw new Exception("The installed pack could not prepare its missing tools.");
+                Capture("pack-retry-completed"); dialog.Close();
+            }
             var saved = controller.Installed.Where(r => r.SkillId == entries[1].Id && r.PreviousContentBackup is not null).ToArray();
             if (saved.Length < 2 || saved.Select(r => r.PreviousContentBackup).Distinct().Count() != 1 ||
                 File.ReadAllText(Path.Combine(saved[0].PreviousContentBackup!, "user.txt")) != "manual copy must survive")

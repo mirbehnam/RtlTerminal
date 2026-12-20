@@ -13,14 +13,19 @@ Remote catalog descriptions never become commands. Add an entry with a stable ID
 official evidence and an explicit probe contract; group components under the same
 `ToolPackage`. The UI derives categories and cards from this registry.
 
-Windows automatic methods currently implemented:
+Only the positive local helper list in `ToolInstallationPolicy` can authorize
+installation. Registry membership, a WinGet ID and remote metadata are insufficient.
+The final installer enforces the same policy. LibreOffice, Blender, Godot, IDEs,
+engines, suites and model/browser downloads are user-managed; detection and official
+documentation remain available. Adding a tool definition does not grant permission.
+
+Windows automatic helper methods currently implemented:
 
 | Capabilities | Provider / exact package |
 | --- | --- |
 | FFmpeg + FFprobe | WinGet `Gyan.FFmpeg`, or verified Gyan portable ZIP (x64) |
 | ImageMagick | WinGet `ImageMagick.Q16-HDRI` |
 | Pandoc | WinGet `JohnMacFarlane.Pandoc` |
-| LibreOffice | WinGet `TheDocumentFoundation.LibreOffice` |
 | Typst | WinGet `Typst.Typst` |
 | jq | WinGet `jqlang.jq` |
 | yq | WinGet `MikeFarah.yq` |

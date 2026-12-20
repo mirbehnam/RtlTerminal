@@ -1,5 +1,16 @@
 # Skill Library — Phase 1 tracking
 
+## Catalog channel handoff, December 2026
+
+- [x] Review immutable catalog-v2 contract and frozen 0.7.0 legacy feed.
+- [x] Isolate channel caches, validators and resolver metadata.
+- [x] Support bounded 4,000-entry manifests and C++ source-specific byte limits.
+- [x] Check large installation, progress, cancellation and persistent inventory.
+- [x] Default pack order from catalog while preserving selected user sorting.
+- [x] Offline regression tests, builds and documentation. Debug/Release builds,
+  complete Skill Library/WPF suite, final channel suite and both shared-tool
+  suites passed locally on Windows. See `catalog-v2-handoff.md`.
+
 Scope: native schema-v2 consumer in RTL Terminal. No changes to the catalog repository, terminal engine, automatic dependency installation, external adapters or releases.
 
 - [x] Architecture review and baseline measurements

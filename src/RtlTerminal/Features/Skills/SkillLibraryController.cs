@@ -99,13 +99,13 @@ internal sealed partial class SkillLibraryController : IDisposable
             if (!disposed)
             {
                 if (Catalog?.ContentId != result.ContentId) { Requirements.Clear(); requirementCache.Clear(); }
-                Catalog = result; Status = "Catalog verified";
+                Catalog = result; Status = "Catalog verified"; catalogOffline = false;
                 Notify();
                 await LoadRepositoryStatsAsync(forceStatistics);
             }
         }
         catch (OperationCanceledException) { if (!disposed) Status = "Cancelled"; }
-        catch (Exception ex) { Fail(ex); Status = Catalog is null ? "Catalog unavailable" : "Showing the cached catalog"; }
+        catch (Exception ex) { catalogOffline = true; Fail(ex); Status = Catalog is null ? "Catalog unavailable" : "Showing the cached catalog"; }
         finally { refreshWait = null; Busy = false; Notify(); }
     }
     internal void CancelRefresh() { refreshWait?.Cancel(); catalog.CancelIfSoleConsumer(); }
@@ -124,7 +124,21 @@ internal sealed partial class SkillLibraryController : IDisposable
     }
     internal async Task ReadInstalledAsync()
     {
-        try { var result = await Task.Run(() => installs.ReadAsync(Token), Token); if (!disposed && InventoryIdentity(result) != InventoryIdentity(Installed)) Installed = result; }
+        try
+        {
+            var result = await Task.Run(async () =>
+            {
+                try { await installs.RecoverUpdatesAsync(Token); }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // The inventory remains inspectable even when recovery needs review.
+                    return (await installs.ReadAsync(Token), ex);
+                }
+                return (await installs.ReadAsync(Token), (Exception?)null);
+            }, Token);
+            if (!disposed && InventoryIdentity(result.Item1) != InventoryIdentity(Installed)) Installed = result.Item1;
+            if (result.Item2 is { } recoveryError) Fail(recoveryError);
+        }
         catch (OperationCanceledException) { }
         catch (Exception ex) { Fail(ex); }
         Notify();

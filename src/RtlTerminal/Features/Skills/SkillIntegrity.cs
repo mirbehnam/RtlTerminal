@@ -9,6 +9,14 @@ namespace RtlTerminal.Skills;
 internal static class SkillIntegrity
 {
     internal const int MaxFileBytes = 8 * 1024 * 1024, MaxSnapshotBytes = 24 * 1024 * 1024;
+    internal const int MaxManifestEntries = 4000;
+    internal const string CppSkillId = "petergpt/cpp-3d-styles/code-to-video-cpp";
+    internal const int CppFileLimit = 3_000_000;
+    internal const long CppTotalLimit = 60_000_000, DefaultTotalLimit = 64L * 1024 * 1024;
+    internal static bool IsCppSkill(SkillEntry skill) => skill.Id == CppSkillId &&
+        skill.Source.Text("repository") == "https://github.com/petergpt/cpp-3d-styles" && skill.Source.Text("path") == "skills/code-to-video-cpp";
+    internal static int FileLimit(SkillEntry skill) => IsCppSkill(skill) ? CppFileLimit : MaxFileBytes;
+    internal static long TotalLimit(SkillEntry skill) => IsCppSkill(skill) ? CppTotalLimit : DefaultTotalLimit;
     internal static readonly string[] Distribution = ["catalog.json", "categories.json", "packs.json", "sources.json",
         "schemas/catalog.schema.json", "schemas/categories.schema.json", "schemas/packs.schema.json", "schemas/sources.schema.json",
         "schemas/snapshot.schema.json", "schemas/candidates.schema.json", "schemas/discovery-sources.schema.json"];
@@ -33,7 +41,7 @@ internal static class SkillIntegrity
     {
         var source = skill.Source; var integrity = skill.Integrity; var entries = integrity.Array("manifest");
         Require(Commit(skill.Revision) && integrity.Text("algorithm") == "sha256-tree-v1" && integrity.Text("scope") == "skill-root", "Unsupported skill integrity contract.");
-        Require(entries.Length is > 0 and <= 2048 && entries.Length == integrity.GetProperty("fileCount").GetInt32(), "Invalid skill file inventory.");
+        Require(entries.Length is > 0 and <= MaxManifestEntries && entries.Length == integrity.GetProperty("fileCount").GetInt32(), "Invalid skill file inventory.");
         var names = new HashSet<string>(forWindowsInstall ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         var casing = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         long total = 0;
@@ -55,9 +63,9 @@ internal static class SkillIntegrity
             Require(names.Add(path), "Manifest path collision.");
             if (forWindowsInstall) Require(m.Text("type") == "file" && m.Text("mode") is "100644" or "100755" && m.Text("target") == "", "Links and submodules cannot be installed.");
             var size = m.GetProperty("size").GetInt64();
-            Require(size >= 0 && (!forWindowsInstall || size <= MaxFileBytes), "Skill file exceeds size limit."); total = checked(total + size);
+            Require(size >= 0 && (!(forWindowsInstall || IsCppSkill(skill)) || size <= FileLimit(skill)), "Skill file exceeds size limit."); total = checked(total + size);
         }
-        Require(total == integrity.GetProperty("totalBytes").GetInt64() && (!forWindowsInstall || total <= 64 * 1024 * 1024), "Skill size mismatch or size limit.");
+        Require(total == integrity.GetProperty("totalBytes").GetInt64() && (!(forWindowsInstall || IsCppSkill(skill)) || total <= TotalLimit(skill)), "Skill size mismatch or size limit.");
         if (forWindowsInstall)
             foreach (var path in names)
                 for (var slash = path.IndexOf('/'); slash >= 0; slash = path.IndexOf('/', slash + 1))
@@ -69,15 +77,17 @@ internal static class SkillIntegrity
             source.Text("contentHash") == integrity.Text("entryPointHash"), "Entry-point integrity mismatch.");
         // References are metadata only; never fetch or execute their targets.
     }
-    internal static SkillCatalog Validate(SkillBundle bundle)
+    internal static SkillCatalog Validate(SkillBundle bundle, string channel = SkillCatalogChannel.Legacy)
     {
+        SkillCatalogChannel.Validate(channel);
+        Require(bundle.Channel == channel, "Catalog cache channel mismatch.");
         Require(Commit(bundle.Commit) && bundle.Snapshot is { Length: > 0 and <= 128 * 1024 } && bundle.Files is not null && bundle.Files.Values.All(v => v is not null), "Invalid snapshot locator.");
         var snapshot = SkillJson.Parse(bundle.Snapshot); SkillSchema.Validate(snapshot, "snapshot");
         Require(snapshot.GetProperty("schemaVersion").GetInt32() == 2 && snapshot.Text("catalogId") == "rtl-terminal-skills" &&
             snapshot.Text("algorithm") == "sha256-files-v1" && snapshot.Text("snapshotVersion") == snapshot.Text("catalogVersion"), "Unsupported native snapshot.");
         var locator = snapshot.GetProperty("base");
         Require(locator.Text("repository") == "https://github.com/mirbehnam/RtlTerminal-Skills" &&
-            (locator.Text("kind") == "branch" && locator.Text("ref") == "main" && locator.Text("commit") == "" ||
+            (locator.Text("kind") == "branch" && locator.Text("ref") == channel && locator.Text("commit") == "" ||
              locator.Text("kind") is "commit" or "release" && locator.Text("commit") == bundle.Commit), "Unexpected snapshot base.");
         var files = snapshot.Array("files");
         Require(files.Select(f => f.Text("path")).Order(StringComparer.Ordinal).SequenceEqual(Distribution.Order(StringComparer.Ordinal)) &&

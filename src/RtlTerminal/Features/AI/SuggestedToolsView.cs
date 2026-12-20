@@ -14,6 +14,7 @@ internal sealed class SuggestedToolsView : UserControl, IDisposable
     private readonly string workingDirectory, environment;
     private readonly ToolDetectionService detection;
     private readonly ToolInstallationService installer;
+    private readonly Func<DiagnosticResult, Task>? repairPath;
     private readonly CancellationTokenSource lifetime = new();
     private CancellationTokenSource? checking;
     private readonly Dictionary<string, ToolObservation> observations = new(StringComparer.Ordinal);
@@ -38,11 +39,13 @@ internal sealed class SuggestedToolsView : UserControl, IDisposable
         ? string.Join(" + ", tool.Package.Components.Select(id => ToolRegistry.Find(id)?.Name ?? id)) : tool.Name;
     private bool PackageVerified(ToolDefinition tool) => tool.Package.Components.All(id => observations.GetValueOrDefault(id)?.Verified == true);
     internal SuggestedToolsView(TerminalCommandHost host, string workingDirectory, string environment,
-        ToolDetectionService? detection = null, ToolInstallationService? installer = null)
+        ToolDetectionService? detection = null, ToolInstallationService? installer = null,
+        Func<DiagnosticResult, Task>? repairPath = null)
     {
         this.host = host; this.workingDirectory = workingDirectory; this.environment = environment;
         this.detection = detection ?? ToolDetectionService.Shared;
         this.installer = installer ?? new(this.detection);
+        this.repairPath = repairPath;
         SetResourceReference(ForegroundProperty, "ChromeForegroundBrush");
         UiText.Changed += Localize;
         Build();
@@ -209,6 +212,17 @@ internal sealed class SuggestedToolsView : UserControl, IDisposable
         }
         else if (!tool.CanInstallOnWindows || environment != "Windows") panel.Children.Add(Text("Manual installation"));
         var recheck = Button("Recheck", () => CheckAsync(tool)); recheck.IsEnabled = !busy; actions.Children.Add(recheck);
+        if (environment == "Windows" && repairPath is not null && DoctorToolPathRepair.Needed(observation, TerminalCommandEnvironment.EffectivePath))
+        {
+            var fixPath = Button("Add to PATH", async () =>
+            {
+                await repairPath(DoctorToolPathRepair.Create(tool, observation!, detection));
+                if (!disposed) await CheckAsync(tool);
+            }, primary: true);
+            fixPath.IsEnabled = !busy; actions.Children.Add(fixPath);
+            AutomationProperties.SetAutomationId(fixPath, "ToolAddToPath-" + tool.Id);
+            panel.Children.Add(Text("Installed outside PATH"));
+        }
         actions.Children.Add(Button("Official documentation", () => { Process.Start(new ProcessStartInfo(tool.Website) { UseShellExecute = true }); return Task.CompletedTask; }));
         panel.Children.Add(actions);
         var details = new Expander { Header = UiText.Get("Details"), Margin = new Thickness(0, 1, 0, 0), IsExpanded = expanded.Contains(tool.Id) };
@@ -258,12 +272,21 @@ internal sealed class SuggestedToolsView : UserControl, IDisposable
     private async Task CheckAsync(ToolDefinition tool)
     {
         notice.Text = UiText.Get("Checking...") + " " + tool.Name;
-        foreach (var component in tool.Package.Components)
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(8));
+        try
         {
-            var result = await Task.Run(() => detection.ObserveAsync(component, environment, true, lifetime.Token, force: true), lifetime.Token);
-            if (disposed) return; observations[component] = result;
+            foreach (var component in tool.Package.Components)
+            {
+                var result = await Task.Run(() => detection.ObserveAsync(component, environment, true, deadline.Token, force: true), deadline.Token);
+                if (disposed) return; observations[component] = result;
+            }
+            notice.Text = UiText.Get("Ready."); Render();
         }
-        notice.Text = UiText.Get("Ready."); Render();
+        catch (OperationCanceledException) when (!lifetime.IsCancellationRequested)
+        {
+            if (!disposed) { notice.Text = UiText.Get("Tool verification timed out. Recheck the tool to confirm its current status."); Render(); }
+        }
     }
     private async Task CheckAllAsync()
     {

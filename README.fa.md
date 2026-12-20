@@ -133,6 +133,15 @@
 
 تیک سبز، صحت نصب فایل‌ها را نشان می‌دهد. برچسب‌های [Free و Hybrid](docs/free-local-mode.md) به قابلیت‌های بررسی‌شده مربوط‌اند. برنامه نمی‌تواند فرمان‌هایی را که ایجنت مستقیماً اجرا می‌کند ایزوله کند یا رایگان و آفلاین بودن آن‌ها را تضمین کند.
 
+## سیاست امضای کد (Code signing policy)
+
+امضای کد رایگان توسط [SignPath.io](https://signpath.io/) و گواهی توسط [SignPath Foundation](https://signpath.org/).
+
+- **توسعه‌دهنده و بازبین:** [Behnam Tajadini (`@mirbehnam`)](https://github.com/mirbehnam)
+- **تأییدکنندهٔ امضا:** [Behnam Tajadini (`@mirbehnam`)](https://github.com/mirbehnam)
+- **حریم خصوصی:** [سیاست حریم خصوصی RTL Terminal](https://mirbehnam.github.io/RtlTerminal/privacy.html) ([PRIVACY.md](PRIVACY.md))
+- **جزئیات کامل:** [Code signing policy](https://mirbehnam.github.io/RtlTerminal/code-signing.html)
+
 ## حمایت از توسعهٔ مستقل
 
 اگر RTL Terminal در وقتتان صرفه‌جویی می‌کند یا کار با ایجنت‌ها را به زبان خودتان آسان‌تر کرده، حمایت مالی شما کمک می‌کند زمان بیشتری برای رفع باگ‌ها، بهبود سرعت، مستندسازی و ساخت قابلیت‌های تازه بگذارم. این حمایت کاملاً اختیاری است.

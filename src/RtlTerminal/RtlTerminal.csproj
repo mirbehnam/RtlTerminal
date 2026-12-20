@@ -25,6 +25,10 @@
     <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
 
     <Version>1.1.13</Version>
+    <AssemblyVersion>$(Version).0</AssemblyVersion>
+    <FileVersion>$(Version).0</FileVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Copyright>Copyright (c) 2026 PersianTerminal contributors</Copyright>
 
     <Nullable>enable</Nullable>
 

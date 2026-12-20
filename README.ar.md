@@ -133,6 +133,15 @@
 
 تؤكد العلامة الخضراء سلامة تثبيت الملفات. يصف تصنيفا [Free وHybrid](docs/free-local-mode.md) الإمكانات التي خضعت للمراجعة. لا تستطيع الطرفية عزل الأوامر التي ينفّذها الوكيل مباشرة أو ضمان تشغيلها دون إنترنت أو تكلفة.
 
+## سياسة توقيع الشيفرة (Code signing policy)
+
+توقيع الشيفرة المجاني مقدّم من [SignPath.io](https://signpath.io/)، والشهادة من [SignPath Foundation](https://signpath.org/).
+
+- **المطورون والمراجعون:** [Behnam Tajadini (`@mirbehnam`)](https://github.com/mirbehnam)
+- **المعتمدون:** [Behnam Tajadini (`@mirbehnam`)](https://github.com/mirbehnam)
+- **سياسة الخصوصية:** [سياسة خصوصية RTL Terminal](https://mirbehnam.github.io/RtlTerminal/privacy.html) ([PRIVACY.md](PRIVACY.md))
+- **التفاصيل الكاملة:** [Code signing policy](https://mirbehnam.github.io/RtlTerminal/code-signing.html)
+
 ## ادعم التطوير المستقل
 
 إذا وفّرت عليك RTL Terminal وقت الإعداد أو سهّلت عليك العمل بلغتك، فإن دعمك يساعدني على تخصيص وقت أكبر لإصلاح المشكلات وتحسين الأداء وكتابة الأدلة وتطوير مزايا جديدة. الدعم المالي اختياري تمامًا.

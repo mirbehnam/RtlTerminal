@@ -211,7 +211,7 @@ public partial class MainWindow
 
     private void UpdateZoomMenuVisibility()
     {
-        var baseline = Math.Clamp(AppSettings.LoadFont()?.Size ?? 14.0, 8, 48);
+        var baseline = Math.Clamp(AppSettings.LoadFont()?.Size ?? AppSettings.DefaultTerminalFontSize, 8, 48);
         var visibility = Math.Abs(TerminalTextBox.FontSize - baseline) > .01 ? Visibility.Visible : Visibility.Collapsed;
         ResetZoomMenuItem.Visibility = visibility;
         ResetZoomSeparator.Visibility = visibility;
@@ -254,7 +254,7 @@ public partial class MainWindow
     private void ResetFontSize()
     {
         var saved = AppSettings.LoadFont();
-        var defaultSize = Math.Clamp(saved?.Size ?? 14.0, 8, 48);
+        var defaultSize = Math.Clamp(saved?.Size ?? AppSettings.DefaultTerminalFontSize, 8, 48);
         _zoomReflowDue = Environment.TickCount64 + 180;
         ApplyFontSettings(new TerminalFontSettings(
             BundledFonts.DisplayName(TerminalTextBox.FontFamily),

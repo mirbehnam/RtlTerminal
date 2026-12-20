@@ -355,11 +355,18 @@ internal static partial class Program
                 installedSuggestion.Results.Single(r => r.Id == "suggested.ffmpeg").SafeRemediations.Any(r => r.Kind == DiagnosticRemediationKind.Command))
                 throw new Exception("Installed suggested tools must not offer a redundant installation.");
             var toolInstaller = new RtlTerminal.Tools.ToolInstallationService(sharedSuggestions, Path.Combine(dir, "managed-tools"));
+            var partialRepair = await toolInstaller.PlanAsync(RtlTerminal.Tools.ToolRegistry.Find("ffprobe")!, "Windows", dir, default);
+            if (!partialRepair.Portable || partialRepair.Command is not null)
+                throw new Exception("A missing FFprobe beside runnable FFmpeg must offer verified distribution repair, avoiding a redundant WinGet install.");
+            File.Delete(Path.Combine(suggestionsDir, "ffmpeg.exe"));
+            await sharedSuggestions.InvalidateAsync(["ffmpeg"], default);
             var command = (await toolInstaller.PlanAsync(RtlTerminal.Tools.ToolRegistry.Find("ffprobe")!, "Windows", dir, default)).Command!;
             if (!command.Arguments.Contains("--exact") || !command.Arguments.Contains("winget") ||
                 !command.Arguments.Contains("Gyan.FFmpeg") || command.Verify is null || await command.Verify(default))
                 throw new Exception("Shared FFmpeg installation must use an exact reviewed ID and independently verify missing FFprobe.");
             await File.WriteAllTextAsync(Path.Combine(suggestionsDir, "ffprobe.exe"), "not executed");
+            if (await command.Verify(default)) throw new Exception("FFprobe alone cannot verify the shared media distribution.");
+            await File.WriteAllTextAsync(Path.Combine(suggestionsDir, "ffmpeg.exe"), "not executed");
             if (!await command.Verify(default)) throw new Exception("Package verification must succeed only after both executables run.");
             var missingWingetProbe = new DoctorToolProbe((_, _, _, _) => throw new Exception("Unexpected process"), () => "", () => "", includeStandardDirectories: false);
             var noManagerService = new DiagnosticService(mgr1, new DoctorCache(Path.Combine(dir, "suggestions-no-winget")), [new SuggestedToolsCheck()], toolProbe: missingWingetProbe);

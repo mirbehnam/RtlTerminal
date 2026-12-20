@@ -4,7 +4,6 @@ using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text.Json;
-using System.Runtime.InteropServices;
 
 namespace RtlTerminal.AI;
 
@@ -51,7 +50,7 @@ internal static class DoctorPathRepair
         var process = Read("Process");
         Write(user with { Raw = PrioritizeDirectories(user.Raw, directories) });
         Write(process with { Raw = PrioritizeDirectories(process.Raw, directories) });
-        SendMessageTimeout(new IntPtr(0xffff), 0x001A, IntPtr.Zero, "Environment", 2, 1000, out _);
+        EnvironmentChangeNotification.Notify();
         ShellProfiles.ResetSearch();
     }
 
@@ -120,11 +119,9 @@ internal static class DoctorPathRepair
                 if (Read(after[i].Scope) == after[i]) Write(before[i]);
             throw;
         }
-        SendMessageTimeout(new IntPtr(0xffff), 0x001A, IntPtr.Zero, "Environment", 2, 1000, out _);
+        EnvironmentChangeNotification.Notify();
         ShellProfiles.ResetSearch();
         foreach (var old in new DirectoryInfo(directory).GetFiles("*.dpapi").OrderByDescending(f => f.Name).Skip(10)) old.Delete();
         return "Requested PATH changes were saved and verified. Existing terminal processes keep their inherited PATH. Encrypted recovery snapshot: " + backup;
     }
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint message, IntPtr wParam, string lParam, uint flags, uint timeout, out IntPtr result);
 }

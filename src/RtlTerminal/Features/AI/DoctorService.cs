@@ -44,6 +44,7 @@ internal sealed class DiagnosticService
         new NetworkDiagnosticCheck(),
         new PermissionsCheck(),
         new ConfigurationCheck(),
+        new CodexDaemonCheck(),
         new TerminalIntegrationCheck(),
         new SuggestedToolsCheck()
     ];
@@ -277,7 +278,7 @@ internal sealed class DiagnosticService
             if (environment != "Windows") return (false, "This repair applies only to Windows.");
             var message = await remediation.Apply(ct).ConfigureAwait(false);
             await cache.InvalidateEnvironmentAsync(environment, ct).ConfigureAwait(false);
-            await agentManager.RefreshLocalAsync(true, ct).ConfigureAwait(false);
+            if (remediation.RefreshAgents) await agentManager.RefreshLocalAsync(true, ct).ConfigureAwait(false);
             return (true, message);
         }
         if (remediation.Kind != DiagnosticRemediationKind.EnvironmentRefresh)

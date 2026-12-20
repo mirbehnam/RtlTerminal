@@ -35,7 +35,7 @@ internal sealed partial class SkillLibraryController
     }
 
     internal async Task<SkillPackPlan> PreviewPackAsync(string packId, string? project, CancellationToken cancellation,
-        SkillPackDependencies? dependencies = null, bool filesOnly = false)
+        SkillPackDependencies? dependencies = null, bool filesOnly = false, bool forceRequirements = false)
     {
         var snapshot = Catalog ?? throw new InvalidOperationException("Catalog unavailable");
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token, cancellation);
@@ -77,7 +77,7 @@ internal sealed partial class SkillLibraryController
                     string? error = null;
                     try
                     {
-                        if (record is not null && Directory.Exists(path)) await installs.VerifyAsync(record, ct).ConfigureAwait(false);
+                        if (record is not null && Directory.Exists(path)) await installs.InspectOwnershipAsync(record, ct).ConfigureAwait(false);
                         else if (record is not null && !File.Exists(path)) record = null;
                         else if (Directory.Exists(path) || File.Exists(path)) error = "Existing files require review";
                     }
@@ -91,13 +91,18 @@ internal sealed partial class SkillLibraryController
                     (targets.Count == 0 ? "No supported installation destinations" : null), []));
             }
             var required = SkillPackDependencies.Collect(items, project);
-            for (var i = 0; i < required.Length; i++)
+            using var checkBudget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            checkBudget.CancelAfter(TimeSpan.FromSeconds(10));
+            await Parallel.ForEachAsync(Enumerable.Range(0, required.Length), new ParallelOptions { MaxDegreeOfParallelism = 3, CancellationToken = ct }, async (i, _) =>
             {
-                try { required[i] = await dependencies.CheckAsync(required[i], project, ct).ConfigureAwait(false); }
+                try { required[i] = forceRequirements ? await dependencies.RecheckAsync(required[i], project, checkBudget.Token).ConfigureAwait(false)
+                    : await dependencies.CheckAsync(required[i], project, checkBudget.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                { required[i] = required[i] with { State = SkillRequirementState.Unknown, Detail = "Check timed out. Skill files can still be installed." }; }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Pack dependency check {0}: {1}", required[i].Id, ex.GetType().Name);
                     required[i] = required[i] with { State = SkillRequirementState.Unknown, Detail = "Could not verify this requirement" }; }
-            }
+            });
             return new SkillPackPlan(snapshot.ContentId, snapshot.Version, packId, pack.Text("name"), project,
                 items.Select(s => s with { Requirements = required.Where(d => d.NeededBy.Contains(s.Entry.Id)).Select(d => d.Key).ToArray() }).ToArray(), required) { FilesOnly = filesOnly };
         }, ct);
@@ -117,6 +122,7 @@ internal sealed partial class SkillLibraryController
         var ct = stop.Token;
         var results = new List<PackSkillResult>();
         var toolsReady = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var toolErrors = new Dictionary<string, string>(StringComparer.Ordinal);
         var packagesDone = new HashSet<string>(StringComparer.Ordinal);
         var total = plan.Skills.Length + (plan.FilesOnly ? 0 : plan.Dependencies.Length);
         var completed = 0;
@@ -131,18 +137,18 @@ internal sealed partial class SkillLibraryController
             foreach (var dependency in plan.FilesOnly ? [] : plan.Dependencies)
             {
                 ct.ThrowIfCancellationRequested();
-                Report("tool:" + dependency.Key, "Checking requirements...");
+                Report("tool:" + dependency.Key, "Checking requirements...", dependency.Name);
                 var okay = false;
                 string? detail = null;
                 try
                 {
                     var checkedTool = await dependencies.CheckAsync(dependency, plan.Project, ct);
                     okay = checkedTool.State == SkillRequirementState.Passed;
-                    if (!okay)
+                    if (!okay && SkillPackDependencies.CanInstall(checkedTool, plan.Project))
                     {
                         if (packagesDone.Add(dependency.PackageIdentity))
                         {
-                            Report("tool:" + dependency.Key, "Installing");
+                            Report("tool:" + dependency.Key, "Installing", dependency.Name + " · " + SkillPackDependencies.Describe(checkedTool, plan.Project));
                             var host = CommandHost ?? ((_, _) => throw new NotSupportedException("Terminal command hosting is unavailable."));
                             okay = await dependencies.InstallAsync(checkedTool, plan.Project, host,
                                 new Progress<ToolOperationProgress>(p => progress?.Report(new("tool:" + dependency.Key, p.Stage, completed, total, Download: p.Download))), ct);
@@ -154,30 +160,35 @@ internal sealed partial class SkillLibraryController
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Pack dependency {0}: {1}", dependency.Id, ex.GetType().Name); detail = ex.Message; }
                 toolsReady[dependency.Key] = okay; completed++;
-                Report("tool:" + dependency.Key, okay ? "Installed" : "Failed", detail);
+                if (!okay) toolErrors[dependency.Key] = dependency.Name + ": " + UiText.Get(string.IsNullOrWhiteSpace(detail) ? "Manual verification or installation required" : detail);
+                Report("tool:" + dependency.Key, okay ? "Installed" : "Required to run", dependency.Name + " · " + detail);
             }
             // Each skill gets one bounded content cache, shared across all its agent roots.
             foreach (var item in plan.Skills)
             {
                 ct.ThrowIfCancellationRequested();
                 var key = "skill:" + item.Entry.Id;
-                Report(key, "Installing");
+                Report(key, "Installing", item.Entry.DisplayName);
                 var targets = Array.Empty<SkillTargetResult>();
                 var error = item.Installed ? null : item.Error;
-                if (!plan.FilesOnly && !item.Installed && item.Requirements.Any(k => !toolsReady.GetValueOrDefault(k)))
-                    error ??= "Required tools could not be verified";
                 if (item.Installed)
                 {
                     // A preview can skip a different scope. Never write into that scope if the
                     // installation disappeared while the confirmation window was open.
                     var records = await installs.ReadAsync(ct);
                     var verified = new List<SkillTargetResult>();
+                    var verifiedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     foreach (var target in item.Targets)
                     {
                         try
                         {
                             var record = records.Single(r => r.InstallationId == target.Existing!.InstallationId);
-                            await Task.Run(() => installs.VerifyAsync(record, ct), ct);
+                            if (!verifiedPaths.Contains(record.Destination))
+                            {
+                                var fileProgress = new Progress<string>(file => Report(key, "Verifying integrity", target.Target.AgentName + " · " + file));
+                                await Task.Run(() => installs.VerifyAsync(record, ct, progress: fileProgress), ct);
+                                verifiedPaths.Add(record.Destination);
+                            }
                             verified.Add(new(target.Target, true, "Already installed"));
                         }
                         catch (OperationCanceledException) { throw; }
@@ -203,7 +214,7 @@ internal sealed partial class SkillLibraryController
                 results.Add(new(item.Entry.Id, success, already, error ?? (already ? "Already installed" : "Installed"), targets));
                 Report(key, success ? already ? "Already installed" : "Installed" : targets.Any(t => t.Success) ? "Partial installation" : "Failed", error);
             }
-            Status = results.All(r => r.Success) ? "Pack installed" : "Pack partially installed";
+            Status = results.All(r => r.Success) ? toolErrors.Count == 0 ? "Pack installed" : "Skill files installed; runtime requirements remain" : "Pack partially installed";
         }
         catch (OperationCanceledException) { cancelled = true; Status = "Cancelled"; }
         finally
@@ -213,6 +224,6 @@ internal sealed partial class SkillLibraryController
             catch (Exception ex) { Fail(ex); }
             SetDownloadProgress(null); Mutating = false; Progress = null; Notify();
         }
-        return new(results.ToArray(), cancelled);
+        return new(results.ToArray(), cancelled, toolErrors);
     }
 }

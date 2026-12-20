@@ -30,8 +30,8 @@ internal static partial class Program
         Wheel(-120); Expect(100);
         Position(100.25); // Direct dragging/search positioning remains pixel-based.
         if (Math.Abs(view.VerticalOffset / height - 100.25) > .01) throw new Exception("Direct scrollbar positioning was snapped");
-        Wheel(120); Expect(97);
-        Position(100); Wheel(60); Expect(100); Wheel(60); Expect(97);
+        Wheel(120); Expect(97.25);
+        Position(100); Wheel(60); Expect(98.5); Wheel(60); Expect(97);
         Position(100); Wheel(60); Wheel(-60); Expect(100);
         Position(100); Wheel(-120); Wheel(-120); Wheel(-120);
         if (Math.Abs(view.VerticalOffset - 100 * height) > .01) throw new Exception("Wheel burst should be applied in one queued update");
@@ -73,6 +73,6 @@ internal static partial class Program
             throw new Exception("Persian shaping cache survived a font change");
         textView.RefreshTheme();
         if (cache.Count != 0) throw new Exception("Persian shaping cache survived a theme change");
-        Console.WriteLine("PASS whole-line wheel steps, accumulated deltas, coalescing, Windows page/disabled settings, boundaries, parent interception and shared Persian shaping with style/font/theme isolation");
+        Console.WriteLine("PASS high-resolution wheel movement, coalescing, Windows page/disabled settings, boundaries, parent interception and shared Persian shaping with style/font/theme isolation");
     }
 }

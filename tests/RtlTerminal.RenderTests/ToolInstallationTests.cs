@@ -34,7 +34,9 @@ internal static partial class Program
             var probe = new DoctorToolProbe((path, args, _, _) => Task.FromResult((0,
                 Path.GetFileNameWithoutExtension(path) is "ffmpeg" or "ffprobe" ? "ffmpeg version 7.1.0" : "1.10.0", false)), () => bin, () => bin, false);
             var detection = new ToolDetectionService(probe, Path.Combine(root, "detections"), () => bin);
-            var installer = new ToolInstallationService(detection, Path.Combine(root, "managed"));
+            var installer = new ToolInstallationService(detection, Path.Combine(root, "managed"),
+                downloadFactory: () => throw new Exception("A command-provider fixture attempted a real download."),
+                publishPaths: _ => throw new Exception("A fixture attempted to modify real PATH."));
             var plan = await installer.PlanAsync(ToolRegistry.Find("ffmpeg")!, "Windows", root, default);
             if (plan.Command is null || !plan.Command.Arguments.SequenceEqual(["install", "--id", "Gyan.FFmpeg", "--exact", "--source", "winget"]))
                 throw new Exception("FFmpeg plan must install the one reviewed shared distribution.");
@@ -56,6 +58,12 @@ internal static partial class Program
                 throw new Exception("Concurrent FFmpeg/FFprobe requests installed the shared package twice or skipped component verification.");
             try { await installer.PlanAsync(ToolRegistry.Find("ffmpeg")!, "Windows", root, default); throw new Exception("Redundant installation was offered."); }
             catch (InvalidOperationException) { }
+            File.Delete(Path.Combine(bin, "ffprobe.exe"));
+            var partialFfmpeg = await installer.PlanAsync(ToolRegistry.Find("ffmpeg")!, "Windows", root, default);
+            var missingProbe = await installer.PlanAsync(ToolRegistry.Find("ffprobe")!, "Windows", root, default);
+            if (!partialFfmpeg.Portable || !missingProbe.Portable || partialFfmpeg.Command is not null || missingProbe.Command is not null)
+                throw new Exception("A missing FFprobe tried an already-installed WinGet package instead of repairing the shared distribution.");
+            await File.WriteAllTextAsync(Path.Combine(bin, "ffprobe.exe"), "not executed");
             try { await installer.PlanAsync(ToolRegistry.Find("ffmpeg")!, "Ubuntu", root, default); throw new Exception("Windows installer was offered to WSL."); }
             catch (NotSupportedException) { }
             try { await installer.PlanAsync(ToolRegistry.Find("jq")! with { Name = "untrusted" }, "Windows", root, default); throw new Exception("Remote definition created an installer."); }
@@ -67,13 +75,19 @@ internal static partial class Program
             if (!componentRepair.Portable || componentRepair.Command is not null)
                 throw new Exception("Doctor cannot repair a missing FFprobe through the verified shared distribution.");
             var partial = await installer.PlanAsync(ToolRegistry.Find("ffmpeg")!, "Windows", root, default);
-            var unverified = await installer.InstallAsync(partial, (_, _) => Task.FromResult(new CommandResult(0, false)), null, default);
-            if (unverified.Verified || !unverified.Components[0].Verified || unverified.Components[1].Verified)
-                throw new Exception("Exit zero marked a missing shared component as installed.");
-            var failed = await installer.InstallAsync(partial, (_, _) => Task.FromResult(new CommandResult(2, false)), null, default);
+            if (!partial.Portable) throw new Exception("Partial FFmpeg must use the component repair provider.");
+            // Command-result semantics use a separate missing tool. A partial media
+            // distribution now correctly selects verified direct repair instead.
+            var commandOnly = await installer.PlanAsync(ToolRegistry.Find("jq")!, "Windows", root, default);
+            var unverified = await installer.InstallAsync(commandOnly, (_, _) => Task.FromResult(new CommandResult(0, false)), null, default);
+            if (unverified.Verified || unverified.Components.Any(c => c.Verified))
+                throw new Exception("Exit zero marked an absent executable as installed.");
+            var failed = await installer.InstallAsync(commandOnly, (_, _) => Task.FromResult(new CommandResult(2, false)), null, default);
             if (failed.Verified || failed.ExitCode != 2) throw new Exception("A failed package command reported verified success.");
-            var cancelled = await installer.InstallAsync(partial, (_, _) => Task.FromResult(new CommandResult(null, true)), null, default);
-            if (!cancelled.Cancelled || cancelled.Verified || !cancelled.Components[0].Verified) throw new Exception("Cancellation lost actual installed state.");
+            var cancelled = await installer.InstallAsync(commandOnly, (_, _) => Task.FromResult(new CommandResult(null, true)), null, default);
+            if (!cancelled.Cancelled || cancelled.Verified || cancelled.Components.Any(c => c.Verified) ||
+                !(await detection.ObserveAsync("ffmpeg", "Windows", true, default, force: true)).Verified)
+                throw new Exception("Cancellation lost actual installed state.");
             var archiveBytes = ToolArchive(("ffmpeg-test/bin/ffmpeg.exe", "fixture"u8.ToArray(), 0), ("ffmpeg-test/bin/ffprobe.exe", "fixture"u8.ToArray(), 0), ("ffmpeg-test/LICENSE.txt", "fixture license"u8.ToArray(), 0));
             var hash = Convert.ToHexString(SHA256.HashData(archiveBytes)); var network = 0;
             var portableRoot = Path.Combine(root, "portable"); var portableBin = Path.Combine(portableRoot, "ffmpeg-distribution", "bin");

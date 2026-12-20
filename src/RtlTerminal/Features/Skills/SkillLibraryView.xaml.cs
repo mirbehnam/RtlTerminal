@@ -124,9 +124,10 @@ internal partial class SkillLibraryView : UserControl, IDisposable
     private async Task SelectAsync(string next)
     {
         scrollPositions[section] = Scroll.VerticalOffset;
-        section = next; detail = null; pack = null; page = 0;
+        section = next; detail = null; pack = null; page = 0; updateConfirmation = null;
         if (next is "Installed" or "Updates") await controller.ReadInstalledAsync();
         Render(); Scroll.ScrollToVerticalOffset(scrollPositions.GetValueOrDefault(next));
+        if (next == "Updates") await controller.CheckSkillUpdatesAsync();
     }
     private void Changed()
     {
@@ -145,7 +146,9 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         if (controller.RepositoryStats is not null && controller.StatisticsError is not null)
             StatusText.Text += "  ·  " + UiText.Get("Showing cached repository statistics");
         foreach (var button in mutationButtons) button.IsEnabled = !controller.Mutating && (!controller.Busy || controller.CheckingStatistics);
-        if (catalog is null || renderedCatalog?.ContentId != catalog.ContentId || !ReferenceEquals(renderedInstalled, controller.Installed) || !ReferenceEquals(renderedTargets, controller.Targets) || !ReferenceEquals(renderedStats, controller.RepositoryStats) || renderedPackStatusVersion != controller.PackStatusVersion) Render();
+        if (section == "Updates" && UpdateViewChanged() || catalog is null || renderedCatalog?.ContentId != catalog.ContentId ||
+            !ReferenceEquals(renderedInstalled, controller.Installed) || !ReferenceEquals(renderedTargets, controller.Targets) ||
+            !ReferenceEquals(renderedStats, controller.RepositoryStats) || renderedPackStatusVersion != controller.PackStatusVersion) Render();
     }
     private void Render()
     {
@@ -160,7 +163,8 @@ internal partial class SkillLibraryView : UserControl, IDisposable
             foreach (var (name, button) in navigation)
             { button.SetResourceReference(ForegroundProperty, section == name ? "AccentBrush" : "MutedForegroundBrush"); button.SetResourceReference(BorderBrushProperty, "AccentBrush"); button.FontWeight = section == name ? FontWeights.SemiBold : FontWeights.Normal; button.BorderThickness = new Thickness(0, 0, 0, section == name ? 2 : 0); }
             if (detail is not null) { RenderDetail(detail); return; }
-            if (section is "Installed" or "Updates") { RenderInstalled(); return; }
+            if (section == "Updates") { RenderUpdates(); return; }
+            if (section == "Installed") { RenderInstalled(); return; }
             if (controller.Catalog is null)
             {
                 Body.Children.Add(Text(controller.Status == "Cancelled" ? "Cancelled" : controller.Error is null ? "Loading skill catalog..." : "Catalog unavailable", 18, true));
@@ -204,7 +208,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         Toggle(filters, "Featured only", featuredOnly, value => featuredOnly = value);
         Toggle(filters, "Show deprecated", deprecated, value => deprecated = value);
         SortControl(filters);
-        filters.Children.Add(Action("Reset filters", () => { category = publisher = agent = compatibility = null; featuredOnly = deprecated = false; sorting = SkillSort.MostForked; query = ""; page = 0; Render(); return Task.CompletedTask; }));
+        filters.Children.Add(Action("Reset filters", () => { category = publisher = agent = compatibility = null; featuredOnly = deprecated = false; sorting = SkillSort.MostForked; sortingSelected = false; query = ""; page = 0; Render(); return Task.CompletedTask; }));
         var results = new StackPanel(); Body.Children.Add(results);
         void Results()
         {
@@ -425,7 +429,7 @@ internal partial class SkillLibraryView : UserControl, IDisposable
     }
     private void RenderInstalled()
     {
-        Body.Children.Add(Heading(section == "Updates" ? "Revision changes" : "Managed Skills"));
+        Body.Children.Add(Heading("Managed Skills"));
         Body.Children.Add(Text("Windows user installations managed by RTL Terminal · WSL installation is not supported", 12));
         var records = controller.Installed.AsEnumerable();
         var filters = new WrapPanel();
@@ -433,10 +437,9 @@ internal partial class SkillLibraryView : UserControl, IDisposable
         SortControl(filters);
         filters.Children.Add(Action("Refresh", controller.ReadInstalledAsync)); Body.Children.Add(filters);
         if (agent is not null) records = records.Where(r => r.AgentId == agent);
-        if (section == "Updates") records = records.Where(r => controller.Catalog is { } c && SkillInstallService.RevisionState(r, c) != "Current catalog revision");
         var items = records.ToArray();
         if (items.Length == 0)
-        { Body.Children.Add(Text(section == "Updates" ? "No catalog revision changes" : "No managed skills yet", 19, true)); Body.Children.Add(Action("Browse Skills", () => SelectAsync("Discover"))); }
+        { Body.Children.Add(Text("No managed skills yet", 19, true)); Body.Children.Add(Action("Browse Skills", () => SelectAsync("Discover"))); }
         var ranks = controller.Catalog is { } rankCatalog ? SkillOrdering.Apply(rankCatalog.Search("", deprecated: true), sorting, controller.RepositoryStats)
             .Select((s, index) => (s.Id, index)).ToDictionary(x => x.Id, x => x.index) : [];
         var groups = items.GroupBy(r => (r.SkillId, r.SourceIdentity)).AsEnumerable();
@@ -465,7 +468,6 @@ internal partial class SkillLibraryView : UserControl, IDisposable
             panel.Children.Add(Section("More information", installationDetails, false));
             if (controller.Catalog?.Skills.FirstOrDefault(s => s.Id == record.SkillId && s.SourceIdentity == record.SourceIdentity) is { } entry)
             {
-                if (section == "Updates") { panel.Children.Add(Text("Available catalog revision", 12)); panel.Children.Add(CopyableText.Create(entry.Revision, toast, true)); }
                 panel.Children.Add(Action("Details", () => OpenDetailAsync(entry)));
             }
             var remove = Action("Uninstall", () => { ConfirmRemoval(record); return Task.CompletedTask; }); remove.SetResourceReference(ForegroundProperty, "AiFailedBadgeForegroundBrush");
@@ -630,7 +632,11 @@ internal partial class SkillLibraryView : UserControl, IDisposable
             Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
         return Task.CompletedTask;
     }
-    private async void Refresh_Click(object sender, RoutedEventArgs e) => await controller.RefreshAsync();
+    private async void Refresh_Click(object sender, RoutedEventArgs e)
+    {
+        await controller.RefreshAsync();
+        if (!disposed && section == "Updates") await controller.CheckSkillUpdatesAsync();
+    }
     private void CancelLoading_Click(object sender, RoutedEventArgs e) => controller.CancelRefresh();
     private void More_Click(object sender, RoutedEventArgs e)
     {

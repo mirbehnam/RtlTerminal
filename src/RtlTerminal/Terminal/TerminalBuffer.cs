@@ -32,7 +32,8 @@ public readonly record struct TerminalModes(
     bool FocusReporting,
     int MouseTrackingMode,
     bool SgrMouse,
-    bool SynchronizedOutput);
+    bool SynchronizedOutput,
+    bool Win32Input = false);
 
 public sealed record TerminalRun(string Text, TerminalStyle Style);
 
@@ -85,9 +86,11 @@ public sealed partial class TerminalBuffer
     internal string? ShellLaunchToken { get { lock (_syncRoot) return _shellLaunchUsed ? null : _shellLaunchToken; } }
     internal event Action<string, string>? ShellLaunchReported;
     public (bool BracketedPaste, bool Ready) QuickInputMode { get { lock (_syncRoot) return (_bracketedPaste, _quickInputReady); } }
+    internal bool Win32Input { get { lock (_syncRoot) return _win32Input; } }
     public void InvalidateQuickInput() { lock (_syncRoot) _quickInputReady = false; }
     private string? _workingDirectory;
-    private const int DefaultMaximumScrollbackRows = 2000;
+    internal const int DefaultMaximumScrollbackRows = 2000;
+    internal const int MaximumScrollbackRowsLimit = 50_000;
     internal static readonly TerminalColor[] AnsiColors =
     [
         new(12, 12, 12),
@@ -117,7 +120,7 @@ public sealed partial class TerminalBuffer
     private readonly StringBuilder _osc = new();
     private bool _oscOverflow;
     private readonly StringBuilder _dcs = new();
-    private readonly List<TerminalLine> _scrollback = [];
+    private readonly Queue<TerminalLine> _scrollback = new();
     private readonly List<string> _pendingResponses = [];
     private int _maximumScrollbackRows;
     private long _scrollbackStartIndex;
@@ -141,6 +144,7 @@ public sealed partial class TerminalBuffer
     private bool _autoWrapMode = true;
     private bool _originMode;
     private bool _bracketedPaste;
+    private bool _win32Input;
     private bool _focusReporting;
     private int _mouseTrackingMode;
     private bool _sgrMouse;
@@ -742,7 +746,7 @@ public sealed partial class TerminalBuffer
             return;
 
         var supported = mode is 1 or 6 or 7 or 25 or 47 or 1000 or 1002 or
-            1003 or 1004 or 1006 or 1047 or 1048 or 1049 or 2004 or 2026;
+            1003 or 1004 or 1006 or 1047 or 1048 or 1049 or 2004 or 2026 or 9001;
         var enabled = IsPrivateModeEnabled(mode);
         var status = supported ? enabled ? 1 : 2 : 0;
         QueueResponse($"\x1b[?{mode};{status}$y");
@@ -1150,6 +1154,9 @@ public sealed partial class TerminalBuffer
                 case 2004:
                     _bracketedPaste = enabled;
                     break;
+                case 9001:
+                    _win32Input = enabled;
+                    break;
                 case 2026:
                     _synchronizedOutput = enabled;
                     break;
@@ -1169,6 +1176,7 @@ public sealed partial class TerminalBuffer
             1004 => _focusReporting,
             1006 => _sgrMouse,
             2004 => _bracketedPaste,
+            9001 => _win32Input,
             2026 => _synchronizedOutput,
             _ => false
         };
@@ -1574,7 +1582,8 @@ public sealed partial class TerminalBuffer
                 _focusReporting,
                 _mouseTrackingMode,
                 _sgrMouse,
-                _synchronizedOutput),
+                _synchronizedOutput,
+                _win32Input),
             responses,
             ++_revision) { Columns = _columns, WorkingDirectory = _workingDirectory, PreserveTuiGrid = PreserveTuiGrid, ClaudeLayout = ClaudeLayout };
     }
@@ -1692,15 +1701,18 @@ public sealed partial class TerminalBuffer
 
     private void AddScrollbackRow(int row)
     {
+        if (_maximumScrollbackRows == 0)
+        {
+            _scrollbackStartIndex++;
+            return;
+        }
         var copy = new Cell[_columns];
 
         for (var column = 0; column < _columns; column++)
             copy[column] = _cells[row, column];
 
-        _scrollback.Add(CreateLine(copy, copy.Length, row + 1 < _rows && _wrappedFromPrevious[row + 1]) with { WrappedFromPrevious = _wrappedFromPrevious[row] });
-
-        if (_scrollback.Count > _maximumScrollbackRows + 128)
-            TrimScrollback();
+        _scrollback.Enqueue(CreateLine(copy, copy.Length, row + 1 < _rows && _wrappedFromPrevious[row + 1]) with { WrappedFromPrevious = _wrappedFromPrevious[row] });
+        TrimScrollback();
     }
 
     private void TrimScrollback()
@@ -1710,13 +1722,13 @@ public sealed partial class TerminalBuffer
 
         var removeCount =
             _scrollback.Count - _maximumScrollbackRows;
-        _scrollback.RemoveRange(0, removeCount);
+        for (var i = 0; i < removeCount; i++) _scrollback.Dequeue();
         _scrollbackStartIndex += removeCount;
     }
 
-    private static int NormalizeMaximumScrollbackRows(int maximumRows)
+    internal static int NormalizeMaximumScrollbackRows(int maximumRows)
     {
-        return maximumRows is 2000 or 5000 or 10000
+        return maximumRows is >= 0 and <= MaximumScrollbackRowsLimit
             ? maximumRows
             : DefaultMaximumScrollbackRows;
     }

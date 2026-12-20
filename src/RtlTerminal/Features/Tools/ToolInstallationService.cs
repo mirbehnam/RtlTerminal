@@ -35,6 +35,7 @@ internal sealed class ToolInstallationService
         CancellationToken ct, bool preferPortable = false, ReviewedCli? release = null, bool unattended = false, string? minimumVersion = null)
     {
         if (!ReferenceEquals(ToolRegistry.Find(tool.Id), tool)) throw new NotSupportedException("Only reviewed local tool definitions can create installation plans.");
+        ToolInstallationPolicy.RequireHelper(tool);
         release?.Validate(tool);
         if (minimumVersion is not null && (tool.Id != "node" || !Version.TryParse(minimumVersion, out _)))
             throw new NotSupportedException("Unsupported runtime upgrade");
@@ -42,6 +43,12 @@ internal sealed class ToolInstallationService
             throw new NotSupportedException("Automatic installation is not supported in this environment. Use the official documentation.");
         var observed = await detection.ObserveAsync(tool.Id, environment, release is null, ct, force: true).ConfigureAwait(false);
         var brokenMedia = tool.Package.Id == "ffmpeg-distribution" && observed.State == ToolState.NotRunnable;
+        if (tool.Package.Id == "ffmpeg-distribution" && !observed.Verified)
+            foreach (var component in tool.Package.Components.Where(id => id != tool.Id))
+            {
+                var sibling = await detection.ObserveAsync(component, environment, true, ct, force: true).ConfigureAwait(false);
+                brokenMedia |= sibling.Verified && observed.State == ToolState.NotInstalled || sibling.State == ToolState.NotRunnable;
+            }
         if (release is not null && observed.Result.Found)
             throw new InvalidOperationException("An existing CLI requires manual review. It will not be overwritten.");
         if (observed.Verified)
@@ -51,7 +58,7 @@ internal sealed class ToolInstallationService
             {
                 var sibling = await detection.ObserveAsync(component, environment, true, ct, force: true).ConfigureAwait(false);
                 complete &= sibling.Verified;
-                brokenMedia |= tool.Package.Id == "ffmpeg-distribution" && sibling.State == ToolState.NotRunnable;
+                brokenMedia |= tool.Package.Id == "ffmpeg-distribution" && sibling.State is ToolState.NotRunnable or ToolState.NotInstalled;
             }
             if (complete && MeetsVersion(observed, minimumVersion)) throw new InvalidOperationException("This tool is already installed and runnable.");
         }
@@ -101,6 +108,7 @@ internal sealed class ToolInstallationService
     {
         if (!ReferenceEquals(ToolRegistry.Find(plan.Tool.Id), plan.Tool) || plan.Environment != "Windows")
             throw new NotSupportedException("Untrusted installation plan.");
+        ToolInstallationPolicy.RequireHelper(plan.Tool);
         DownloadIntegrity.NoLinks(root); Directory.CreateDirectory(root);
         var locks = Path.Combine(root, ".locks"); DownloadIntegrity.NoLinks(locks); Directory.CreateDirectory(locks);
         using var lease = await ArtifactCache.LockAsync(Path.Combine(locks, plan.Tool.Package.Id + ".lock"), ct).ConfigureAwait(false);

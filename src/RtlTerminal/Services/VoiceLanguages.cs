@@ -63,13 +63,45 @@ internal static class VoiceLanguages
         ["hu"] = ("Magyar", "hu", false),
         ["mt"] = ("Malti", "mt", false),
         ["el"] = ("Ελληνικά", "gr", false),
-        ["fi"] = ("Suomi", "fi", false)
+        ["fi"] = ("Suomi", "fi", false),
+        ["am"] = ("አማርኛ", "et", false),
+        ["be"] = ("Беларуская", "by", false),
+        ["bn"] = ("বাংলা", "bd", false),
+        ["gu"] = ("ગુજરાતી", "in", false),
+        ["pa"] = ("ਪੰਜਾਬੀ", "in", false),
+        ["si"] = ("සිංහල", "lk", false),
+        ["or"] = ("ଓଡ଼ିଆ", "in", false),
+        ["as"] = ("অসমীয়া", "in", false),
+        ["ka"] = ("ქართული", "ge", false),
+        ["hy"] = ("Հայերեն", "am", false),
+        ["ku-Kurmanji"] = ("Kurmancî", "", false),
+        ["ku-Sorani"] = ("کوردیی سۆرانی", "", true),
+        ["mn"] = ("Монгол", "mn", false),
+        ["sq"] = ("Shqip", "al", false),
+        ["ta"] = ("தமிழ்", "in", false),
+        ["te"] = ("తెలుగు", "in", false),
+        ["kn"] = ("ಕನ್ನಡ", "in", false),
+        ["ml"] = ("മലയാളം", "in", false),
+        ["tg"] = ("Тоҷикӣ", "tj", false),
+        ["tk"] = ("Türkmençe", "tm", false),
+        ["tt"] = ("Татарча", "ru", false),
+        ["ba"] = ("Башҡортса", "ru", false),
+        ["yue"] = ("粵語", "hk", false)
     };
 
     private static readonly Dictionary<string, BitmapImage?> Flags = new(StringComparer.OrdinalIgnoreCase);
 
     internal static string BaseCode(string code)
     {
+        // Kurmanji and Sorani use different writing directions. Keep separate
+        // choices and accept the corresponding TinyLID ISO codes.
+        switch (code.ToLowerInvariant())
+        {
+            case "ku-kurmanji":
+            case "kmr": return "ku-Kurmanji";
+            case "ku-sorani":
+            case "ckb": return "ku-Sorani";
+        }
         var separator = code.IndexOfAny(['-', '_']);
         return (separator > 0 ? code[..separator] : code).ToLowerInvariant();
     }

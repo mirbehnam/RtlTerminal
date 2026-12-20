@@ -12,6 +12,7 @@ public partial class FontSettingsWindow : Window
 {
     private static readonly string[] RecommendedFontNames =
     [
+        AppSettings.DefaultTerminalFontFamily,
         "JetBrains Mono",
         "Cascadia Mono",
         "Fira Code",
@@ -27,7 +28,6 @@ public partial class FontSettingsWindow : Window
         "Almarai",
         "Consolas",
         "Lucida Console",
-        "Courier New",
         "Source Code Pro",
         "IBM Plex Mono",
         "DejaVu Sans Mono",
@@ -77,12 +77,8 @@ public partial class FontSettingsWindow : Window
             CultureInfo.CurrentCulture);
         BoldCheckBox.IsChecked = weight >= FontWeights.Bold;
         ItalicCheckBox.IsChecked = style == FontStyles.Italic;
-        HistorySizeComboBox.SelectedIndex = historySize switch
-        {
-            5000 => 1,
-            10000 => 2,
-            _ => 0
-        };
+        HistorySizeComboBox.ItemsSource = new[] { 0, 2000, 5000, 10000, 15000, 25000, TerminalBuffer.MaximumScrollbackRowsLimit };
+        HistorySizeComboBox.Text = historySize.ToString(CultureInfo.InvariantCulture);
         shortcuts ??= new();
         SplitShortcutCheckBox.IsChecked = shortcuts.Split;
         NavigateShortcutCheckBox.IsChecked = shortcuts.Navigate;
@@ -133,13 +129,19 @@ public partial class FontSettingsWindow : Window
     public TerminalFontSettings SelectedSettings { get; private set; }
     public PaneShortcutSettings SelectedPaneShortcuts { get; private set; } = new();
     public HtmlPreviewScope SelectedPreviewScope { get; private set; }
-    public int SelectedHistorySize { get; private set; } = 2000;
+    public int SelectedHistorySize { get; private set; } = TerminalBuffer.DefaultMaximumScrollbackRows;
 
     private void FontSearchTextBox_TextChanged(
         object sender,
         TextChangedEventArgs e)
     {
         RefreshFontList();
+    }
+
+    private void FontPanel_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (FontPreviewPanel is not null)
+            FontPreviewPanel.Visibility = e.NewSize.Height >= 300 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void RefreshFontList()
@@ -223,6 +225,14 @@ public partial class FontSettingsWindow : Window
     private void ApplyButton_Click(object sender, RoutedEventArgs e)
     {
         if (!ValidateMacroSettings()) return;
+        if (!TryParseHistorySize(HistorySizeComboBox.Text, out var historySize))
+        {
+            SettingsTabs.SelectedItem = GeneralSettingsTab;
+            HistorySizeComboBox.Focus();
+            UiText.Show(this, "Enter 0 to 50,000 lines. 0 disables scrollback.", "Settings",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         var family = GetSelectedFamily();
 
         if (string.IsNullOrWhiteSpace(family))
@@ -243,7 +253,7 @@ public partial class FontSettingsWindow : Window
             BoldCheckBox.IsChecked == true,
             ItalicCheckBox.IsChecked == true);
         SelectedTheme = (ThemeOption)ThemeListBox.SelectedItem;
-        SelectedHistorySize = GetHistorySize();
+        SelectedHistorySize = historySize;
         SelectedPreviewScope = (HtmlPreviewScope)Math.Max(0, PreviewScopeComboBox.SelectedIndex);
         SelectedPaneShortcuts = new(SplitShortcutCheckBox.IsChecked == true, NavigateShortcutCheckBox.IsChecked == true, CloseShortcutCheckBox.IsChecked == true);
         DialogResult = true;
@@ -255,17 +265,20 @@ public partial class FontSettingsWindow : Window
             FontSizeComboBox.Text,
             NumberStyles.Float,
             CultureInfo.CurrentCulture,
-            out var size)
+            out var size) && double.IsFinite(size)
             ? Math.Clamp(size, 8, 72)
-            : 14;
+            : AppSettings.DefaultTerminalFontSize;
     }
 
-    private int GetHistorySize()
+    internal static bool TryParseHistorySize(string text, out int size)
     {
-        return HistorySizeComboBox.SelectedItem is ComboBoxItem item &&
-            int.TryParse(item.Tag?.ToString(), out var historySize)
-                ? historySize
-                : 2000;
+        var digits = new string(text.Trim().Select(c =>
+        {
+            var digit = CharUnicodeInfo.GetDecimalDigitValue(c);
+            return digit >= 0 ? (char)('0' + digit) : c;
+        }).ToArray());
+        return int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out size) &&
+            size is >= 0 and <= TerminalBuffer.MaximumScrollbackRowsLimit;
     }
 
     private string GetSelectedFamily()

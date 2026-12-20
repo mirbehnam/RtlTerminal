@@ -18,12 +18,14 @@ internal static partial class Program
     }
     private static async Task CheckToolInfrastructure()
     {
+        // This test creates WPF controls before its first await.
         if (Application.Current is null) _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         AppTheme.Apply(AppThemeKind.Dark);
         var before = (ToolActivity.RegistryBuilds, ToolActivity.DetectionReads, ToolActivity.DetectionProbes, ToolActivity.DownloadServices, ToolActivity.DownloadRequests, ToolActivity.DownloadDiskReads);
         var window = new MainWindow(); window.Close();
         if (before != (ToolActivity.RegistryBuilds, ToolActivity.DetectionReads, ToolActivity.DetectionProbes, ToolActivity.DownloadServices, ToolActivity.DownloadRequests, ToolActivity.DownloadDiskReads))
             throw new Exception("MainWindow startup activated tool or download infrastructure.");
+        await CheckCppToolDetection();
         var tools = ToolRegistry.All;
         if (tools.Select(t => t.Id).Distinct().Count() != tools.Count || ToolRegistry.Suggested.Count() < 30 || ToolRegistry.Suggested.Select(t => t.Category).Distinct().Count() != 8)
             throw new Exception("Tool registry must provide distinct stable identities and eight useful categories including 3D.");

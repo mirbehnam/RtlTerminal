@@ -126,7 +126,7 @@ public partial class MainWindow : Window
         else if (data.TryGetData<BitmapSource>(DataFormats.Bitmap, out var bitmap))
             await WriteClipboardPathsAsync(pane, [SaveTemporaryImage(bitmap)]);
         else if (data.TryGetData<string>(DataFormats.UnicodeText, out var text) && text.Length > 0)
-            WritePanePaste(pane, text.Replace("\r\n", "\r").Replace("\n", "\r"));
+            await WritePanePasteAsync(pane, text);
     }
 
     private static bool IsSupportedDrop(IDataObject data)
@@ -332,8 +332,8 @@ public partial class MainWindow : Window
         };
         view.SetResourceReference(BackgroundProperty, "TerminalBackgroundBrush");
         view.SetResourceReference(ForegroundProperty, "TerminalForegroundBrush");
-        TextOptions.SetTextFormattingMode(view, TextFormattingMode.Display);
-        TextOptions.SetTextRenderingMode(view, TextRenderingMode.ClearType);
+        TextOptions.SetTextFormattingMode(view, TextFormattingMode.Ideal);
+        TextOptions.SetTextRenderingMode(view, TextRenderingMode.Grayscale);
         System.Windows.Documents.Typography.SetStandardLigatures(view, false);
         System.Windows.Documents.Typography.SetContextualLigatures(view, false);
         System.Windows.Documents.Typography.SetDiscretionaryLigatures(view, false);
@@ -346,6 +346,10 @@ public partial class MainWindow : Window
     private void WireTerminalView(TerminalView view)
     {
         view.LinkRequested += TerminalView_LinkRequested;
+        view.HistoryScrollRequested += () =>
+        {
+            if (view.Tag is TerminalPane pane) pane.FollowOutput = false;
+        };
         view.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(TerminalTextBox_ScrollChanged));
         view.PreviewKeyDown += TerminalTextBox_PreviewKeyDown;
         view.PreviewKeyUp += TerminalTextBox_PreviewKeyUp;
@@ -1054,7 +1058,8 @@ public partial class MainWindow : Window
         AppSettings.SaveStartupDirectoryMode(settingsWindow.SelectedStartupDirectoryMode);
         AppSettings.SaveDirectoryChooserOnlyAtStartup(settingsWindow.SelectedDirectoryChooserOnlyAtStartup);
         _macroSettings.Save();
-        ApplyHistorySize(settingsWindow.SelectedHistorySize);
+        foreach (var window in Application.Current.Windows.OfType<MainWindow>().ToArray())
+            window.ApplyHistorySize(settingsWindow.SelectedHistorySize);
         ApplyFontSettings(settingsWindow.SelectedSettings);
         AppSettings.SaveFont(settingsWindow.SelectedSettings);
         UpdateZoomMenuVisibility();
@@ -2282,7 +2287,7 @@ public partial class MainWindow : Window
             if (imagePath is not null) await WriteClipboardPathsAsync(pane, [imagePath]);
         }
         else if (Clipboard.ContainsText())
-            WritePanePaste(pane, Clipboard.GetText().Replace("\r\n", "\r").Replace("\n", "\r"));
+            await WritePanePasteAsync(pane, Clipboard.GetText());
     }
 
     private async Task WriteClipboardPathsAsync(TerminalPane pane, IReadOnlyList<string> paths)
@@ -2300,13 +2305,17 @@ public partial class MainWindow : Window
                     : ShellPath.Windows(fullPath, pane.Profile == TerminalProfile.PowerShell || pane.Profile == TerminalProfile.PowerShell7, escapePercent: pane.LastRenderedSnapshot?.Modes.BracketedPaste != true));
         }
         // Conversion is atomic: no partial paste if any file cannot be resolved.
-        WritePanePaste(pane, string.Join(" ", formatted));
+        await WritePanePasteAsync(pane, string.Join(" ", formatted));
     }
 
-    private void WritePanePaste(TerminalPane pane, string text)
+    private async Task WritePanePasteAsync(TerminalPane pane, string text)
     {
         if (pane.Session is not { } session || string.IsNullOrEmpty(text)) return;
-        SendUserInput(pane, pane.LastRenderedSnapshot?.Modes.BracketedPaste == true ? $"\x1b[200~{text}\x1b[201~" : text);
+        var payload = TerminalInputEncoding.Paste(text, pane.Buffer?.QuickInputMode.BracketedPaste == true);
+        if (!PrepareUserInput(pane, payload)) return;
+        var result = await session.WriteInputAsync(payload, false, CancellationToken.None);
+        if (!result.Success && !_windowClosed && !pane.SessionEnded)
+            UiText.Show(this, result.Error ?? "The terminal input connection is closed.", "Paste", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     private string? SaveClipboardImage()
@@ -2587,25 +2596,9 @@ public partial class MainWindow : Window
 
     private void UpdateFontMetrics()
     {
-        var typeface = new Typeface(
-            TerminalTextBox.FontFamily,
-            TerminalTextBox.FontStyle,
-            TerminalTextBox.FontWeight,
-            TerminalTextBox.FontStretch);
-        var pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        var measurement = new FormattedText(
-            "M",
-            System.Globalization.CultureInfo.InvariantCulture,
-            FlowDirection.LeftToRight,
-            typeface,
-            TerminalTextBox.FontSize,
-            Brushes.White,
-            pixelsPerDip);
-
-        _cellWidth = Math.Ceiling(Math.Max(4, measurement.WidthIncludingTrailingWhitespace) * pixelsPerDip) / pixelsPerDip;
-        _lineHeight = Math.Ceiling(Math.Max(
-            TerminalTextBox.FontSize + 3,
-            measurement.Height + 2) * pixelsPerDip) / pixelsPerDip;
+        (_cellWidth, _lineHeight) = TerminalTypography.Measure(TerminalTextBox.FontFamily,
+            TerminalTextBox.FontSize, TerminalTextBox.FontStyle, TerminalTextBox.FontWeight,
+            TerminalTextBox.FontStretch, VisualTreeHelper.GetDpi(this).PixelsPerDip);
     }
 
     private short GetColumns(TerminalView view)

@@ -323,15 +323,25 @@ internal static partial class Program
             persian.Runtime.Size <= 0 || persian.Runtime.Sha256.Length != 64)
             throw new Exception("TinyASR Persian model metadata is incomplete.");
         var tinyModels = VoiceModels.All.Where(model => model.TinyAsr).ToArray();
-        if (tinyModels.Length != 21 || VoiceModels.All.Length != 21 ||
+        if (tinyModels.Length != 38 || VoiceModels.All.Length != 38 ||
             VoiceModels.All.Any(model => model.Id == "phonon-2.5" || model.Name.Contains("TinyASR")) ||
             !ReferenceEquals(VoiceModels.All[0], VoiceModels.Persian) ||
-            !ReferenceEquals(VoiceModels.All[1], VoiceModels.Arabic) ||
-            !ReferenceEquals(VoiceModels.All[2], VoiceModels.EnglishRussianUkrainian) ||
+            !ReferenceEquals(VoiceModels.All[1], VoiceModels.PersianOnly) ||
+            !ReferenceEquals(VoiceModels.All[2], VoiceModels.Arabic) ||
+            !ReferenceEquals(VoiceModels.All[3], VoiceModels.EnglishRussianUkrainian) ||
             tinyModels.Any(model => model.Files.Length != 2 || model.Files[0].Sha256.Length != 64 ||
                 model.Files[1].Name != "silero_vad.onnx.gz" || model.RecognitionCodes.Length == 0 ||
                 model.LanguageCodes.Length == 0 || model.LanguageCodes.Any(code => VoiceLanguages.Get(code).Name == code)))
             throw new Exception("The TinyASR catalog is incomplete.");
+        var kurdish = tinyModels.Single(model => model.Id == "tinyasr-ku");
+        if (!VoiceModels.PersianOnly.RecognitionCodes.SequenceEqual(["fa"]) ||
+            VoiceModels.PersianOnly.Files[0].Size != 35815690 ||
+            VoiceModels.TinyLidModelFile.Size != 3877996 ||
+            VoiceModels.RecognitionCodes(kurdish, "ku-Sorani") != "ku-Sorani" ||
+            VoiceModels.IsRightToLeft(kurdish, "ku-Kurmanji") ||
+            !VoiceModels.IsRightToLeft(kurdish, "ku-Sorani") ||
+            tinyModels.Select(model => model.Id).Distinct().Count() != tinyModels.Length)
+            throw new Exception("Published model pins or Kurdish script selection are incorrect.");
         if (!VoiceLanguages.Countries(VoiceModels.Persian).SequenceEqual(["ir", "gb"]) ||
             !VoiceLanguages.Countries(VoiceModels.Arabic).SequenceEqual(["sa"]) ||
             VoiceLanguages.Countries(VoiceModels.SouthSlavic).Length != 6 ||

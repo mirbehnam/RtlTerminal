@@ -62,7 +62,8 @@ internal static class SkillCompatibility
 
 // Persist bytes, not a reserialized payload: hashes always cover original bytes.
 internal sealed record SkillBundle(byte[] Snapshot, Dictionary<string, byte[]> Files, string Commit,
-    DateTimeOffset FetchedAt, DateTimeOffset LastChecked, string? ETag = null, string? LastModified = null);
+    DateTimeOffset FetchedAt, DateTimeOffset LastChecked, string? ETag = null, string? LastModified = null,
+    string Channel = SkillCatalogChannel.Legacy);
 
 internal sealed class SkillCatalog(SkillBundle bundle, JsonElement snapshot, SkillEntry[] skills,
     JsonElement[] categories, JsonElement[] packs, JsonElement[] sources)

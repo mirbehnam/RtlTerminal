@@ -72,7 +72,8 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
         this.workingDirectory = workingDirectory;
         this.agentManager = agentManager ?? AgentManager.Shared;
         this.service = service ?? new DiagnosticService(this.agentManager);
-        this.suggestedFactory = suggestedFactory ?? (target => new SuggestedToolsView(commandHost, workingDirectory, target));
+        this.suggestedFactory = suggestedFactory ?? (target => new SuggestedToolsView(commandHost, workingDirectory, target,
+            repairPath: item => RunRepairGuardedAsync(() => ExecuteInternalRepairAsync(item, item.SafeRemediations[0]))));
 
         Interlocked.Increment(ref AiActivity.Views);
         ApplyLocale();
@@ -805,7 +806,7 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
         if (ok && rem.InvalidateCheckIds is { Length: > 0 } ids)
         {
             var updated = await Task.Run(() => service.RecheckAsync(
-                environment, ids, snapshot?.Mode ?? DiagnosticScanMode.Quick, workingDirectory, lifetime.Token), lifetime.Token);
+                environment, ids, rem.RefreshAgents ? snapshot?.Mode ?? DiagnosticScanMode.Quick : DiagnosticScanMode.Quick, workingDirectory, lifetime.Token), lifetime.Token);
             foreach (var id in ids) MergeUpdatedResults(id, updated.Where(r => r.CheckId == id).ToArray());
         }
     }

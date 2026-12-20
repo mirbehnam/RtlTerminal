@@ -100,7 +100,7 @@ public sealed partial class TerminalBuffer
         var screenStart = Math.Max(0, output.Count - rows);
         _scrollback.Clear();
         for (var r = 0; r < screenStart; r++)
-            _scrollback.Add(CreateLine(output[r], columns, r + 1 < outputWraps.Count && outputWraps[r + 1])
+            _scrollback.Enqueue(CreateLine(output[r], columns, r + 1 < outputWraps.Count && outputWraps[r + 1])
                 with { WrappedFromPrevious = outputWraps[r] });
         TrimScrollback();
         var resized = new Cell[rows, columns];

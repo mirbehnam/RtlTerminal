@@ -34,7 +34,7 @@ internal static partial class Program
             }
             if (all.Items.Cast<string>().Any(BundledFonts.IsExcluded) || recommended.Items.Cast<string>().Any(BundledFonts.IsExcluded))
                 throw new Exception("Removed Arabic font families remain in the picker");
-            if (BundledFonts.DisplayName(BundledFonts.Resolve("Amiri")) != "Cascadia Mono")
+            if (BundledFonts.DisplayName(BundledFonts.Resolve("Amiri")) != AppSettings.DefaultTerminalFontFamily)
                 throw new Exception("A saved removed font must resolve to an available terminal font");
             var html = TerminalHtmlExporter.Create([], "Geist Mono", 14, 20);
             if (!html.Contains("@font-face{font-family:'Geist Mono'") || !html.Contains("data:font/ttf;base64,") || !html.Contains("font-src data:"))

@@ -50,20 +50,23 @@ internal sealed class DoctorToolProbe
     private readonly bool includeStandardDirectories;
     private readonly Func<string, DirectoryAccessState> directoryProbe;
     private readonly bool useSharedCache;
+    private readonly Func<string, string[]>? toolDirectories;
 
     internal DoctorToolProbe(
         Func<string, string[], string, CancellationToken, Task<(int Code, string Text, bool TimedOut)>>? runner = null,
         Func<string?>? processPathProvider = null,
         Func<string?>? effectivePathProvider = null,
         bool includeStandardDirectories = true,
-        Func<string, DirectoryAccessState>? directoryProbe = null, bool useSharedCache = true)
+        Func<string, DirectoryAccessState>? directoryProbe = null, bool useSharedCache = true,
+        Func<string, string[]>? toolDirectories = null)
     {
         this.runner = runner ?? RunProcessBoundedAsync;
         this.processPathProvider = processPathProvider ?? (() => Environment.GetEnvironmentVariable("PATH"));
         this.effectivePathProvider = effectivePathProvider ?? (() => TerminalCommandEnvironment.EffectivePath);
         this.includeStandardDirectories = includeStandardDirectories;
         this.directoryProbe = directoryProbe ?? ProbeDirectoryState;
-        this.useSharedCache = useSharedCache && runner is null && processPathProvider is null && effectivePathProvider is null && directoryProbe is null;
+        this.toolDirectories = toolDirectories;
+        this.useSharedCache = useSharedCache && runner is null && processPathProvider is null && effectivePathProvider is null && directoryProbe is null && toolDirectories is null;
     }
 
     internal static async Task<(int Code, string Text, bool TimedOut)> RunProcessBoundedAsync(
@@ -133,8 +136,8 @@ internal sealed class DoctorToolProbe
         }
     }
 
-    internal Task<DoctorToolProbeResult> ProbeAsync(string toolId, string environment, bool runProcessProbe, string? minimumVersion, CancellationToken ct) =>
-        useSharedCache ? Tools.ToolDetectionService.Shared.ProbeAsync(toolId, environment, runProcessProbe, minimumVersion, ct) :
+    internal Task<DoctorToolProbeResult> ProbeAsync(string toolId, string environment, bool runProcessProbe, string? minimumVersion, CancellationToken ct, bool force = false) =>
+        useSharedCache ? Tools.ToolDetectionService.Shared.ProbeAsync(toolId, environment, runProcessProbe, minimumVersion, ct, force) :
             ProbeCoreAsync(toolId, environment, runProcessProbe, minimumVersion, ct);
 
     private async Task<DoctorToolProbeResult> ProbeCoreAsync(
@@ -281,7 +284,7 @@ internal sealed class DoctorToolProbe
             "node" => [Path.Combine(prog, "nodejs"), Path.Combine(prog86, "nodejs"), Path.Combine(local, "Programs", "nodejs"), Path.Combine(home, "scoop", "shims")],
             "npm" => [Path.Combine(prog, "nodejs"), Path.Combine(appData, "npm"), Path.Combine(home, "scoop", "shims")],
             "bun" => BunDirectories(home, local, appData),
-            "ffmpeg" => [Path.Combine(local, "Microsoft", "WinGet", "Links"), Path.Combine(prog, "WinGet", "Links"), Path.Combine(prog, "ffmpeg", "bin"), Path.Combine(home, "scoop", "shims")],
+            "ffmpeg" or "ffprobe" => [Path.Combine(local, "Microsoft", "WinGet", "Links"), Path.Combine(prog, "WinGet", "Links"), Path.Combine(prog, "ffmpeg", "bin"), Path.Combine(home, "scoop", "apps", "ffmpeg", "current", "bin"), Path.Combine(home, "scoop", "shims")],
             "magick" or "imagemagick" => includeStandardDirectories ? ImageMagickDirectories(prog, local, home) : [],
             "python" => [Path.Combine(local, "Programs", "Python", "Python313"), Path.Combine(local, "Programs", "Python", "Python312"), Path.Combine(local, "Programs", "Python", "Python311"), Path.Combine(home, "scoop", "shims")],
             "git" => [Path.Combine(prog, "Git", "cmd"), Path.Combine(prog, "Git", "bin"), Path.Combine(local, "Programs", "Git", "cmd"), Path.Combine(home, "scoop", "shims")],
@@ -291,7 +294,7 @@ internal sealed class DoctorToolProbe
             "cmd" => [system],
             "powershell" => [Path.Combine(system, "WindowsPowerShell", "v1.0")],
             "curl" => [system],
-            _ => []
+            _ => toolDirectories?.Invoke(toolId) ?? Tools.CppToolLocations.Directories(toolId, prog, prog86, local, home, Path.GetPathRoot(system)!)
         };
         if (definition is not null)
             extraDirs = [.. extraDirs, Path.Combine(local, "RtlTerminal", "Tools", definition.Package.Id, "bin"),

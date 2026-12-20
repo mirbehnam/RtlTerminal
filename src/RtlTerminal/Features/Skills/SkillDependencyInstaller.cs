@@ -9,8 +9,9 @@ internal sealed record SkillDependencyOption(SkillRequirementResult Requirement,
     internal string PackageIdentity => Tool?.Package.Id ?? Requirement.Id;
     internal bool RepairMedia => Tool is { CanInstallOnWindows: true, Package.Id: "ffmpeg-distribution" } &&
         Requirement.Detail == AI.DoctorToolProbe.MissingDllError;
-    internal bool CanInstall => RepairMedia || Requirement.State == SkillRequirementState.Missing &&
-        (Browser is not null || Release is not null || !Constraint.StartsWith('=') && Tool?.CanInstallOnWindows == true);
+    internal bool CanInstall => (Tool is { } tool ? ToolInstallationPolicy.IsHelper(tool) : ToolInstallationPolicy.IsHelperPackage(Requirement.Id)) &&
+        (RepairMedia || Requirement.State == SkillRequirementState.Missing &&
+        (Release is not null || !Constraint.StartsWith('=') && Tool?.CanInstallOnWindows == true));
 }
 internal sealed record SkillDependencyPlan(SkillDependencyOption[] Options, ToolInstallationPlan[] Installations)
 {
@@ -61,29 +62,27 @@ internal sealed class SkillDependencyInstaller
         }
         return new(options, plans.ToArray()) { Browsers = browsers.ToArray() };
     }
-    internal async Task InstallAsync(SkillEntry entry, string? project, SkillDependencyPlan plan, TerminalCommandHost host,
+    internal async Task<SkillRequirementResult[]> InstallAsync(SkillEntry entry, string? project, SkillDependencyPlan plan, TerminalCommandHost host,
         IProgress<ToolOperationProgress>? progress, CancellationToken ct, bool toolsOnly = false, bool allowManual = false)
     {
+        foreach (var installation in plan.Installations) ToolInstallationPolicy.RequireHelper(installation.Tool);
+        if (plan.Browsers.Length != 0) throw new NotSupportedException("Install manually");
         foreach (var installation in plan.Installations)
         {
             ct.ThrowIfCancellationRequested();
-            var result = await tools.InstallAsync(installation, host, progress, ct).ConfigureAwait(false);
-            if (result.Cancelled) throw new OperationCanceledException(ct);
-            if (!result.Verified) throw new IOException("Dependency installation was not verified. Skill files have not been installed.");
+            try
+            {
+                var result = await tools.InstallAsync(installation, host, progress, ct).ConfigureAwait(false);
+                if (result.Cancelled) throw new OperationCanceledException(ct);
+                if (!result.Verified) throw new IOException(result.Message);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) when (!toolsOnly && ex is IOException or InvalidOperationException or NotSupportedException)
+            { System.Diagnostics.Trace.TraceWarning("Skill helper {0}: {1}", installation.Tool.Id, ex.GetType().Name); }
         }
-        var packages = new ScopedPackageInstaller();
-        foreach (var browser in plan.Browsers)
-        {
-            progress?.Report(new("Preparing"));
-            var result = await packages.InstallAsync(browser, host, ct,
-                progress is null ? null : new Progress<RtlTerminal.Downloads.DownloadProgress>(p => progress.Report(new(p.Stage, p)))).ConfigureAwait(false);
-            if (!result.Verified) throw new IOException(result.Detail);
-        }
-        if (toolsOnly) return;
-        var remaining = await CheckAsync(entry, project, ct).ConfigureAwait(false);
-        if (remaining.Any(o => !o.Requirement.Optional && o.Requirement.State != SkillRequirementState.Passed &&
-            (!allowManual || plan.Includes(o.PackageIdentity) ||
-             !plan.Options.Any(p => p.Requirement.Id == o.Requirement.Id && p.Requirement.State != SkillRequirementState.Passed))))
-            throw new InvalidOperationException("Required dependencies are missing or unverified. Review them before installing the skill.");
+        if (toolsOnly) return [];
+        // Copying verified skill files is independent of runtime readiness.
+        // Explicit tools-only operations still require verified installer results.
+        return (await CheckAsync(entry, project, ct).ConfigureAwait(false)).Select(o => o.Requirement).ToArray();
     }
 }

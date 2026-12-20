@@ -3,6 +3,35 @@ namespace RtlTerminal;
 public sealed partial class UiText
 {
     private const string SkillTranslationData = """
+No skill updates available|به‌روزرسانی مهارتی موجود نیست|لا توجد تحديثات مهارات متاحة
+Up-to-date installations|نصب‌های به‌روز|التثبيتات المحدّثة
+Catalog updated|تاریخ به‌روزرسانی در کاتالوگ|تاريخ التحديث في الكتالوج
+Update selected|به‌روزرسانی موارد انتخاب‌شده|تحديث العناصر المحددة
+Update all eligible|به‌روزرسانی همهٔ موارد واجد شرایط|تحديث جميع العناصر المؤهلة
+Metadata-only update|به‌روزرسانی فقط اطلاعات نسخه|تحديث بيانات الإصدار فقط
+Update blocked by catalog review|این نسخه در کاتالوگ تأیید نشده است|لم يُعتمد هذا الإصدار في الكتالوج
+Catalog entry unavailable or source changed|مهارت در کاتالوگ موجود نیست یا منبع آن تغییر کرده است|المهارة غير متاحة في الكتالوج أو تغيّر مصدرها
+Review skill rollback|بررسی بازگشت به نسخهٔ قبلی|مراجعة استعادة الإصدار السابق
+Review skill updates|بررسی به‌روزرسانی مهارت‌ها|مراجعة تحديثات المهارات
+Close affected agent sessions before continuing. Start a new session to load the changed skills.|پیش از ادامه، نشست ایجنت‌های مربوط را ببندید. برای بارگذاری مهارت‌های تغییرکرده نشست تازه‌ای باز کنید.|أغلق جلسات الوكلاء المعنيين قبل المتابعة. افتح جلسة جديدة لتحميل المهارات المعدّلة.
+Dependencies are listed for review. Install tools separately if needed.|پیش‌نیازها برای بررسی نمایش داده شده‌اند. در صورت نیاز، ابزارها را جداگانه نصب کنید.|تُعرض التبعيات للمراجعة. ثبّت الأدوات بشكل منفصل عند الحاجة.
+Roll back skill|بازگشت به نسخهٔ قبلی|استعادة إصدار المهارة السابق
+Confirm skill updates|تأیید به‌روزرسانی مهارت‌ها|تأكيد تحديثات المهارات
+Cached update results may be stale|نتیجهٔ ذخیره‌شدهٔ به‌روزرسانی ممکن است قدیمی باشد|قد تكون نتائج التحديث المخزّنة قديمة
+Start a new agent session to reload its skills.|برای بارگذاری دوبارهٔ مهارت‌ها، یک نشست تازه باز کنید.|افتح جلسة وكيل جديدة لإعادة تحميل المهارات.
+Check for skill updates|بررسی به‌روزرسانی مهارت‌ها|التحقق من تحديثات المهارات
+Select for update|انتخاب برای به‌روزرسانی|تحديد للتحديث
+Target skill revision|نسخهٔ مقصد مهارت|مراجعة المهارة المستهدفة
+Installed revision|نسخهٔ نصب‌شده|المراجعة المثبّتة
+Target metadata|اطلاعات نسخهٔ مقصد|بيانات الإصدار المستهدف
+Files added|فایل‌های افزوده|الملفات المضافة
+Files removed|فایل‌های حذف‌شده|الملفات المحذوفة
+Files changed|فایل‌های تغییرکرده|الملفات المعدّلة
+Previous skill revision restored|نسخهٔ قبلی مهارت بازیابی شد|تمت استعادة إصدار المهارة السابق
+Skill update committed|به‌روزرسانی مهارت انجام شد|اكتمل تحديث المهارة
+Skill update failed|به‌روزرسانی مهارت ناموفق بود|تعذّر تحديث المهارة
+Skill update requires review. Existing files have been preserved.|به‌روزرسانی به بررسی نیاز دارد. فایل‌های موجود حفظ شدند.|يتطلب التحديث مراجعة. تم الحفاظ على الملفات الموجودة.
+The skill update plan changed. Check for updates and review it again.|طرح به‌روزرسانی تغییر کرده است. دوباره بررسی کنید و طرح تازه را ببینید.|تغيّرت خطة التحديث. تحقّق من التحديثات وراجع الخطة مجددًا.
 Install skill files only|فقط فایل‌های مهارت نصب شوند|تثبيت ملفات المهارة فقط
 Recommended order|ترتیب پیشنهادی|الترتيب المقترح
 Drag to move|برای جابه‌جایی بکشید|اسحب للتحريك
@@ -37,6 +66,8 @@ Ready to install|آمادهٔ نصب|جاهز للتثبيت
 No additional tools required|ابزار دیگری لازم نیست|لا حاجة إلى أدوات إضافية
 {0} skills · {1} already installed · {2} required tools|{0} مهارت · {1} از قبل نصب‌شده · {2} ابزار موردنیاز|{0} مهارة · {1} مثبتة مسبقاً · {2} أداة مطلوبة
 {0} installed · {1} already installed · {2} need review|{0} نصب شد · {1} از قبل نصب بود · {2} نیازمند بررسی|{0} تم تثبيتها · {1} مثبتة مسبقاً · {2} تحتاج مراجعة
+{0} installed · {1} already installed · {2} failed|{0} نصب شد · {1} از قبل نصب بود · {2} ناموفق|{0} تم تثبيتها · {1} مثبتة مسبقاً · {2} فشلت
+{0} required tools could not be prepared|آماده‌سازی {0} پیش‌نیاز ناموفق بود|تعذّر تجهيز {0} من المتطلبات
 This pack is already installed|این پک از قبل نصب شده است|هذه الحزمة مثبتة مسبقاً
 Pack installed|پک نصب شد|تم تثبيت الحزمة
 Pack partially installed|پک به‌صورت ناقص نصب شد|تم تثبيت الحزمة جزئياً
