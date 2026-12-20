@@ -34,10 +34,14 @@ internal static partial class Program
             "JetBrains Mono NF"
         ];
 
+        if (recFonts.Length == 0 || recFonts[0] != AppSettings.DefaultTerminalFontFamily)
+            throw new Exception($"Expected default terminal font '{AppSettings.DefaultTerminalFontFamily}' at index 0, but found '{recFonts.ElementAtOrDefault(0)}'");
+
         for (var i = 0; i < requiredBundledFonts.Length; i++)
         {
-            if (recFonts.Length <= i || recFonts[i] != requiredBundledFonts[i])
-                throw new Exception($"Expected bundled font '{requiredBundledFonts[i]}' at index {i}, but found '{recFonts.ElementAtOrDefault(i)}'");
+            var index = i + 1;
+            if (recFonts.Length <= index || recFonts[index] != requiredBundledFonts[i])
+                throw new Exception($"Expected bundled font '{requiredBundledFonts[i]}' at index {index}, but found '{recFonts.ElementAtOrDefault(index)}'");
         }
 
         if (!recFonts.Contains("Consolas") || !recFonts.Contains("Lucida Console") || !recFonts.Contains("JetBrains Mono"))
