@@ -35,7 +35,10 @@ internal static class AgentUpdates
             }
             else
             {
-                if (json.RootElement.GetProperty("name").GetString() != (definition.Package ?? installation?.PackageId)) return null;
+                var expectedPackage = definition.Id == "opencode" && installation?.PackageId is "@opencode/cli" or "opencode-ai"
+                    ? installation.PackageId
+                    : definition.Package ?? installation?.PackageId;
+                if (json.RootElement.GetProperty("name").GetString() != expectedPackage) return null;
                 version = json.RootElement.GetProperty("version").GetString();
             }
         }
@@ -75,7 +78,7 @@ internal static class AgentUpdates
         if (snapshot.Environment != "Windows") return action == AgentAction.Install && snapshot.State == AgentState.NotInstalled && snapshot.Installations.Length == 0 && AgentWslInstall.Package(definition.Id) is not null;
         if (action == AgentAction.Install) return snapshot.Installations.Length == 0 && (definition.Package is not null || definition.Id == "antigravity");
         if (action == AgentAction.Uninstall && (AgentRemoval.Supports(definition, selected) || definition.Id == "claude" && selected?.Method == "WinGet")) return true;
-        var npm = selected?.Method == "npm" && (definition.Package is not null || definition.Id == "opencode" && selected.PackageId is "@opencode/cli" or "opencode-ai");
+        var npm = selected?.Method == "npm" && (definition.Id == "opencode" ? selected.PackageId is "@opencode/cli" or "opencode-ai" : definition.Package is not null);
         var native = selected?.Method == "Native" && (definition.Id is "antigravity" or "claude" || definition.Id == "mimo" && selected.UpdateSupported);
         var winget = definition.Id == "claude" && selected?.Method == "WinGet" && snapshot.LatestSource == "WinGet";
         return action == AgentAction.Update ? (npm || native || winget) && Available(snapshot, selected) : npm;

@@ -147,5 +147,22 @@ Source|منبع|المصدر
 Version|نسخه|الإصدار
 Backup|نسخهٔ پشتیبان|النسخة الاحتياطية
 Terminal input is busy. Wait for the current paste to finish.|ورودی ترمینال مشغول است. تا پایان چسباندن فعلی صبر کنید.|إدخال الطرفية مشغول. انتظر حتى ينتهي اللصق الحالي.
+OpenCode installation|نصب OpenCode|تثبيت OpenCode
+OpenCode installation is healthy.|نصب OpenCode سالم و آماده است.|تثبيت OpenCode سليم وجاهز.
+OpenCode command is missing after an incomplete update.|دستور OpenCode پس از یک آپدیت ناقص حذف یا خراب شده است.|أمر OpenCode مفقود بعد تحديث غير مكتمل.
+Found {0} leftover OpenCode temporary shim file(s).|{0} فایل موقت باقی‌مانده از آپدیت ناقص OpenCode پیدا شد.|تم العثور على {0} من ملفات OpenCode المؤقتة المتبقية.
+Found {0} leftover OpenCode temporary package folder(s).|{0} پوشهٔ موقت باقی‌مانده از آپدیت ناقص OpenCode پیدا شد.|تم العثور على {0} من مجلدات حزمة OpenCode المؤقتة المتبقية.
+Repair & install OpenCode|ترمیم و نصب OpenCode|إصلاح وتثبيت OpenCode
+Clean incomplete OpenCode update leftovers and install the latest @opencode/cli via npm.|پاک‌سازی فایل‌های ناقص آپدیت OpenCode و نصب آخرین نسخهٔ @opencode/cli با npm.|تنظيف بقايا التحديث غير المكتمل لـ OpenCode وتثبيت أحدث إصدار من @opencode/cli عبر npm.
+Close all OpenCode sessions first. Only leftover npm temporary files are removed; your OpenCode config and skills are untouched.|ابتدا همهٔ نشست‌های OpenCode را ببندید. فقط فایل‌های موقتِ باقی‌ماندهٔ npm پاک می‌شوند؛ تنظیمات و مهارت‌های OpenCode دست‌نخورده می‌مانند.|أغلق جميع جلسات OpenCode أولاً. تُزال فقط ملفات npm المؤقتة المتبقية؛ إعدادات ومهارات OpenCode تبقى دون مساس.
+OpenCode is broken or missing after an incomplete update.|OpenCode پس از یک آپدیت ناقص خراب یا حذف شده است.|OpenCode معطل أو مفقود بعد تحديث غير مكتمل.
+Leftover OpenCode temporary update files were found.|فایل‌های موقت باقی‌مانده از آپدیت OpenCode پیدا شد.|تم العثور على ملفات تحديث مؤقتة متبقية لـ OpenCode.
+Incomplete npm updates can leave OpenCode missing from PATH or block future updates.|آپدیت‌های ناقص npm ممکن است دستور OpenCode را از PATH حذف کنند یا مانع آپدیت‌های بعدی شوند.|قد تؤدي تحديثات npm غير المكتملة إلى فقدان OpenCode من PATH أو منع التحديثات اللاحقة.
+Close all OpenCode sessions before repairing.|پیش از ترمیم، همهٔ نشست‌های OpenCode را ببندید.|أغلق جميع جلسات OpenCode قبل الإصلاح.
+npm is missing. Install npm first, then retry repairing OpenCode.|npm نصب نیست. ابتدا npm را نصب کنید و سپس دوباره OpenCode را ترمیم کنید.|npm غير مثبت. ثبّت npm أولاً ثم أعد محاولة إصلاح OpenCode.
+OpenCode installation failed. Close any running terminals using OpenCode and try again.|نصب OpenCode ناموفق بود. ترمینال‌هایی که از OpenCode استفاده می‌کنند را ببندید و دوباره تلاش کنید.|فشل تثبيت OpenCode. أغلق أي طرفية تستخدم OpenCode وحاول مجدداً.
+OpenCode {0} repaired and installed.|OpenCode نسخهٔ {0} ترمیم و نصب شد.|تم إصلاح وتثبيت OpenCode بالإصدار {0}.
+OpenCode repaired and installed. Open a new terminal tab to use it.|OpenCode ترمیم و نصب شد. برای استفاده یک تب ترمینال جدید باز کنید.|تم إصلاح وتثبيت OpenCode. افتح علامة تبويب طرفية جديدة لاستخدامه.
+Cleaned {0} leftover temporary item(s).|{0} مورد موقت باقی‌مانده پاک‌سازی شد.|تم تنظيف {0} عنصر مؤقت متبقٍ.
 """;
 }

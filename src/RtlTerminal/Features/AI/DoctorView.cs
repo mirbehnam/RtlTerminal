@@ -50,6 +50,8 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
     private Button? deepScanButton;
     private Button? stopButton;
     private Button? reportButton;
+    private Button? diagnosticsTabButton;
+    private Button? suggestedTabButton;
 
     private string environment = "Windows";
     private StatusFilter currentFilter = StatusFilter.All;
@@ -85,17 +87,33 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
 
         var root = new Grid
         {
-            Margin = new Thickness(12, 10, 12, 10),
+            Margin = new Thickness(18, 14, 18, 14),
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
         foreach (var height in new[] { GridLength.Auto, GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star) })
             root.RowDefinitions.Add(new RowDefinition { Height = height });
         root.Children.Add(BuildHeader());
         var summary = BuildSummaryCard(); Grid.SetRow(summary, 1); root.Children.Add(summary);
-        var navigation = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
-        navigation.Children.Add(MakeButton("Diagnostics", () => { ShowSuggested(false); return Task.CompletedTask; }));
-        navigation.Children.Add(MakeButton("Suggested tools", () => { ShowSuggested(true); return Task.CompletedTask; }));
-        Grid.SetRow(navigation, 2); root.Children.Add(navigation);
+        diagnosticsTabButton = MakeButton("Diagnostics", () => { ShowSuggested(false); return Task.CompletedTask; });
+        suggestedTabButton = MakeButton("Suggested tools", () => { ShowSuggested(true); return Task.CompletedTask; });
+        diagnosticsTabButton.Margin = new Thickness(0, 0, 2, 0);
+        suggestedTabButton.Margin = new Thickness(0);
+        var navStack = new StackPanel { Orientation = Orientation.Horizontal };
+        navStack.Children.Add(diagnosticsTabButton);
+        navStack.Children.Add(suggestedTabButton);
+        var navPill = new Border
+        {
+            Child = navStack,
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(3),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 0, 0, 12)
+        };
+        navPill.SetResourceReference(BackgroundProperty, "ToolbarBrush");
+        navPill.SetResourceReference(BorderBrushProperty, "ToolbarBorderBrush");
+        UpdateNavigationStyles(showingSuggested: false);
+        Grid.SetRow(navPill, 2); root.Children.Add(navPill);
         diagnosticsBody.Children.Add(BuildFilterToolbar()); diagnosticsBody.Children.Add(resultsHost);
         diagnosticsScroll = new ScrollViewer
         {
@@ -122,13 +140,30 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
         }
         suggestedHost.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (diagnosticsScroll is not null) diagnosticsScroll.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+        UpdateNavigationStyles(show);
+    }
+
+    private void UpdateNavigationStyles(bool showingSuggested)
+    {
+        if (diagnosticsTabButton is not null)
+        {
+            if (showingSuggested) diagnosticsTabButton.Background = Brushes.Transparent;
+            else diagnosticsTabButton.SetResourceReference(BackgroundProperty, "MenuOpenBrush");
+            diagnosticsTabButton.FontWeight = showingSuggested ? FontWeights.Normal : FontWeights.SemiBold;
+        }
+        if (suggestedTabButton is not null)
+        {
+            if (showingSuggested) suggestedTabButton.SetResourceReference(BackgroundProperty, "MenuOpenBrush");
+            else suggestedTabButton.Background = Brushes.Transparent;
+            suggestedTabButton.FontWeight = showingSuggested ? FontWeights.SemiBold : FontWeights.Normal;
+        }
     }
 
     private UIElement BuildHeader()
     {
-        var header = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 14), LastChildFill = true };
 
-        var rightControls = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+        var rightControls = new WrapPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 2, 0, 0) };
         envButton = MakeButton("Windows", OpenEnvironmentMenuAsync, "Target environment");
         quickScanButton = MakeButton("Quick Scan", () => RunScanAsync(DiagnosticScanMode.Quick), "Run a fast offline local diagnostic scan");
         deepScanButton = MakeButton("Deep Scan", () => RunScanWithWslNoticeAsync(DiagnosticScanMode.Deep), "Run full runtime, agent, config, and official endpoint diagnostics");
@@ -143,36 +178,30 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
         rightControls.Children.Add(reportButton);
         DockPanel.SetDock(rightControls, Dock.Right);
 
-
-        var titleStack = new StackPanel();
+        var titleStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         titleStack.Children.Add(MakeText("AI Setup Doctor", 21, bold: true));
         var subtitle = MakeText("Diagnose runtimes, PATH, WSL, proxies, configs, and AI agent readiness", 12.5);
         subtitle.SetResourceReference(ForegroundProperty, "MutedForegroundBrush");
-        subtitle.Margin = new Thickness(0, 2, 12, 0);
+        subtitle.Margin = new Thickness(0, 3, 12, 0);
         titleStack.Children.Add(subtitle);
-        header.Children.Add(titleStack);
         header.Children.Add(rightControls);
+        header.Children.Add(titleStack);
         return header;
     }
 
     private UIElement BuildSummaryCard()
     {
-        var stack = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
-        var row = new System.Windows.Controls.Primitives.UniformGrid { Columns = 4, Margin = new Thickness(-4, 0, -4, 0) };
-        row.Children.Add(BuildMetricCard("Passed", passedCount, "AiInstalledBadge", "DoctorPassedBorderBrush", "M3,7 L6,10 L12,3", circle: true));
-        row.Children.Add(BuildMetricCard("Warnings", warningCount, "AiAbsentBadge", "DoctorWarningBorderBrush", "M12,2 L23,22 L1,22 Z M12,8 L12,14 M12,18 L12,19", circle: false));
-        row.Children.Add(BuildMetricCard("Issues", issueCount, "AiFailedBadge", "DoctorIssueBorderBrush", "M3,3 L11,11 M11,3 L3,11", circle: true));
+        var stack = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+        var row = new System.Windows.Controls.Primitives.UniformGrid { Columns = 4, Margin = new Thickness(-5, 0, -5, 0) };
+        row.Children.Add(WrapMetricAction(BuildMetricCard("Passed", passedCount, "AiInstalledBadge", "DoctorPassedBorderBrush", "M3,7 L6,10 L12,3", circle: true), "Passed", () => { ShowSuggested(false); currentFilter = StatusFilter.Passed; UpdateFilterStyles(); RenderResults(); }));
+        row.Children.Add(WrapMetricAction(BuildMetricCard("Warnings", warningCount, "AiAbsentBadge", "DoctorWarningBorderBrush", "M12,2 L23,22 L1,22 Z M12,8 L12,14 M12,18 L12,19", circle: false), "Warnings", () => { ShowSuggested(false); currentFilter = StatusFilter.Warning; UpdateFilterStyles(); RenderResults(); }));
+        row.Children.Add(WrapMetricAction(BuildMetricCard("Issues", issueCount, "AiFailedBadge", "DoctorIssueBorderBrush", "M3,3 L11,11 M11,3 L3,11", circle: true), "Issues", () => { ShowSuggested(false); currentFilter = StatusFilter.Failed; UpdateFilterStyles(); RenderResults(); }));
         var suggested = BuildMetricCard("Suggested", suggestedCount, "AiUpdateBadge", "DoctorSuggestedBorderBrush", "M8,18 L16,18 M9,22 L15,22 M8,15 C8,12 4,11 4,7 C4,-3 20,-3 20,7 C20,11 16,12 16,15 Z", circle: false);
         suggested.ToolTip = UiText.Get("Optional media tools for AI workflows");
-        var suggestedAction = new Button { Content = suggested, Cursor = Cursors.Hand, Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Stretch };
-        suggestedAction.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush");
-        suggestedAction.SetResourceReference(BorderBrushProperty, "FocusBrush");
-        suggestedAction.Style = ActionStyle();
-        suggestedAction.Background = Brushes.Transparent;
-        AutomationProperties.SetName(suggestedAction, UiText.Get("Suggested tools"));
-        suggestedAction.Click += (_, _) => ShowSuggested(true);
-        row.Children.Add(suggestedAction); stack.Children.Add(row);
+        row.Children.Add(WrapMetricAction(suggested, "Suggested tools", () => ShowSuggested(true)));
+        stack.Children.Add(row);
         statusBanner.SetResourceReference(ForegroundProperty, "MutedForegroundBrush");
+        statusBanner.Margin = new Thickness(2, 8, 2, 0);
         stack.Children.Add(statusBanner);
         scanProgress.SetResourceReference(ForegroundProperty, "AccentBrush");
         scanProgress.SetResourceReference(BackgroundProperty, "ToolbarBrush");
@@ -180,40 +209,99 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
         return stack;
     }
 
+    private Button WrapMetricAction(Border card, string accessibleName, Action onClick)
+    {
+        var button = new Button
+        {
+            Content = card,
+            Cursor = Cursors.Hand,
+            Padding = new Thickness(0),
+            Margin = new Thickness(0),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Background = Brushes.Transparent
+        };
+        button.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush");
+        button.SetResourceReference(BorderBrushProperty, "FocusBrush");
+        button.Style = ActionStyle();
+        AutomationProperties.SetName(button, UiText.Get(accessibleName));
+        button.Click += (_, _) => onClick();
+        return button;
+    }
+
     private Border BuildMetricCard(string title, TextBlock count, string palette, string borderKey, string geometry, bool circle)
     {
-        var card = new Border { Tag = "DoctorMetric:" + title, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
-            Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(4, 0, 4, 0), MinHeight = 58 };
-        card.SetResourceReference(BackgroundProperty, palette + "Brush");
-        card.SetResourceReference(BorderBrushProperty, borderKey);
+        var card = new Border
+        {
+            Tag = "DoctorMetric:" + title,
+            CornerRadius = new CornerRadius(10),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(14, 10, 14, 10),
+            Margin = new Thickness(5, 0, 5, 0),
+            MinHeight = 64
+        };
+        card.SetResourceReference(BackgroundProperty, "MenuBackgroundBrush");
+        card.SetResourceReference(BorderBrushProperty, "ToolbarBorderBrush");
         var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(23) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var icon = new Grid { Width = 20, Height = 20, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
+
+        var iconBadge = new Border
+        {
+            Width = 34,
+            Height = 34,
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(1),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        iconBadge.SetResourceReference(BackgroundProperty, palette + "Brush");
+        iconBadge.SetResourceReference(BorderBrushProperty, borderKey);
+
+        var icon = new Grid { Width = 18, Height = 18, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         if (circle)
         {
             var ring = new System.Windows.Shapes.Ellipse { StrokeThickness = 1.4 };
-            ring.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, palette + "ForegroundBrush"); icon.Children.Add(ring);
+            ring.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, palette + "ForegroundBrush");
+            icon.Children.Add(ring);
         }
-        var mark = new System.Windows.Shapes.Path { Data = Geometry.Parse(geometry), StrokeThickness = 1.7, Stretch = Stretch.Uniform,
-            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
-            Width = circle ? 10 : 20, Height = circle ? 9 : 20, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        mark.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, palette + "ForegroundBrush"); icon.Children.Add(mark);
-        grid.Children.Add(icon);
-        var text = new StackPanel { Margin = new Thickness(8, 0, 0, 0) }; Grid.SetColumn(text, 1);
-        var label = MakeText(title, 12, bold: true); label.TextWrapping = TextWrapping.NoWrap; label.TextTrimming = TextTrimming.CharacterEllipsis;
+        var mark = new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse(geometry),
+            StrokeThickness = 1.7,
+            Stretch = Stretch.Uniform,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            Width = circle ? 9 : 16,
+            Height = circle ? 8 : 16,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        mark.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, palette + "ForegroundBrush");
+        icon.Children.Add(mark);
+        iconBadge.Child = icon;
+        grid.Children.Add(iconBadge);
+
+        var text = new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(text, 1);
+        var label = MakeText(title, 12, bold: false);
+        label.TextWrapping = TextWrapping.NoWrap;
+        label.TextTrimming = TextTrimming.CharacterEllipsis;
         text.Children.Add(label);
-        count.Text = "\u2014"; count.FontSize = 22; count.FontWeight = FontWeights.Normal;
-        count.Margin = new Thickness(0, 2, 0, 0); count.FlowDirection = FlowDirection.LeftToRight;
-        count.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush"); text.Children.Add(count);
-        grid.Children.Add(text); card.Child = grid;
+        count.Text = "\u2014";
+        count.FontSize = 21;
+        count.FontWeight = FontWeights.SemiBold;
+        count.Margin = new Thickness(0, 1, 0, 0);
+        count.FlowDirection = FlowDirection.LeftToRight;
+        count.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush");
+        text.Children.Add(count);
+        grid.Children.Add(text);
+        card.Child = grid;
         AutomationProperties.SetName(card, UiText.Get(title));
         return card;
     }
 
     private UIElement BuildFilterToolbar()
     {
-        var bar = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
+        var bar = new DockPanel { Margin = new Thickness(0, 0, 0, 12), LastChildFill = true };
 
         var rightSearch = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
         searchBox.SetResourceReference(BackgroundProperty, "ToolbarBrush");
@@ -467,7 +555,7 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
         var sum = snapshot.Summary;
         passedCount.Text = sum.Passed.ToString(); warningCount.Text = sum.Warning.ToString();
         issueCount.Text = sum.Failed.ToString(); suggestedCount.Text = Tools.ToolRegistry.Suggested.Count().ToString();
-        if (!isScanning && (string.IsNullOrEmpty(statusBanner.Text) || statusBanner.Text == UiText.Get("Run Quick Scan or Deep Scan to inspect your AI environment."))) statusBanner.Text = environment + " ? " + UiText.Get("Ready.");
+        if (!isScanning && (string.IsNullOrEmpty(statusBanner.Text) || statusBanner.Text == UiText.Get("Run Quick Scan or Deep Scan to inspect your AI environment."))) statusBanner.Text = environment + " · " + UiText.Get("Ready.");
 
         var filtered = snapshot.Results.Where(r => r.Category != DiagnosticCategory.SuggestedTools).Where(MatchesFilter).ToArray();
         if (filtered.Length == 0)
@@ -533,16 +621,37 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
     {
         var card = new Border
         {
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = new CornerRadius(10),
             BorderThickness = new Thickness(1),
-            Padding = compact ? new Thickness(6, 3, 6, 3) : new Thickness(12, 8, 12, 8),
-            Margin = compact ? new Thickness(0) : new Thickness(0, 0, 0, 6)
+            Padding = compact ? new Thickness(10, 5, 10, 5) : new Thickness(16, 12, 16, 12),
+            Margin = compact ? new Thickness(0) : new Thickness(0, 0, 0, 8)
         };
         card.SetResourceReference(BackgroundProperty, "MenuBackgroundBrush");
         card.SetResourceReference(BorderBrushProperty, "ToolbarBorderBrush");
         if (compact) card.BorderThickness = new Thickness(0);
 
         var body = new StackPanel();
+        if (!compact && item.Status is DiagnosticStatus.Failed or DiagnosticStatus.Warning)
+        {
+            var layout = new Grid();
+            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var accent = new Border
+            {
+                Width = 3,
+                CornerRadius = new CornerRadius(2),
+                Margin = new Thickness(0, 2, 12, 2)
+            };
+            accent.SetResourceReference(BackgroundProperty, item.Status == DiagnosticStatus.Failed ? "AiFailedBadgeForegroundBrush" : "AiAbsentBadgeForegroundBrush");
+            layout.Children.Add(accent);
+            Grid.SetColumn(body, 1);
+            layout.Children.Add(body);
+            card.Child = layout;
+        }
+        else
+        {
+            card.Child = body;
+        }
         var topRow = new DockPanel();
 
         var rightChips = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -583,7 +692,8 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
         topRow.Children.Add(titleText);
         body.Children.Add(topRow);
 
-        var summaryBlock = new TextBlock { Text = UiText.Get(item.Summary), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 2), FontSize = 13 };
+        var summaryBlock = new TextBlock { Text = UiText.Get(item.Summary), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 0, 4), FontSize = 13, LineHeight = 19 };
+        summaryBlock.SetResourceReference(ForegroundProperty, "MutedForegroundBrush");
         if (!compact) body.Children.Add(summaryBlock);
         else titleText.ToolTip = item.Summary;
 
@@ -715,7 +825,6 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
         }
         if (!compact || item.Status != DiagnosticStatus.Passed) body.Children.Add(expander);
 
-        card.Child = body;
         return card;
     }
 
@@ -723,16 +832,45 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
     {
         if (rem.Apply is null) return;
         var panel = new StackPanel();
-        panel.Children.Add(MakeLiteralText(item.Title, 18, true));
-        panel.Children.Add(MakeLiteralText(rem.Summary, 13, margin: new Thickness(0, 10, 0, 6)));
-        panel.Children.Add(MakeLiteralText(rem.Impact, 12));
-        var addresses = new ScrollViewer { MaxHeight = 180, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Content = CopyableText.Create(item.Details ?? "", toast) };
-        panel.Children.Add(addresses);
+        panel.Children.Add(MakeLiteralText(UiText.Get(item.Title), 18, true));
+        var summaryText = MakeLiteralText(rem.Summary, 13.5, margin: new Thickness(0, 10, 0, 6));
+        summaryText.LineHeight = 20;
+        panel.Children.Add(summaryText);
+        if (!string.IsNullOrWhiteSpace(rem.Impact))
+        {
+            var impactText = MakeLiteralText(rem.Impact, 12.5, margin: new Thickness(0, 0, 0, 10));
+            impactText.LineHeight = 18;
+            impactText.SetResourceReference(ForegroundProperty, "MutedForegroundBrush");
+            panel.Children.Add(impactText);
+        }
+        if (!string.IsNullOrWhiteSpace(item.Details))
+        {
+            var detailBox = new Border
+            {
+                CornerRadius = new CornerRadius(8),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(10, 8, 10, 8),
+                Margin = new Thickness(0, 0, 0, 4),
+                Child = new ScrollViewer
+                {
+                    MaxHeight = 180,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    Content = CopyableText.Create(item.Details, toast)
+                }
+            };
+            detailBox.SetResourceReference(BackgroundProperty, "ToolbarBrush");
+            detailBox.SetResourceReference(BorderBrushProperty, "ToolbarBorderBrush");
+            panel.Children.Add(detailBox);
+        }
         var dialog = RepairDialog(panel, "Fix");
-        var buttons = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
-        buttons.Children.Add(MakeButton("Fix", () => { dialog.DialogResult = true; return Task.CompletedTask; }));
-        buttons.Children.Add(MakeButton("Cancel", () => { dialog.DialogResult = false; return Task.CompletedTask; }));
+        var buttons = new WrapPanel { Margin = new Thickness(0, 16, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
+        var fixBtn = MakeButton("Fix", () => { dialog.DialogResult = true; return Task.CompletedTask; });
+        PrimaryActionButton.Apply(fixBtn, pulse: false);
+        fixBtn.MinHeight = 34; fixBtn.Padding = new Thickness(16, 6, 16, 6);
+        var cancelBtn = MakeButton("Cancel", () => { dialog.DialogResult = false; return Task.CompletedTask; });
+        cancelBtn.MinHeight = 34; cancelBtn.Padding = new Thickness(14, 6, 14, 6);
+        buttons.Children.Add(fixBtn);
+        buttons.Children.Add(cancelBtn);
         panel.Children.Add(buttons);
         if (dialog.ShowDialog() != true) return;
         await ExecuteInternalRemediationAsync(rem);
@@ -744,7 +882,7 @@ internal sealed class DoctorView : UserControl, IDisposable, INotifyPropertyChan
         var owner = Window.GetWindow(this);
         var dialog = new Window { Owner = owner?.IsVisible == true ? owner : null, Title = UiText.Get(title), Width = 560,
             MaxHeight = 620, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new Border { Child = content, Padding = new Thickness(18) } };
+            Content = new Border { Child = content, Padding = new Thickness(22) } };
         dialog.SetResourceReference(BackgroundProperty, "MenuBackgroundBrush");
         dialog.SetResourceReference(ForegroundProperty, "ChromeForegroundBrush");
         dialog.SourceInitialized += (_, _) => WindowCaptionTheme.Apply(dialog);

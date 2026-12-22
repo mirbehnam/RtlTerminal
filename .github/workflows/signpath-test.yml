@@ -1,0 +1,119 @@
+name: SignPath Test Signing
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-sign:
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Read project version
+        id: version
+        shell: pwsh
+        run: |
+          $version = & ./scripts/get-version.ps1
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Publish application
+        run: >-
+          dotnet publish src/RtlTerminal/RtlTerminal.csproj
+          --configuration Release
+          --runtime win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:PublishTrimmed=false
+          -p:EnableCliTestLab=false
+          --output artifacts/publish/win-x64
+
+      - name: Upload unsigned application binary
+        id: upload-unsigned-app
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-app-${{ steps.version.outputs.version }}
+          path: artifacts/publish/win-x64/RtlTerminal.exe
+          if-no-files-found: error
+
+      - name: Sign application binary (test certificate)
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: '${{ secrets.SIGNPATH_API_TOKEN }}'
+          organization-id: '${{ vars.SIGNPATH_ORGANIZATION_ID }}'
+          project-slug: 'RtlTerminal'
+          artifact-configuration-slug: 'app-binary'
+          signing-policy-slug: 'test-signing'
+          github-artifact-id: '${{ steps.upload-unsigned-app.outputs.artifact-id }}'
+          parameters: |
+            version: ${{ steps.version.outputs.version }}
+          wait-for-completion: true
+          output-artifact-directory: 'artifacts/signed-app'
+
+      - name: Replace published binary with signed copy
+        shell: pwsh
+        run: |
+          $signedExe = "artifacts/signed-app/RtlTerminal.exe"
+          if (-not (Test-Path $signedExe)) { throw "Signed RtlTerminal.exe was not found." }
+          $sig = Get-AuthenticodeSignature -FilePath $signedExe
+          Write-Host "App signature status: $($sig.Status) | Subject: $($sig.SignerCertificate.Subject)"
+          if (-not $sig.SignerCertificate) { throw "Signed RtlTerminal.exe has no signature certificate." }
+          Copy-Item -Path $signedExe -Destination "artifacts/publish/win-x64/RtlTerminal.exe" -Force
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = (Get-Command ISCC.exe -ErrorAction Stop).Source
+          & $iscc "/DAppVersion=${{ steps.version.outputs.version }}" installer\RtlTerminal.iss
+
+      - name: Upload unsigned installer
+        id: upload-unsigned-installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-installer-${{ steps.version.outputs.version }}
+          path: artifacts/release/RtlTerminal-Setup-${{ steps.version.outputs.version }}-x64.exe
+          if-no-files-found: error
+
+      - name: Sign installer (test certificate)
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: '${{ secrets.SIGNPATH_API_TOKEN }}'
+          organization-id: '${{ vars.SIGNPATH_ORGANIZATION_ID }}'
+          project-slug: 'RtlTerminal'
+          artifact-configuration-slug: 'installer'
+          signing-policy-slug: 'test-signing'
+          github-artifact-id: '${{ steps.upload-unsigned-installer.outputs.artifact-id }}'
+          parameters: |
+            version: ${{ steps.version.outputs.version }}
+          wait-for-completion: true
+          output-artifact-directory: 'artifacts/signed-installer'
+
+      - name: Verify signed installer
+        shell: pwsh
+        run: |
+          $signedSetup = "artifacts/signed-installer/RtlTerminal-Setup-${{ steps.version.outputs.version }}-x64.exe"
+          if (-not (Test-Path $signedSetup)) { throw "Signed installer was not found." }
+          $sig = Get-AuthenticodeSignature -FilePath $signedSetup
+          Write-Host "Installer signature status: $($sig.Status) | Subject: $($sig.SignerCertificate.Subject)"
+          if (-not $sig.SignerCertificate) { throw "Signed installer has no signature certificate." }
+
+      - name: Upload test-signed installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-signed-installer-${{ steps.version.outputs.version }}
+          path: artifacts/signed-installer/RtlTerminal-Setup-${{ steps.version.outputs.version }}-x64.exe
+          if-no-files-found: error

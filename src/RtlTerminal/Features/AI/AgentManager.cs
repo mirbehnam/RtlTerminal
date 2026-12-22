@@ -259,7 +259,9 @@ internal sealed class AgentManager : IDisposable
             }
             throw new NotSupportedException("This Antigravity operation is not verified for the selected installation. Use its official documentation.");
         }
-        var packageId = definition.Package ?? (definition.Id == "opencode" && selected?.Method == "npm" && selected.PackageId is "@opencode/cli" or "opencode-ai" ? selected.PackageId : null);
+        var packageId = definition.Id == "opencode"
+            ? action == AgentAction.Install ? definition.Package : selected?.Method == "npm" && selected.PackageId is "@opencode/cli" or "opencode-ai" ? selected.PackageId : null
+            : definition.Package;
         if (packageId is null) throw new NotSupportedException("Use the official standalone Windows installation instructions.");
         if (action != AgentAction.Install && selected?.Method != "npm") throw new NotSupportedException("Installation method is unknown. Update and removal are disabled to avoid modifying the wrong installation.");
         var npm = AgentProcesses.Find("npm").FirstOrDefault() ?? throw new NotSupportedException("npm is missing. Install the documented prerequisites first.");

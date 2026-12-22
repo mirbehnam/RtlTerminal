@@ -45,6 +45,7 @@ internal sealed class DiagnosticService
         new PermissionsCheck(),
         new ConfigurationCheck(),
         new CodexDaemonCheck(),
+        new OpenCodeRepairCheck(),
         new TerminalIntegrationCheck(),
         new SuggestedToolsCheck()
     ];

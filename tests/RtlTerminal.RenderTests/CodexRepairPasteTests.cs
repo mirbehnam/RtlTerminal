@@ -97,6 +97,7 @@ internal static partial class Program
                 throw new Exception("Junction repair failed to materialize physical directory or damaged junction target.");
 
             CheckWin32InputAndPasteEncoding();
+            await CheckOpenCodeRepairAndInstall(root);
 
             var inputPath = Path.Combine(root, "input.bin");
             using var session = new ConPtySession(80, 20);
@@ -182,6 +183,69 @@ internal static partial class Program
         var unbracketed = TerminalInputEncoding.Paste("a\r\nb\nc", false);
         if (unbracketed != "a\rb\rc")
             throw new Exception("Unbracketed paste newline normalization failed.");
+    }
+
+    private static async Task CheckOpenCodeRepairAndInstall(string root)
+    {
+        var opencodeDef = AgentCatalog.All.Single(d => d.Id == "opencode");
+        var notInstalled = new AgentSnapshot("opencode", "Windows", AgentState.NotInstalled, [], DateTimeOffset.UtcNow);
+        if (!AgentUpdates.Supports(opencodeDef, notInstalled, null, AgentAction.Install))
+            throw new Exception("OpenCode should support one-click npm Install on Windows when not installed.");
+
+        var fakeNpm = Path.Combine(root, "npm-prefix");
+        var scopeDir = Path.Combine(fakeNpm, "node_modules", "@opencode");
+        var orphanDir = Path.Combine(scopeDir, ".cli-ENInYeqk");
+        var pkgDir = Path.Combine(scopeDir, "cli");
+        var unrelatedDir = Path.Combine(fakeNpm, "node_modules", "keep-pkg");
+        Directory.CreateDirectory(orphanDir);
+        Directory.CreateDirectory(pkgDir);
+        Directory.CreateDirectory(unrelatedDir);
+        var orphanShim1 = Path.Combine(fakeNpm, ".opencode-A12A3Mk9");
+        var orphanShim2 = Path.Combine(fakeNpm, ".opencode.cmd-pWwG70lw");
+        var orphanShim3 = Path.Combine(fakeNpm, ".opencode.ps1-ykIM1xa8");
+        var unrelatedFile = Path.Combine(fakeNpm, "keep.cmd");
+        await File.WriteAllTextAsync(orphanShim1, "stale");
+        await File.WriteAllTextAsync(orphanShim2, "stale");
+        await File.WriteAllTextAsync(orphanShim3, "stale");
+        await File.WriteAllTextAsync(unrelatedFile, "keep");
+
+        var before = OpenCodeRepair.Inspect(fakeNpm);
+        if (!before.HasAnyState || !before.Broken || !before.MissingCommand ||
+            before.OrphanShims.Length != 3 || before.OrphanDirectories.Length != 1)
+            throw new Exception("OpenCode incomplete update state was not detected accurately.");
+
+        // Reject repair when OpenCode is running.
+        try
+        {
+            await OpenCodeRepair.RepairAsync(fakeNpm, default, openCodeRunning: () => true);
+            throw new Exception("OpenCode repair should refuse when opencode is running.");
+        }
+        catch (IOException) { }
+
+        var commands = new List<string>();
+        var resultMessage = await OpenCodeRepair.RepairAsync(
+            fakeNpm,
+            default,
+            openCodeRunning: () => false,
+            runProcess: async (_, args, _) =>
+            {
+                commands.Add(string.Join(" ", args));
+                if (args.Contains("install"))
+                {
+                    await File.WriteAllTextAsync(Path.Combine(fakeNpm, "opencode.cmd"), "@echo off\r\n");
+                    return (0, "added 1 package");
+                }
+                if (args.Contains("--version")) return (0, "2.6.6");
+                return (0, "");
+            });
+
+        var after = OpenCodeRepair.Inspect(fakeNpm);
+        if (after.Broken || after.MissingCommand || after.OrphanShims.Length != 0 || after.OrphanDirectories.Length != 0 ||
+            !File.Exists(unrelatedFile) || !Directory.Exists(unrelatedDir) ||
+            !commands.Any(c => c == "install --global @opencode/cli@latest") ||
+            !resultMessage.Contains("2.6.6", StringComparison.Ordinal))
+            throw new Exception("OpenCode repair failed to clean leftovers, install @opencode/cli@latest, or preserve unrelated files: " + resultMessage);
+        Console.WriteLine("PASS OpenCode incomplete-update detection, running-process guard, orphan cleanup, @opencode/cli@latest install and verification");
     }
 
     private sealed class PausedPasteStream(string path) : FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.ReadWrite)
