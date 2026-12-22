@@ -60,7 +60,7 @@ jobs:
           signing-policy-slug: 'test-signing'
           github-artifact-id: '${{ steps.upload-unsigned-app.outputs.artifact-id }}'
           parameters: |
-            version: ${{ steps.version.outputs.version }}
+            version: ${{ toJSON(steps.version.outputs.version) }}
           wait-for-completion: true
           output-artifact-directory: 'artifacts/signed-app'
 
@@ -98,7 +98,7 @@ jobs:
           signing-policy-slug: 'test-signing'
           github-artifact-id: '${{ steps.upload-unsigned-installer.outputs.artifact-id }}'
           parameters: |
-            version: ${{ steps.version.outputs.version }}
+            version: ${{ toJSON(steps.version.outputs.version) }}
           wait-for-completion: true
           output-artifact-directory: 'artifacts/signed-installer'
 
